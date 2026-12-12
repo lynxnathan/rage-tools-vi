@@ -53,6 +53,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rage-formats"
+version = "0.1.0"
+dependencies = [
+ "rage-scene",
+]
+
+[[package]]
 name = "rage-rpf"
 version = "0.1.0"
 dependencies = [

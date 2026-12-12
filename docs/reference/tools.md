@@ -12,7 +12,7 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-184 scripts.
+185 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`boot_loop.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/boot_loop.py) | Iterate the console image's guard asserts: patch one, run, find the next. | --game-dir --rounds |
 | [`bruteforce_bink_framing.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bruteforce_bink_framing.py) | Parallel framing sweep for AWC payload -> Bink Audio decoder. |  |
 | [`bruteforce_ueba.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bruteforce_ueba.py) | Sweep AWC data payload offsets through a synthetic UEBA/Bink Audio wrapper. |  |
-| [`bulk_extract.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bulk_extract.py) | Parallel bounded-memory extraction of every zlib span in an index. |  |
+| [`bulk_extract.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bulk_extract.py) | Parallel extraction of zlib spans, bounded by known decoded sizes. |  |
 | [`bvh4_alloc_harvest.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bvh4_alloc_harvest.py) | Harvest exact payload sizes from `*_bvh4` descriptors, slice by slice. |  |
 | [`bvh4_descriptor_probe.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bvh4_descriptor_probe.py) | Probe the 208-byte plaintext descriptor that `core_bvh4` stores per entry. |  |
 | [`bvh4_entry_manifest.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bvh4_entry_manifest.py) | Build an entry-level manifest for `core_bvh4.rpf` from the payload model. |  |
@@ -109,6 +109,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`iat_calls.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/iat_calls.py) | Name every indirect call through an import: `call [rip+x]` -> which library, which symbol. | --at --symbol --window |
 | [`identify_opaque_context.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/identify_opaque_context.py) | Identify opaque RPF9 fragments from verified neighboring payload headers. |  |
 | [`index_coverage.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/index_coverage.py) | Report how much of each archive is classified, merging side indexes. | --out |
+| [`journal_append.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/journal_append.py) | Append a branch's `investigation.md` addition to the current journal. | --ours |
 | [`layout_link_probe.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/layout_link_probe.py) | Test structured vehicle-model/layout pairs against class-0 layout roots. |  |
 | [`levels_paths.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/levels_paths.py) | Harvest the ASCII resource paths that `levels` PSIN sections carry. | --archive --index --limit --out |
 | [`levels_sections.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/levels_sections.py) | Census the tagged sections of `levels`-style PSIN records. | --archive --index --limit |

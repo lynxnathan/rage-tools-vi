@@ -1,0 +1,16 @@
+[package]
+name = "rage-formats"
+version = "0.1.0"
+edition = "2021"
+description = "The title's containers: textures, drawables, skeletons, audio, script tables"
+
+[lib]
+name = "rage_formats"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rage-formats"
+path = "src/main.rs"
+
+[dependencies]
+rage-scene = { path = "../rage-scene" }
