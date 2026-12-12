@@ -12,6 +12,7 @@
 pub mod drawable;
 pub mod open;
 pub mod streams;
+pub mod textures;
 pub mod rsc;
 
 pub use drawable::{Drawable, Element, Geometry, Layout, Model, VertexBuffer};
@@ -29,68 +30,106 @@ pub enum Container {
     Unknown,
 }
 
-/// How an identification was reached: what was checked, and what parsed.
+/// How an identification was reached: what was checked, and what held up.
 ///
 /// `identify` returning a kind is a *claim*, and claims are what went wrong before, so the
 /// evidence travels with it: how many objects the array held, how many of the sampled ones
-/// a drawable parsed for, and whether any of them had a LOD model at all. A dictionary with
-/// no model anywhere is not a dictionary this reader understands.
+/// read as the thing they claim to be, and how many of those were convincing (a drawable
+/// with a LOD model, a texture with a power-of-two size and a format this reader knows).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Report {
     pub kind: Container,
     /// Objects the array claims.
     pub objects: usize,
-    /// Objects whose drawable parsed.
+    /// Sampled objects that read as the container's element at all.
     pub parsed: usize,
-    /// Sampled objects that carried at least one LOD model.
-    pub with_models: usize,
+    /// Sampled objects that were convincing.
+    pub convincing: usize,
 }
 
 impl Report {
     pub fn is_confident(&self) -> bool {
-        self.kind != Container::Unknown && self.parsed > 0 && self.with_models > 0
+        self.kind != Container::Unknown && self.convincing > 0
     }
+}
+
+impl std::fmt::Display for Report {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} objects={} parsed={} convincing={}",
+            match self.kind {
+                Container::DrawableDictionary => "drawable-dictionary",
+                Container::TextureDictionary => "texture-dictionary",
+                Container::Unknown => "unknown",
+            },
+            self.objects,
+            self.parsed,
+            self.convincing
+        )
+    }
+}
+
+/// The `pgObjectArray` every dictionary of this generation starts its contents with.
+fn contents(r: &Resource) -> Option<Vec<u64>> {
+    let header = Pointer {
+        segment: Segment::System,
+        offset: 0x30,
+    };
+    r.object_array(header)
 }
 
 /// What the bytes look like, with the evidence.
 ///
-/// The cheap probe is a `pgObjectArray` at `0x30`; the check is that its items resolve, that
-/// the objects it names parse as drawables, and that at least one of them has a LOD model.
-/// Sampling four objects keeps a big dictionary from being read whole just to name it.
+/// Two shapes are known, and both begin the same way — a `pgObjectArray` at `0x30` of
+/// pointers to objects — so the objects decide: a drawable carries four LOD lists and at
+/// least one model; a texture carries a power-of-two size and a known element format. The
+/// shape that holds up on more of its sampled objects wins, and a shape that holds up on
+/// none means the bytes are not identified, however plausible the array looked.
 pub fn identify_report(r: &Resource) -> Report {
     let mut report = Report {
         kind: Container::Unknown,
         objects: 0,
         parsed: 0,
-        with_models: 0,
+        convincing: 0,
     };
-    let header = Pointer {
-        segment: Segment::System,
-        offset: 0x30,
-    };
-    let Some(pointers) = r.object_array(header) else {
+    let Some(pointers) = contents(r) else {
         return report;
     };
     report.objects = pointers.len();
     if pointers.is_empty() {
         return report;
     }
+
+    let mut drawables = 0usize;
     for raw in pointers.iter().take(4).copied() {
         let Some(pointer) = Pointer::decode(raw) else {
-            return report;
+            continue;
         };
-        match drawable::drawable(r, pointer) {
-            Ok(found) => {
-                report.parsed += 1;
-                if found.lods.iter().any(|lod| !lod.is_empty()) {
-                    report.with_models += 1;
-                }
+        let pointer = Pointer { segment: Segment::System, offset: pointer.offset };
+        if let Ok(found) = drawable::drawable(r, pointer) {
+            report.parsed += 1;
+            if found.lods.iter().any(|lod| !lod.is_empty()) {
+                drawables += 1;
             }
-            Err(_) => {}
         }
     }
-    if report.parsed > 0 && report.with_models > 0 {
+
+    let textures = pointers
+        .iter()
+        .take(8)
+        .filter_map(|&raw| Pointer::decode(raw))
+        .filter_map(|at| textures::texture(r, at).ok())
+        .filter(|texture| texture.plausible())
+        .count();
+
+    if textures > drawables {
+        report.kind = Container::TextureDictionary;
+        report.parsed = report.parsed.max(textures);
+        report.convincing = textures;
+    } else if drawables > 0 {
         report.kind = Container::DrawableDictionary;
+        report.convincing = drawables;
     }
     report
 }

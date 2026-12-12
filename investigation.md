@@ -11513,3 +11513,13 @@ The VSIX installed in an isolated VS Code Insiders 1.149.0 profile as
 `video-palette.afterimage@0.1.0`. The preview shows that editor rendering the frame
 sampling tool. The minimum measured contrast of the exported syntax and text colors
 against the editor, current-line and selection backgrounds was 4.5157 to 1.
+
+### 2026-12-12 — Afterimage in a customized Insiders profile
+
+Global workbench overrides supplied a different editor background, translucent line
+numbers and terminal colors even with Afterimage selected. Scoping the overrides to
+the previous theme restored the exported palette. Version 0.1.1 adds Markdown
+heading and emphasis scopes, all sixteen ANSI colors, and explicit panel, badge and
+button colors. Installed the update in Insiders and checked a Markdown file with an
+integrated terminal using the scoped overrides. The updated local preview is
+`cache/video-palettes/Youtube-SgmACRru3oE/afterimage-preview.png`.

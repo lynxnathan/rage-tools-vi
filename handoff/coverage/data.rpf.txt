@@ -1,26 +1,102 @@
-resource	0x9cc010	DrawableDictionary	objects=2	parsed=2	with_models=2	streams=2
-resource	0x9cf010	DrawableDictionary	objects=4	parsed=4	with_models=4	streams=2
-resource	0x9d1010	DrawableDictionary	objects=3	parsed=3	with_models=3	streams=2
-resource	0x9d9010	DrawableDictionary	objects=2	parsed=2	with_models=2	streams=2
-resource	0x9db010	DrawableDictionary	objects=108	parsed=4	with_models=4	streams=4
-resource	0xa1c010	DrawableDictionary	objects=27	parsed=4	with_models=4	streams=4
-resource	0xa32010	DrawableDictionary	objects=15	parsed=4	with_models=4	streams=2
-resource	0xa3a010	DrawableDictionary	objects=1	parsed=1	with_models=1	streams=2
-resource	0xa3b010	DrawableDictionary	objects=15	parsed=4	with_models=4	streams=3
-resource	0xa58010	DrawableDictionary	objects=83	parsed=4	with_models=4	streams=4
-resource	0xa87010	DrawableDictionary	objects=2	parsed=2	with_models=2	streams=2
-resource	0x121d7010	DrawableDictionary	objects=4	parsed=4	with_models=4	streams=2
-resource	0x12276010	DrawableDictionary	objects=1	parsed=1	with_models=1	streams=2
-resource	0x12277010	DrawableDictionary	objects=1	parsed=1	with_models=1	streams=3
+resource	0x9cc010	DrawableDictionary	objects=2	parsed=2	convincing=2	streams=2
+resource	0x9cf010	DrawableDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0x9d1010	DrawableDictionary	objects=3	parsed=3	convincing=3	streams=2
+resource	0x9d9010	DrawableDictionary	objects=2	parsed=2	convincing=2	streams=2
+resource	0x9db010	DrawableDictionary	objects=108	parsed=4	convincing=4	streams=4
+resource	0xa1c010	DrawableDictionary	objects=27	parsed=4	convincing=4	streams=4
+resource	0xa32010	DrawableDictionary	objects=15	parsed=4	convincing=4	streams=2
+resource	0xa3a010	DrawableDictionary	objects=1	parsed=1	convincing=1	streams=2
+resource	0xa3b010	DrawableDictionary	objects=15	parsed=4	convincing=4	streams=3
+resource	0xa58010	DrawableDictionary	objects=83	parsed=4	convincing=4	streams=4
+resource	0xa87010	DrawableDictionary	objects=2	parsed=2	convincing=2	streams=2
+resource	0xb89d010	TextureDictionary	objects=14	parsed=8	convincing=8	streams=3
+resource	0xb8a1010	TextureDictionary	objects=5	parsed=5	convincing=5	streams=3
+resource	0xb8a3010	TextureDictionary	objects=2	parsed=2	convincing=2	streams=4
+resource	0xb9ae010	TextureDictionary	objects=9	parsed=8	convincing=8	streams=3
+resource	0xbcfa010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0xbf3e010	TextureDictionary	objects=7	parsed=7	convincing=7	streams=2
+resource	0xc22c010	TextureDictionary	objects=9	parsed=8	convincing=8	streams=3
+resource	0xc5f3010	TextureDictionary	objects=11	parsed=8	convincing=8	streams=3
+resource	0xc8a7010	TextureDictionary	objects=9	parsed=8	convincing=8	streams=3
+resource	0xcac4010	TextureDictionary	objects=11	parsed=8	convincing=8	streams=2
+resource	0xccf4010	TextureDictionary	objects=8	parsed=8	convincing=8	streams=3
+resource	0xcfa4010	TextureDictionary	objects=5	parsed=5	convincing=5	streams=3
+resource	0xd20f010	TextureDictionary	objects=9	parsed=8	convincing=8	streams=3
+resource	0xd4f3010	TextureDictionary	objects=5	parsed=5	convincing=5	streams=2
+resource	0xd70e010	TextureDictionary	objects=7	parsed=7	convincing=7	streams=2
+resource	0xd969010	TextureDictionary	objects=5	parsed=5	convincing=5	streams=3
+resource	0xdb97010	TextureDictionary	objects=7	parsed=7	convincing=7	streams=2
+resource	0xdd6d010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0xe057010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0xe2df010	TextureDictionary	objects=5	parsed=5	convincing=5	streams=2
+resource	0xe59a010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0xe813010	TextureDictionary	objects=8	parsed=8	convincing=8	streams=3
+resource	0xeacd010	TextureDictionary	objects=9	parsed=8	convincing=8	streams=3
+resource	0xeda9010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0xf00d010	TextureDictionary	objects=7	parsed=7	convincing=7	streams=2
+resource	0xf220010	TextureDictionary	objects=7	parsed=7	convincing=7	streams=3
+resource	0xf522010	TextureDictionary	objects=10	parsed=8	convincing=8	streams=2
+resource	0xf8ad010	TextureDictionary	objects=9	parsed=8	convincing=8	streams=2
+resource	0xfb21010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0xfd18010	TextureDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0xfee4010	TextureDictionary	objects=7	parsed=7	convincing=7	streams=2
+resource	0x1015f010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0x103a8010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=3
+resource	0x10634010	TextureDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0x10882010	TextureDictionary	objects=3	parsed=3	convincing=3	streams=2
+resource	0x10ab7010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0x10d4a010	TextureDictionary	objects=5	parsed=5	convincing=5	streams=2
+resource	0x1102b010	TextureDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0x11214010	TextureDictionary	objects=9	parsed=8	convincing=8	streams=3
+resource	0x114a4010	TextureDictionary	objects=11	parsed=8	convincing=8	streams=3
+resource	0x116e4010	TextureDictionary	objects=1	parsed=1	convincing=1	streams=4
+resource	0x11758010	TextureDictionary	objects=2	parsed=2	convincing=2	streams=2
+resource	0x1175a010	TextureDictionary	objects=14	parsed=8	convincing=8	streams=3
+resource	0x1176a010	TextureDictionary	objects=3	parsed=3	convincing=3	streams=4
+resource	0x11812010	TextureDictionary	objects=18	parsed=8	convincing=8	streams=3
+resource	0x11816010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=4
+resource	0x11b15010	TextureDictionary	objects=7	parsed=7	convincing=7	streams=3
+resource	0x11b2d010	TextureDictionary	objects=71	parsed=8	convincing=8	streams=3
+resource	0x11b4d010	TextureDictionary	objects=15	parsed=8	convincing=8	streams=3
+resource	0x11b54010	TextureDictionary	objects=19	parsed=8	convincing=8	streams=2
+resource	0x11b5c010	TextureDictionary	objects=15	parsed=8	convincing=8	streams=3
+resource	0x11b60010	TextureDictionary	objects=18	parsed=8	convincing=8	streams=2
+resource	0x11b68010	TextureDictionary	objects=17	parsed=8	convincing=8	streams=3
+resource	0x11b73010	TextureDictionary	objects=18	parsed=8	convincing=8	streams=3
+resource	0x11b7a010	TextureDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0x11b7b010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=2
+resource	0x11b7d010	TextureDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0x11b7e010	TextureDictionary	objects=2	parsed=2	convincing=2	streams=2
+resource	0x11b7f010	TextureDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0x11b80010	TextureDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0x11b81010	TextureDictionary	objects=38	parsed=8	convincing=8	streams=3
+resource	0x11bb5010	TextureDictionary	objects=26	parsed=8	convincing=8	streams=3
+resource	0x11bbd010	TextureDictionary	objects=33	parsed=8	convincing=8	streams=3
+resource	0x11bde010	TextureDictionary	objects=34	parsed=8	convincing=8	streams=3
+resource	0x11bec010	TextureDictionary	objects=23	parsed=8	convincing=8	streams=3
+resource	0x11bf3010	TextureDictionary	objects=26	parsed=8	convincing=8	streams=3
+resource	0x11c02010	TextureDictionary	objects=21	parsed=8	convincing=8	streams=3
+resource	0x11c4f010	TextureDictionary	objects=14	parsed=8	convincing=8	streams=3
+resource	0x11c55010	TextureDictionary	objects=26	parsed=8	convincing=8	streams=3
+resource	0x11c72010	TextureDictionary	objects=23	parsed=8	convincing=8	streams=3
+resource	0x11c85010	TextureDictionary	objects=45	parsed=8	convincing=8	streams=2
+resource	0x11c9a010	TextureDictionary	objects=25	parsed=8	convincing=8	streams=3
+resource	0x11ca6010	TextureDictionary	objects=8	parsed=8	convincing=8	streams=2
+resource	0x11ca7010	TextureDictionary	objects=5	parsed=5	convincing=5	streams=2
+resource	0x11ca8010	TextureDictionary	objects=6	parsed=6	convincing=6	streams=4
+resource	0x121d7010	DrawableDictionary	objects=4	parsed=4	convincing=4	streams=2
+resource	0x12276010	DrawableDictionary	objects=1	parsed=1	convincing=1	streams=2
+resource	0x12277010	DrawableDictionary	objects=1	parsed=1	convincing=1	streams=3
 streams	28509
-resources	14
+resources	89
 kind	DrawableDictionary	14
+kind	TextureDictionary	75
 system_only	0
-streams_consumed	36
-resources_unread	21600
-streams_unexplained	28473
-bytes_unexplained	1400007637
-explained_pct	0.1
+streams_consumed	231
+resources_unread	21525
+streams_unexplained	28278
+bytes_unexplained	1090102013
+explained_pct	0.8
 unread_first_40
 unread	0x22000
 unread	0x25000

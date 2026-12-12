@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drawable geometry</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ece8dc;background:#171b1e;font:16px system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:24px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1{font-size:25px;margin:0}p{color:#b5bec1}select,button{font:inherit;background:#293237;color:inherit;border:1px solid #657176;border-radius:5px;padding:6px}canvas{width:100%;height:min(64vh,580px);display:block;background:#20272b;border-radius:6px;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}canvas:focus-visible{outline:2px solid #edbe78}label{display:inline-flex;align-items:center;gap:.4em}
+</style>
+<main><header><h1>Drawable geometry</h1><label>Geometry <select id="part"><option value="-1">All</option></select></label></header>
+<p id="source"></p><canvas tabindex="0" aria-label="3D triangle preview. Drag or use arrow keys to rotate."></canvas>
+<footer><p id="stats"></p><label><input id="wire" type="checkbox"> Triangle edges</label><button id="reset">Reset view</button></footer>
+<small>Drag or use arrow keys to orbit. Colors distinguish geometry parts.</small></main>
+<script>
+const model = __MODEL__;
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+const part = document.querySelector('#part'), wire = document.querySelector('#wire');
+document.querySelector('#source').textContent = model.source;
+model.meshes.forEach((mesh,i) => part.add(new Option('Part ' + (i+1), i)));
+const palette = [[215,156,86],[99,169,172],[172,154,197],[199,130,119]];
+let yaw, pitch, last;
+function reset(){ yaw=0.68; pitch=0.28; draw(); }
+function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+  canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const visible=model.meshes.map((_,i)=>i).filter(i=>Number(part.value)<0||Number(part.value)===i);
+  const low=[Infinity,Infinity,Infinity], high=[-Infinity,-Infinity,-Infinity];
+  let vertices=0;
+  for(const i of visible) for(const p of model.meshes[i][0]){
+    vertices++;p.forEach((v,j)=>{low[j]=Math.min(low[j],v);high[j]=Math.max(high[j],v);});
+  }
+  const center=low.map((v,j)=>(v+high[j])/2);
+  const size=Math.min(w,h)*0.91/Math.max(1e-12,Math.hypot(...low.map((v,j)=>high[j]-v)));
+  const faces=[];
+  for(const i of visible){
+    const [points,tris]=model.meshes[i];
+    const screen=points.map(p=>{
+      const [x,y,z]=p.map((v,j)=>v-center[j]);
+      const a=x*Math.cos(yaw)-y*Math.sin(yaw), b=x*Math.sin(yaw)+y*Math.cos(yaw);
+      return [a,b*Math.sin(pitch)+z*Math.cos(pitch),z*Math.sin(pitch)-b*Math.cos(pitch)];
+    });
+    for(const tri of tris){
+      const corners=tri.map(k=>screen[k]), [a,b,c]=corners;
+      const u=b.map((v,j)=>v-a[j]),v=c.map((n,j)=>n-a[j]);
+      const nx=u[1]*v[2]-u[2]*v[1],ny=u[2]*v[0]-u[0]*v[2],nz=u[0]*v[1]-u[1]*v[0];
+      const n=Math.hypot(nx,ny,nz);
+      if(n===0)continue;
+      const light=0.45+0.55*Math.abs((-nx*0.34+ny*0.55+nz*0.76)/n);
+      faces.push({corners,z:a[2]+b[2]+c[2],color:'rgb('+palette[i%palette.length].map(k=>Math.round(light*k)).join(',')+')'});
+    }
+  }
+  faces.sort((a,b)=>a.z-b.z);
+  for(const f of faces){ctx.beginPath();f.corners.forEach(([x,y],j)=>{const X=w/2+size*x,Y=h/2-size*y;if(j===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);});ctx.closePath();ctx.fillStyle=f.color;ctx.fill();ctx.strokeStyle=wire.checked?'#253337':f.color;ctx.lineWidth=wire.checked?0.8:0.5;ctx.stroke();}
+  document.querySelector('#stats').textContent=vertices+' vertices · '+visible.reduce((s,i)=>s+model.meshes[i][1].length,0)+' triangles';
+}
+function orbit(dx,dy){yaw+=dx;pitch=Math.max(-1.56,Math.min(1.56,pitch+dy));draw();}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);last=[e.clientX,e.clientY];};
+canvas.onpointermove=e=>{if(last){orbit((e.clientX-last[0])*0.008,(e.clientY-last[1])*0.008);last=[e.clientX,e.clientY];}};
+canvas.onlostpointercapture=()=>{last=null;};
+canvas.onkeydown=e=>{const delta={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];if(delta){e.preventDefault();orbit(...delta);}};
+wire.onchange=draw;part.onchange=draw;document.querySelector('#reset').onclick=reset;window.onresize=draw;reset();
+</script></html>

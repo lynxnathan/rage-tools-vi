@@ -91,8 +91,8 @@ pub fn scan(archive: &[u8], ranges: &str) -> std::io::Result<()> {
                 let kind = format!("{:?}", report.kind);
                 writeln!(
                     out,
-                    "resource\t0x{:x}\t{kind}\tobjects={}\tparsed={}\twith_models={}\tstreams={}",
-                    stored[pos].start, report.objects, report.parsed, report.with_models, found.consumed
+                    "resource\t0x{:x}\t{kind}\tobjects={}\tparsed={}\tconvincing={}\tstreams={}",
+                    stored[pos].start, report.objects, report.parsed, report.convincing, found.consumed
                 )?;
                 *kinds.entry(kind).or_default() += 1;
                 resources += 1;

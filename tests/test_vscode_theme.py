@@ -30,6 +30,11 @@ class TestTheme(unittest.TestCase):
                 ui = theme["colors"]
                 self.assertGreaterEqual(minimum_contrast(theme), 4.5)
                 self.assertNotEqual(ui["editor.background"], ui["editor.selectionBackground"])
+                self.assertEqual(ui["terminal.background"], ui["editor.background"])
+                self.assertEqual(len([key for key in ui if key.startswith("terminal.ansi")]), 16)
+                headings = next(group["settings"] for group in theme["tokenColors"]
+                                if "entity.name.section.markdown" in group["scope"])
+                self.assertEqual(headings["fontStyle"], "bold")
 
 
 if __name__ == "__main__":

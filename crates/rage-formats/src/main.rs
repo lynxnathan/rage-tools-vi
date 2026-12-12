@@ -9,7 +9,8 @@ use std::env;
 
 const USAGE: &str = "Usage:
   rage-formats drawable <system.bin> <graphics.bin> <at-hex>   decode a drawable
-  rage-formats split <stream.bin>...                          find the segment split";
+  rage-formats split <stream.bin>...                          find the segment split
+  rage-formats textures <system.bin> <graphics.bin> <at-hex>   decode a texture dictionary";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -74,6 +75,43 @@ fn main() {
                                 }
                             }
                         }
+                    }
+                }
+                Err(error) => {
+                    eprintln!("rage-formats: {error}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("textures") if args.len() == 4 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            let graphics = std::fs::read(&args[2]).expect("graphics segment");
+            let at = usize::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let resource = Resource { system: &system, graphics: &graphics };
+            let pointer = Pointer { segment: Segment::System, offset: at };
+            match rage_formats::textures::dictionary(&resource, pointer) {
+                Ok(found) => {
+                    println!(
+                        "dictionary at {at:#x}: {} objects, {} plausible textures",
+                        found.claimed, found.plausible
+                    );
+                    for (index, texture) in found.textures.iter().take(24).enumerate() {
+                        let dollars = texture.largest_bytes();
+                        let _ = dollars;
+                        println!(
+                            "  {index}: {}x{}{} format {} levels {}{} at most {} bytes at {}",
+                            texture.width,
+                            texture.height,
+                            if texture.depth > 1 { format!("x{}", texture.depth) } else { String::new() },
+                            texture.format,
+                            texture.levels,
+                            if texture.flagged { " (flagged)" } else { "" },
+                            dollars,
+                            match texture.data {
+                                Some(data) => format!("{:#x}:{:#x}", data.segment as u8, data.offset),
+                                None => "none".to_owned(),
+                            }
+                        );
                     }
                 }
                 Err(error) => {
