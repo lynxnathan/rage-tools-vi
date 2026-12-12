@@ -10984,3 +10984,57 @@ longer refreshed.
 Follow-up worth recording, not blocking: `bulk_extract` still lets a rejected stream abort
 the batch through `future.result()`, exactly as `zlib.error` did before, so one bad indexed
 length ends a corpus run instead of being counted.
+
+## 2026-12-12 — M1: candidate drawable dictionaries found by structure, not by name
+
+The plan's milestone M1 asks where model containers live. `names.tsv` cannot answer it —
+its 36,952 rows are metadata keys, bones and rigs, and none of them is a model name — so the
+answer has to come from the bytes.
+
+**Method.** `tools/models_census.py` walks the corpus with the dictionary shape the texture
+parser established (`native_texture_scan.py`): a system stream whose `+0x20` holds
+`(hashes u64, hash_count u16, hash_capacity u16)` and whose `+0x30` holds
+`(pointers u64, count u16, capacity u16)`, both arrays based at virtual `0x50000000`. Each
+pointed object is classified: a texture descriptor if it matches the texture parser's fields,
+`other` otherwise, with its first 0x60 bytes kept as evidence.
+
+**Result on `data.rpf`** (481,544,304 bytes; 28,509 zlib streams, 1,403,250,069 decoded
+bytes, indexed in 5.6 s): **16 dictionaries hold objects that are not textures**, and two of
+those are mixed (69/2 and 20/1 textures to others). The others are all-`other`, from 1 to 108
+objects.
+
+**What an object is.** `data.rpf 0x9cc010` (2 objects, 12,912 decoded bytes) is small enough
+to read whole:
+
+```
+object 0  hash 0x52a63a76  pointer 0x500019b0
++0x10  -> 0x50002a50            a lod
++0x28  3d03f3e0 3d9410f9       floats: 0.0322, 0.0723   } a bounding box
++0x30  bd01e03f bd01ede1       floats: -0.0317, -0.0317 }  (min, max)
++0x40  -> 0x500030a0            another structure
++0x50  461c3800 461c3800       floats: 10000.0, 10000.0
++0x60  0000ff03                 bytes 03 ff 00 00
+
+lod 0x2a50
++0x10  -> 0x50002e90
++0x18  00030003                 two u16s: 3, 3
+
+0x2e90
+six pointers, then 00000006 (a count), then 935fb4ec (a hash)
+  0x2a90  f119f925 6d657461  ...    "meta" as four ASCII bytes
+  0x2ad0  5c884b59 6d657461  ...
+  0x2b10  bcf03fc1 6d657461  ...
+```
+
+So the object is a **drawable**: a lod pointer, a bounding box, a bound pointer, a lod whose
+`+0x10` leads to a **shader array of six** (each with a 32-bit hash and four ASCII bytes
+`meta` — not a name: `JOAAT("meta") = 0xa2b3df87`, not `0xf119f925`).
+
+That shape is the one GTA V's drawable has, which is the identification M1 needed. What is not
+settled: whether these 16 dictionaries are drawables, fragments or something else that shares
+the lod-and-bound shape, and where the *vertex and index data* hang off the drawable (the
+`+0x40` pointer is the next one to read).
+
+Next: probe `0x9db010` (108 objects, 262,144 decoded bytes) — a large all-`other` dictionary —
+and follow `+0x40` on the object above until a buffer with a stride and a vertex count shows
+up. Then `handoff/models-census.tsv` gains a `kind` column with the evidence per row.
