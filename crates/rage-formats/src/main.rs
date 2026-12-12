@@ -36,13 +36,24 @@ fn main() {
                                 let elements = vertex.layout.elements();
                                 println!(
                                     "    geometry {g}: {}{} vertices stride {} (layout says {}), \
-                                     {} elements {:?}, indices {}",
+                                     {} elements {}, data {:#x}, indices {}",
                                     vertex.count,
                                     if vertex.count > 0 { "" } else { "" },
                                     vertex.stride,
                                     vertex.layout.stride,
                                     elements.len(),
-                                    elements.iter().map(|e| (e.slot, e.format)).collect::<Vec<_>>(),
+                                    elements
+                                        .iter()
+                                        .map(|e| format!(
+                                            "{}:{}/{}@{}",
+                                            e.slot,
+                                            e.format,
+                                            vertex.layout.sizes[e.slot],
+                                            e.offset
+                                        ))
+                                        .collect::<Vec<_>>()
+                                        .join(" "),
+                                    vertex.data.offset,
                                     geometry.index.as_ref().map_or(0, |i| i.count)
                                 );
                             }

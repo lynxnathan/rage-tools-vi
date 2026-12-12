@@ -11305,3 +11305,46 @@ geometry carries only a slot.
 
 The glTF writer is ready for those bytes whenever they are found (`rage-scene::gltf`, with the
 test that a triangle's export describes exactly what it was given).
+
+### Multi-page resources: one zlib stream is one page, not one segment
+
+The 108-object dictionary at `0x9db010` settles it. Its streams are `0x9db010` (262,144 bytes,
+exactly `0x40000`), `0x9e1f50` (35,312) and `0x9e3ff0` (458,752, exactly `0x70000`). Its
+drawables' LOD lists sit at `0x44510` — past the end of the first stream — and their graphics
+pointers reach `0x79d50`, past the end of the second.
+
+Read as **system = stream 1 + stream 2 (0x489f0), graphics = stream 3 (0x70000)**, the whole
+dictionary parses:
+
+```
+drawable 0x21980: centre [0,0,0] radius 0.406, bounds ±0.232 × ±0.232 × ±0.239
+  geometry 0: 328 vertices stride 24 (layout 24), 5 elements, indices 1406
+drawable 0x242a0: centre [0.002,-0.009,-0.008] radius 0.146
+  geometry 0: 180 vertices stride 24 (layout 24), 5 elements, indices 764
+```
+
+So the small dictionary was not truncated after all — it is a small prop that genuinely holds
+indices at one page each. The rule is: a resource's pages are consecutive zlib streams, and the
+page sizes are round (`0x40000`, `0x70000`); the last page of a segment is whatever is left.
+`cache/index/data.rpf.ranges.tsv` already lists the streams in order, so assembling a resource is
+"take consecutive zlib streams until the pointers stop leaving them".
+
+### The vertex layout on the 328-vertex geometry, and where it does not yet add up
+
+```
+slot 0:  format 16, size 8, offset  128     slot 28: format 38, size 4, offset 3792
+slot 4:  format 41, size 4, offset 1960     slot 29: format 38, size 4, offset 4708
+slot 24: format 28, size 4, offset 2876
+```
+
+`SOA` is set and the gaps between the last three arrays are a constant 916 bytes, but 328
+vertices × 4 bytes is 1,312, and 328 × 8 (the position array) is 2,624 — so the arrays are not
+`count × size` apart, and the bytes at those offsets do not read as floats either: at `+128` the
+data is `134a 0500 16ca 0400 …` (u16 pairs whose second half is tiny), at `+1960` f16 pairs around
+`-0.32`, and at `+3792` zeroes.
+
+**Open:** whether the vertex bytes are quantized (16-bit position, packed normal), whether the
+layout's offsets are relative to something other than the data pointer, or whether `data 0x695f0`
+is not the vertex array at all. The next probe is to search the graphics page for the 328-entry
+run whose values fall inside the drawable's own bounds — the bounds are known
+(±0.232), so the correct array will stand out from every other one.
