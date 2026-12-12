@@ -11255,3 +11255,31 @@ we can already find.
 3-entry array at `0x2ea8`, a `(3, 3)` count pair at `0x10`, a pointer at `0x18` and one at
 `0x20`), and follow the 3-entry array to the geometry, where the vertex and index buffers should
 show the stride that makes `count × stride` tile the graphics stream.
+
+## 2026-12-12 — the engine is the RDR2 line, and its layout answers what Enhanced did not
+
+The operator's correction is the unlock: this title runs the **RDR2** engine generation, not GTA V
+Enhanced. `RedM Forge`'s RDR2 reference (`https://www.redm-forge.com/docs/`, worked out on RDR2's
+own files) differs from Enhanced exactly where our probe stopped:
+
+| | RDR2 (this title) | GTA V Enhanced |
+|---|---|---|
+| `grmGeometry` vertex buffer | **0x08** | 0x18 |
+| `grmGeometry` index buffer | **0x10** | 0x38 |
+| model geometry list | 0x08 | 0x08 |
+| model shader indices | 0x20 | 0x20 |
+| pointer segments | 0x5 system, 0x6 physical | same |
+
+Everything our bytes showed fits the RDR2 column: the dictionary objects are drawables
+(`0x10` shader group, `0x20` centre, `0x30`/`0x40` box, `0x50` LOD lists), the model's geometry
+array is at `0x08`, and the structures I had been calling "records" are `VertexBuffer`
+(`0x08` count, `0x0C` stride, `0x18` data, `0x38` layout) and `IndexBuffer` (`0x08` count,
+`0x0C` index size 2 or 4, `0x18` data) — a stride of 4 in an index buffer means 32-bit indices,
+which is why those buffers tiled the graphics stream at `count × 4`.
+
+Condensed to `docs/reference/rdr2-formats.md` with the offsets, the `pgArray` header, the
+`grcFvf` layout and the formats.
+
+**M2 now has its layout.** Next: read one geometry with it — vertex buffer count/stride, layout's
+`offset[52]`/`size[52]`/`format[52]`, and the index data — and check the numbers against the
+buffer extents, then decode the interleaved vertices.
