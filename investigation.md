@@ -11123,3 +11123,41 @@ something else again — the heads of both are not floats and not plausible indi
 Next: read `IndexBuffer.Read`'s Gen9 branch beside class B, and test `VertexCount × VertexStride`
 against the *distance to the next buffer's pointer* in the graphics stream, which decides the
 field shift without guessing.
+
+### The buffers tile the graphics stream at four bytes an element — nine of ten exactly
+
+Sorting the ten pointer targets and measuring the distance to the next one settles the record's
+roles without guessing:
+
+```
+  offset     next    gap   count  count*4   kind   third
+   0x0000   0x1400   5120    1278     5112      9    5633
+   0x1400   0x22e0   3808     952     3808      9    5633
+   0x22e0   0x31c0   3808     952     3808      9    5633
+   0x31c0   0x3c00   2624     655     2620      9    5633
+   0x3c00   0x4380   1920     480     1920      9    5633
+   0x4380   0x4a90   1808     452     1808      8    4992
+   0x4a90   0x4ef0   1120     280     1120      8    4992
+   0x4ef0   0x5350   1120     280     1120      8    4992
+   0x5350   0x5700    944     236      944      8    4992
+   0x5700   0x5820    288      72      288      8    4992
+```
+
+Nine gaps are `count × 4` exactly; the first is 5 120 against 5 112, eight bytes more, which is
+the sort of padding or header a first buffer carries. So the record is
+`(count, stride u16 = 4 | kind u16 = 8 or 9, a per-class constant, zero, pointer)` with the
+third word 4 992 for kind 8 and 5 633 for kind 9 — not a stride and not a byte length, a format
+or bind constant.
+
+**What that rules out.** With four bytes an element, neither class is vertex data: no mesh is
+four bytes a vertex. Two readings survive, and the index range decides between them:
+
+- kind 9 is a **u32 index buffer** (480–1 278 indices) and kind 8 is a **vertex declaration**
+  (72–452 elements of one word each), which would put the vertex bytes in a stream this
+  dictionary does not carry;
+- both are index buffers of different primitive kinds, and the vertex data lives in a *third*
+  stream the dictionary pairs with — the texture dictionaries pair two streams, this one may
+  pair three.
+
+Next: dump one kind-9 buffer as u32 and check its maximum against the paired kind-8 count
+(indices over vertices), and look for a third stream after the graphics one.
