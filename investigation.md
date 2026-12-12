@@ -11543,3 +11543,25 @@ which is inside the graphics segment — but a search for a 229-vertex run of in
 returns 11,250 candidates, so the bytes alone cannot say which one it is. This is the case the
 layer's `VICTORY_GEOMETRY_LOG` was built for: the stride and format the title actually uses, from
 a single run.
+
+### What the title actually does at draw time (one benchmark run, measured)
+
+A six-minute benchmark run with the geometry log armed produced eight distinct input-assembly
+signatures, and they settle a strategy question:
+
+```
+strides seen: 16, 20, 48      index format: 0x39 = R16_UINT on every draw
+four of the eight signatures bind NO vertex buffer at all  (324 .. 7,498 indices)
+```
+
+Index-only draws with thousands of indices are the title's **GPU-driven** path: the mesh is read
+by shaders from a view, not through input assembly. So the runtime cannot be asked "what is this
+mesh's vertex layout" in general — it often does not bind one — and the archive's own declaration
+(`grcFvf`: 52 slots, SOA, stride 24, count 229) stays the authority. The runtime corroborates
+strides (16, 20 and 48 are all in the range the declarations use) and settles the index width:
+**16-bit**, which is why reading the archive's index bytes as `u32` produced `0xFFFFFFFF`.
+
+The byte dump added for this (`VICTORY_GEOMETRY_BYTES`) came back unusable: one buffer all zeroes,
+another index-like noise, because the layer's host copy is refreshed per submission for the ranges
+a draw reads, and a dump taken at view-set time sees what came before or nothing. Noted in the
+VIctory branch's commit; the next attempt hooks the submission, not the view.
