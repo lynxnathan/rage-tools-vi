@@ -11426,3 +11426,26 @@ their sizes are 4 bytes each; what their components mean is open.
 tools read out of the entry. `rage-rpf` parses the range table and the streams but not the entry's
 resource flags, so that is the piece to add — then `streams::run_from` takes a declared size instead
 of stopping when the pointers run out.
+
+### The entry table is not readable, so the parse is the check
+
+The exact way to split a resource into its segments is the archive entry's page flags
+(`RpfResourcePageFlags`: base `0x200 << shift`, nine multipliers, version in bits 28–31, and
+`RpfResourceFileEntry` is sixteen bytes: name, three size bytes, three offset bytes, system flags,
+graphics flags). `data.rpf`'s trailer is `0x5870` bytes — exactly 16 × 1415 — so the entries are
+that size, but the bytes are not entry-shaped: the first entry reads a name of `0xf3cc`, a size of
+7,448,619 and flags that decode to 0x89a00000 bytes. The table is encrypted, so the declared sizes
+are not available without a key.
+
+What is available is the parse itself. `rage-formats::open` tries every split of a stream run and
+keeps the one whose resource parses; `open_run` then grows the run by one stream at a time while
+the stream that would be added is not a resource of its own. On the corpus:
+
+```
+0x9db010: 3 of 3 streams — system 0x489f0 from 2 streams, graphics 0x70000
+0x9cc010: 2 of 2 streams — system 0x3270 from 1 stream, graphics 0x5820
+```
+
+Both are the splits established by hand in the previous entries, found now by the algorithm, and
+both report `DrawableDictionary`. That is the shape a loader needs for assets whose metadata cannot
+be read: hypothesis, check, and an answer that says which streams it used.

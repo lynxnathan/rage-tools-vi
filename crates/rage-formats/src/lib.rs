@@ -10,6 +10,7 @@
 //! scene, `rage-scene` carries it, and the viewer draws it.
 
 pub mod drawable;
+pub mod open;
 pub mod streams;
 pub mod rsc;
 

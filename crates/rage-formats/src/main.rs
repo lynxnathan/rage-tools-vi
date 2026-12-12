@@ -8,7 +8,8 @@ use rage_formats::{Pointer, Resource, Segment, drawable};
 use std::env;
 
 const USAGE: &str = "Usage:
-  rage-formats drawable <system.bin> <graphics.bin> <at-hex>   decode a drawable";
+  rage-formats drawable <system.bin> <graphics.bin> <at-hex>   decode a drawable
+  rage-formats split <stream.bin>...                          find the segment split";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -79,6 +80,31 @@ fn main() {
                     eprintln!("rage-formats: {error}");
                     std::process::exit(1);
                 }
+            }
+        }
+        Some("split") if args.len() >= 2 => {
+            let streams: Vec<Vec<u8>> = args[1..]
+                .iter()
+                .map(|path| std::fs::read(path).expect("a decoded stream"))
+                .collect();
+            let probe = |r: &Resource| rage_formats::identify(r) != rage_formats::Container::Unknown;
+            match rage_formats::open::open_run(&streams, probe) {
+                Some(opened) => {
+                    println!(
+                        "{} of {} streams parse: system = {:#x} bytes from {} stream(s), \
+                         graphics = {:#x} bytes",
+                        opened.consumed,
+                        streams.len(),
+                        opened.system.len(),
+                        opened.system_streams,
+                        opened.graphics.len()
+                    );
+                    println!("  container: {:?}", rage_formats::identify(&opened.resource()));
+                }
+                None => println!(
+                    "no split of these {} streams parses as a dictionary",
+                    streams.len()
+                ),
             }
         }
         _ => println!("{USAGE}"),
