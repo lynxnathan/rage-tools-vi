@@ -1,81 +1,101 @@
 # Plan
 
-Live check/todo list: open checks only. Evidence, measurements and the failures that led
-here belong in [investigation.md](investigation.md) and `handoff/`; the boot thread also has
-a one-read resume sheet at [handoff/boot-thread-resume.md](handoff/boot-thread-resume.md).
+Live check/todo list. Evidence and failures go in [investigation.md](investigation.md) and
+`handoff/`; this file says what is being done now and what "done" means.
 
-Last updated: 2026-11-28.
+Rewritten 2026-12-12. The previous list (format archaeology, boot thread) is not thrown away:
+the checks that still supply this plan are carried at the bottom, and the rest lives on in the
+journal.
 
-## Format and corpus
+## The two goals
 
-- [ ] Settle whether the typed row's `c` word is a declaration index or a value.
-- [ ] Identify the `CHKS` tag.
-- [ ] Explain the 36.7 % partial match on the `LSCH` `+0x18` word.
-- [ ] Identify the roles of `0x01393259`, `0x16` and `0xaeb623d8`.
-- [ ] Find the second component's size law in the 440 composite packs.
-- [ ] Identify what the two loaded ranges contain (section 1 is `align16(p3*8)` bytes at
-  `obj[+0x10]`, section 2 is `p4 - header[0x30]` bytes at `obj[+0x18]`, both hashed
-  content), and reconcile the arena's last term with the measured region sizes.
-- [ ] Identify the RPF9 per-entry table's content (206 per-entry packs, 448 composite); the
-  stream class `Read` is the unread link.
-- [ ] Decode the remaining ~1.7 M Opus streams.
-- [ ] Carve the shader programs — the boundary has to come from the loader's table or from
-  the streams the index already finds.
-- [ ] Content check for every decode path (flatness for audio, pixel stats for images,
-  frames against declared for video).
-- [ ] ACE1 trailer pairs (15 `u32` fields, 73 streams).
-- [ ] Map the script type/class IDs and transforms.
-- [ ] Resolve the unnamed object roots.
-- [ ] Script object root field roles.
-- [ ] Packs active-learning queue.
-- [ ] Give `levels` an entry model (728 of 2,044 packs exact).
-- [ ] Name the remaining ped-rig bones and weight hashes.
-- [ ] Reach the Front A milestone on `story000_bvh4.rpf` (four exact XML ranges) with
-  independent table framing.
-- [ ] Locate the exact end of the last `data.rpf` child from an independent trailer start.
-- [ ] Place the 331,728-byte `script.rpf` blob: it is not any single range in the index, so
-  this is a code-tracing task.
-- [ ] Locate the script bytecode container (code tracing).
-- [ ] Extend the type-name vocabulary (`root_type`, `type_tag`).
-- [ ] Decide `bulk_extract`'s policy for a stream rejected by the indexed decoded length: it
-  currently aborts the batch through `future.result()`. Count, report and skip, or stop?
+1. **Extraction we can defend.** Prove that everything we said was encrypted really is
+   unreadable — or read it. The corpus already has an oracle (every pack declares its entry
+   count, every payload has a zlib checksum); this pillar turns that into a coverage statement
+   per archive, per pack, per content type, with the *reason* for every gap.
+2. **Character models.** Read a ped's model out of the title's own archives, and write one
+   back: skeleton, meshes, weights, materials, textures, shaders. This is the modding surface
+   the operator wants, and it is where GTA V's community tools had to guess — we have the
+   executable, the console headers and a running title.
 
-## Boot thread
+## Where we stand (facts, with the evidence on file)
 
-- [ ] Turn stage 3 of `tests/test_boot_stages.py` green: stage 2 is green and the title now
-  reaches device slots `0x270`/`0x278` (console allocator-pool setup, called from
-  `image+0x247ab10`). They need the state the initializer expects — `S_OK` alone makes it
-  return false and hit `int3` at `image+0x19f4f58`. Then implement the remaining console
-  creators from the public table — queue `0x180` (forwarded), command list `0x248` (proxied),
-  PSO `0x1b8`/`0x1c8`/`0x1f0`/`0x218`/`0x2b0`, resources `0x3f8`/`0x428` — and apply the ABI
-  thunk to `0x360` (`GetResourceAllocationInfo1`).
-- [ ] Pass `tests/test_boot_frames.py` (a real window, content frames, then a static screen
-  after the videos): land the four port pieces in order — `xmem` GPU-visible pool plus the
-  `G:` redirect; `d3d12_xs` COM device/queue/command-list objects with `PresentX`;
-  `XCRDAPI` synchronous DirectStorage queue; `rdna2-spirv` at dispatch. Check with
-  `--compare-frame` against the package's `xbs_splash.png`.
-- [ ] Satisfy the first guard at `image+0x2237178`: what fills the object field it tests
-  (`obj+0xc`, zero from the constructor at `image+0x582a610`), and the value its
-  `L"D:\LocalDumps"` lookup in the container at `image+0x56eb30` wants.
-- [ ] Find what signals the manual-reset startup event on the platform, then why the
-  allocator returns NULL once the 16 worker threads run.
-- [ ] Answer the title, sandbox and language queries from `MicrosoftGame.Config`
-  (`7952987A`) and the package's `microsoft_gameconfig.bin`.
-- [ ] Identify the uncaught exception behind the five-guard CRT abort
-  (`VCRUNTIME140+0x1989`, `_XcptFilter` returns 1; the frames are all inside the image).
-- [ ] Find where the GameInput object is created before `FUN_1459258a0` caches it in
-  `image+0x9ab15e8`.
-- [ ] Read the stream class: its `Read` at `+0x60`, and the ctor words at `+0x10`,
-  `+0x18`, `+0x20` that the archive ctor passes to the region reader.
-- [ ] Fix `tools/boot_loop.py` backtrace parsing so the unattended guard loop reports
-  usable stops.
+| what | state |
+|---|---|
+| corpus index | 22 archives, 4,415,868 ranges, 161.3 GB; every index tiles its archive exactly |
+| entries | 188,298 exact boundaries across 14 archives; `core_bvh4` 1,253/1,261 packs exact |
+| names | 36,952 JOAAT `hash → name` (`handoff/names.tsv`) |
+| replacement | in-place zlib replacement into the same stored room, verified by re-inflating (`tools/rage.py mod`, `tests/test_mod_roundtrip.py`) |
+| **models** | **not identified yet**: `drawable`/`ydd`/`yft` appear in no table; the ped work so far is *bone hashes* and *script-side skeleton tables* (`handoff/script-bones*.tsv`, `bone-hash-names.tsv`, 60 curated bones) |
+| textures | two single-mip controls decoded (BC3 `trophy`, BC7 `switch_jason`); multi-mip blocked with a reason on file |
+| audio | 93,344 Opus + 1,818 XMA2 + 73 ACE1 decoded; ~1.7 M Opus streams still to decode |
 
-## Blocked on a specific input
+## Pillar 1 — extraction we can defend
 
-- [ ] Play the title / reach the first UI screen: needs a PC build or the console system
-  software from a recompilation project. Guard patching moves the stop but not the
-  requirement.
-- [ ] Publish the six queried interface layouts (slot 2 is called as
-  `(object, buffer, 0x20)`; callers at `+0x55DEB6E` and `+0x55DE0xx`): needs a public
-  layout source or a PC build.
-- [ ] Multi-mip texture tail: needs a multi-mip dictionary.
+- [ ] **One coverage command** (`tools/coverage_report.py`): per archive → per pack → entries
+      modelled / declared, ranges decoded / indexed, content type known / known-unknown, and a
+      one-word *reason* per gap (`not-modelled`, `no-decoder`, `encrypted?`, `truncated`).
+      Nothing in it may be a guess: a gap is either reproduced by a check or it is open.
+- [ ] **Retest every "encrypted"/"opaque" classification.** For each, the test is the corpus's
+      own oracle: an entry model that reproduces the declared count exactly, and a payload that
+      inflates to its declared length. Anything that fails both is genuinely opaque and gets a
+      minimum sample kept under `cache/`.
+- [ ] **Content checks per decode path**, not just lengths: audio flatness/DC, image pixel
+      stats (variance, palette, alpha use), video frames against declared counts, text
+      plausibility for script tables. A stream that decodes to noise is not extracted.
+- [ ] **The 1.7 M Opus backlog**: decode with the existing AWC/Opus path, count, and only then
+      report completion.
+- [ ] **The three unresolved big ones** as they stand: the script bytecode container, the
+      331,728-byte `script.rpf` blob, the RPF9 per-entry table's content (206 single + 448
+      composite packs). These are code-tracing tasks; each has its own note in the journal.
+
+Gate: the coverage command's numbers plus the journal's evidence account for **every byte of
+the 22 archives** as one of decoded, named-unknown, or opaque-with-a-reason.
+
+## Pillar 2 — character models
+
+The GTA V community's pipeline, for reference (searched 2026-12-12): **CodeWalker** (RPF
+explorer, `Peds`, `Vehicles`, and a `Gen9Converter` for the newer console formats) exports the
+game's model containers as XML; **Sollumz** (Blender 4.x add-on) imports that XML, and exports
+drawables (`YDR`), fragments (`YFT`), drawable dictionaries (`YDD`), collision (`YBN`) back;
+**OpenIV**/**RPFView**/**ZModeler** cover archive editing, GLB/OBJ export and legacy paths. A
+ped is a skeleton (`YFT`) plus per-part drawables (`YDD` entries), textures, materials, and a
+`peds.meta`/`.ymt` naming the whole.
+
+Our advantage is the opposite of theirs: the container formats are **code**, not folklore —
+this title's loaders are in the executable we already run and trace.
+
+- [ ] **M1 — find the model containers.** Anchor on what is known: texture dictionaries
+      (descriptor + graphics chunks) sit beside their drawables; the bone hashes and
+      `script-bone-geometry.tsv` name the skeletons. Produce `handoff/models-census.tsv`:
+      candidate container starts per archive, with the evidence that makes each a candidate.
+- [ ] **M2 — decode one mesh.** Vertices (position, normal, uv, colour), indices, skin weights
+      and bone indices, material/shader reference. The output is a neutral file (glTF 2.0) plus
+      a byte-exact re-encode check: decode → encode → compare, before any authoring.
+- [ ] **M3 — one ped, end to end, in the title.** Replace a ped's mesh with a variant of itself
+      (same vertex count, moved vertices) and see it move in game. This is the modding proof:
+      the pipeline can write what the title reads.
+- [ ] **M4 — author.** Blender (glTF) in, our importer out; then the reverse: a mesh that did
+      not exist in the corpus. Skinning against an existing skeleton first, a new skeleton
+      last.
+- [ ] **M5 — the metadata**: `peds.meta`/`.ymt` equivalents, model names and JD (JOAAT) keys,
+      streaming hints, so a *new* character exists rather than replacing one.
+
+Gate for M2: a decoded mesh renders identically when re-encoded and re-decoded (per-vertex
+distance 0), and its material references resolve to a known shader program.
+
+## Carried over (still supply this plan)
+
+- [ ] Locate the script bytecode container and the `script.rpf` blob (code tracing).
+- [ ] The RPF9 per-entry table's content; the `Read` stream class is the unread link.
+- [ ] Multi-mip texture tail: needs a dictionary with descriptor mip-count ≥ 2. Reopen only
+      with one; do not infer a tail from the single-mip controls.
+- [ ] The ~1.7 M Opus streams (Pillar 1) and the ACE1 trailer pairs.
+- [ ] Name the remaining ped rig bones and weight hashes (feeds M1/M2).
+- [ ] `bulk_extract`'s abort policy for a stream rejected by its indexed decoded length: decide
+      count-and-skip or stop (Pillar 1's coverage command needs the answer).
+
+## Not in this plan
+
+The boot thread (running the title standalone) is parked: the title runs under the layer, and
+the layer is where a mod is verified. Its checks stay in the journal for whoever resumes it.
