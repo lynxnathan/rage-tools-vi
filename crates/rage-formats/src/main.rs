@@ -32,15 +32,24 @@ fn main() {
                                 model.skinned
                             );
                             for (g, geometry) in model.geometries.iter().enumerate() {
-                                let vertex = &geometry.vertex;
+                                let Some(vertex) = &geometry.vertex else {
+                                    println!(
+                                        "    geometry {g}: no vertex buffer in this resource; \
+                                         declaration {:?}, indices {}",
+                                        geometry.layout.as_ref().map(|l| (l.stride, l.vertex_count)),
+                                        geometry.index.as_ref().map_or(0, |i| i.count)
+                                    );
+                                    continue;
+                                };
                                 let elements = vertex.layout.elements();
                                 println!(
-                                    "    geometry {g}: {}{} vertices stride {} (layout says {}), \
+                                    "    geometry {g}: {}{} vertices stride {}, declared {:?} agree {}, \
                                      {} elements {}, data {:#x}, indices {}",
                                     vertex.count,
                                     if vertex.count > 0 { "" } else { "" },
                                     vertex.stride,
-                                    vertex.layout.stride,
+                                    geometry.declared,
+                                    geometry.declared.agrees(geometry),
                                     elements.len(),
                                     elements
                                         .iter()

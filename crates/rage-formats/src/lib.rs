@@ -10,10 +10,12 @@
 //! scene, `rage-scene` carries it, and the viewer draws it.
 
 pub mod drawable;
+pub mod streams;
 pub mod rsc;
 
 pub use drawable::{Drawable, Element, Geometry, Layout, Model, VertexBuffer};
 pub use rsc::{ArrayHeader, Pointer, Resource, Segment};
+pub use streams::{Coverage, Stream};
 
 /// Which container a range is, if the bytes say so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

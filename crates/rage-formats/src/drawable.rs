@@ -47,9 +47,49 @@ pub struct Layout {
     pub soa: bool,
     /// Bits 2–9 of the trailing word.
     pub stride: u16,
+    /// Bits 10–31 of the trailing word: **the vertex count**, which is the only
+    /// count in the whole structure that agrees with the declaration's own offsets.
+    /// (`VertexDeclarationG9.Data`, CodeWalker's `VertexDeclarationG9.VertexCount`.)
+    pub vertex_count: u32,
 }
 
 impl Layout {
+    /// Whether the layout's numbers agree with each other.
+    ///
+    /// This is the check that tells a declaration from bytes that merely parse: the
+    /// slots must name sizes, their offsets must not go backwards, and the distance
+    /// between one array and the next must be exactly `count × size` of the earlier
+    /// one (`SOA`), or the attributes must fit inside the declared stride (interleaved).
+    pub fn consistent(&self) -> bool {
+        let elements = self.elements();
+        if elements.is_empty() || self.stride == 0 {
+            return false;
+        }
+        if elements.iter().any(|e| self.sizes[e.slot] == 0) {
+            return false;
+        }
+        if elements.windows(2).any(|pair| pair[1].offset < pair[0].offset) {
+            return false;
+        }
+        if self.soa {
+            if self.vertex_count == 0 {
+                return false;
+            }
+            let count = u64::from(self.vertex_count);
+            elements.windows(2).all(|pair| {
+                let size = u64::from(self.sizes[pair[0].slot]);
+                u64::from(pair[1].offset - pair[0].offset) == count * size
+            })
+        } else {
+            let end = elements
+                .iter()
+                .map(|e| e.offset + u32::from(self.sizes[e.slot]))
+                .max()
+                .unwrap_or(0);
+            end <= u32::from(self.stride)
+        }
+    }
+
     /// The slots this layout fills, in slot order.
     pub fn elements(&self) -> Vec<Element> {
         (0..52)
@@ -81,8 +121,16 @@ pub struct IndexBuffer {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Geometry {
-    pub vertex: VertexBuffer,
+    /// The buffer that declares itself one. `None` is a real answer here: a mesh whose
+    /// vertex bytes are streamed in another resource has no vertex buffer to find, and
+    /// saying so is better than reading the nearest structure as if it were one.
+    pub vertex: Option<VertexBuffer>,
     pub index: Option<IndexBuffer>,
+    /// The declaration the geometry itself points at, when a vertex buffer did not
+    /// bring its own: it still states the stride, the element formats and the count.
+    pub layout: Option<Layout>,
+    /// What the geometry states about the two, to check them against.
+    pub declared: Declared,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,58 +172,142 @@ fn layout_at(r: &Resource, pointer: Pointer) -> Result<Layout> {
             what: format!("layout format {slot}"),
         })?;
     }
-    let word = r.u32_at(pointer, 0x138).ok_or(Error {
+    let data = r.u64_at(pointer, 0x138).ok_or(Error {
         at: pointer.offset,
-        what: "layout stride".into(),
+        what: "layout data word".into(),
     })?;
     Ok(Layout {
         offsets,
         sizes,
         formats,
-        soa: word & 1 != 0,
-        stride: ((word >> 2) & 0xFF) as u16,
+        soa: data & 1 != 0,
+        stride: ((data >> 2) & 0xFF) as u16,
+        vertex_count: ((data >> 10) & 0x3F_FFFF) as u32,
     })
 }
 
-fn index_buffer(r: &Resource, pointer: Pointer) -> Result<IndexBuffer> {
-    let count = r.u32_at(pointer, 0x08).ok_or(Error { at: pointer.offset, what: "index count".into() })?;
-    let size = r.u16_at(pointer, 0x0C).ok_or(Error { at: pointer.offset, what: "index size".into() })?;
-    let data = r.u64_at(pointer, 0x18).ok_or(Error { at: pointer.offset, what: "index data".into() })?;
-    let data = Pointer::decode(data).ok_or(Error { at: pointer.offset, what: "index data pointer".into() })?;
-    Ok(IndexBuffer { count, size, data })
+/// What a buffer structure turned out to be.
+///
+/// Both buffers this title stores have the same shape — count at `0x08`, a `u16` at
+/// `0x0C`, the data pointer at `0x18` — so the offset alone does not name them. They
+/// are told apart by what they must be consistent with: a **vertex** buffer points at a
+/// declaration (`0x38`) whose `Data` word repeats its own count and stride, and an
+/// **index** buffer's `u16` is 2 or 4 and its `count × size` fits in the graphics
+/// segment. (`VertexBuffer`/`IndexBuffer`, both 64 bytes in the gen9 layout.)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Buffer {
+    Vertex(VertexBuffer),
+    Index(IndexBuffer),
 }
 
-/// A geometry in this title's layout.
+/// Reads a buffer at `pointer` and says which one it is, if either.
+pub fn classify(r: &Resource, pointer: Pointer) -> Option<Buffer> {
+    let count = r.u32_at(pointer, 0x08)?;
+    let word = r.u16_at(pointer, 0x0C)?;
+    let data = Pointer::decode(r.u64_at(pointer, 0x18)?)?;
+    // A vertex buffer declares itself: its layout repeats its count and stride.
+    let declaration = Pointer::decode(r.u64_at(pointer, 0x38).unwrap_or(0))
+        .and_then(|at| layout_at(r, at).ok())
+        .filter(|layout| {
+            layout.consistent() && layout.vertex_count == count && layout.stride == word && count > 0
+        });
+    if let Some(layout) = declaration {
+        return Some(Buffer::Vertex(VertexBuffer {
+            count,
+            stride: word,
+            data,
+            layout,
+        }));
+    }
+    // An index buffer needs an index width and bytes it can hold.
+    if (word == 2 || word == 4) && count > 0 {
+        let bytes = u64::from(count) * u64::from(word);
+        let last = Pointer {
+            segment: data.segment,
+            offset: data.offset.checked_add(bytes.saturating_sub(1) as usize)?,
+        };
+        if r.u8_at(last, 0).is_some() {
+            return Some(Buffer::Index(IndexBuffer { count, size: word, data }));
+        }
+    }
+    None
+}
+
+
+/// A geometry: its two buffers, found by what they say about themselves.
 ///
-/// RDR2 keeps the vertex buffer at `0x08` and the index buffer at `0x10`; here the
-/// words are swapped in effect — `0x08` names a buffer whose count matches the
-/// geometry's index count and whose `0x0C` is 4, so it is the **index** buffer — the
-/// vertex bytes hang off `0x40` through one more struct (`count` at `0x08`, `data`
-/// at `0x18`), and the layout is at `0x90`.
+/// GTA V keeps the vertex buffer at `0x18` and the index buffer at `0x38`; RDR2 keeps
+/// them at `0x08` and `0x10`. This title is neither — the pointers move again — so the
+/// geometry is walked for pointers and each one is [`classify`]d, which needs the
+/// buffer to agree with its own declaration or to hold indices that fit. The counts the
+/// geometry itself declares are kept beside the buffers, as evidence to check the pair
+/// against rather than to trust.
 fn geometry(r: &Resource, pointer: Pointer) -> Result<Geometry> {
-    let index_pointer = r.u64_at(pointer, 0x08).ok_or(Error { at: pointer.offset, what: "geometry buffer".into() })?;
-    let index_pointer = Pointer::decode(index_pointer)
-        .ok_or(Error { at: pointer.offset, what: "geometry buffer pointer".into() })?;
-    let index = index_buffer(r, index_pointer)?;
-    // 0x40 names a wrapper whose first word names the vertex data: count at 0x08,
-    // bytes at 0x18, both checked on `data.rpf 0x9cc010` (wrapper +0x2d10 → +0x1d70).
-    let wrapper = Pointer::decode(r.u64_at(pointer, 0x40).unwrap_or(0))
-        .ok_or(Error { at: pointer.offset, what: "geometry vertex data (0x40)".into() })?;
-    let vertex_data = Pointer::decode(r.u64_at(wrapper, 0x00).unwrap_or(0))
-        .ok_or(Error { at: pointer.offset, what: "vertex data wrapper (0x00)".into() })?;
-    let count = r.u32_at(vertex_data, 0x08).ok_or(Error { at: pointer.offset, what: "vertex count".into() })?;
-    let data = Pointer::decode(r.u64_at(vertex_data, 0x18).unwrap_or(0))
-        .ok_or(Error { at: pointer.offset, what: "vertex data pointer".into() })?;
-    let layout_pointer = Pointer::decode(r.u64_at(pointer, 0x90).unwrap_or(0))
-        .ok_or(Error { at: pointer.offset, what: "vertex layout (0x90)".into() })?;
-    let layout = layout_at(r, layout_pointer)?;
-    let vertex = VertexBuffer {
-        count,
-        stride: layout.stride,
-        data,
-        layout,
+    let mut vertex = None;
+    let mut index = None;
+    for offset in (0x08..0x98).step_by(8) {
+        let Some(at) = Pointer::decode(r.u64_at(pointer, offset).unwrap_or(0)) else {
+            continue;
+        };
+        match classify(r, at) {
+            Some(Buffer::Vertex(buffer)) if vertex.is_none() => vertex = Some(buffer),
+            Some(Buffer::Index(buffer)) if index.is_none() => index = Some(buffer),
+            _ => {}
+        }
+    }
+    let declared = Declared {
+        indices: r.u32_at(pointer, 0x58),
+        triangles: r.u32_at(pointer, 0x5C),
+        vertices: r.u16_at(pointer, 0x60),
+        stride: r.u16_at(pointer, 0x70),
     };
-    Ok(Geometry { vertex, index: Some(index) })
+    let layout = match &vertex {
+        Some(buffer) => Some(buffer.layout.clone()),
+        None => (0x08..0x98)
+            .step_by(8)
+            .filter_map(|offset| Pointer::decode(r.u64_at(pointer, offset).unwrap_or(0)))
+            .filter_map(|at| layout_at(r, at).ok())
+            .find(|layout| layout.consistent()),
+    };
+    if vertex.is_none() && index.is_none() && layout.is_none() {
+        return Err(Error {
+            at: pointer.offset,
+            what: "geometry names no buffer and no declaration".into(),
+        });
+    }
+    Ok(Geometry { vertex, index, layout, declared })
+}
+
+/// The counts a geometry states, for checking the buffers it points at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Declared {
+    pub indices: Option<u32>,
+    pub triangles: Option<u32>,
+    pub vertices: Option<u16>,
+    pub stride: Option<u16>,
+}
+
+impl Declared {
+    /// Whether every count the geometry states agrees with the buffers: the vertex
+    /// count and stride below, the index count above, and triangles = indices / 3.
+    pub fn agrees(&self, geometry: &Geometry) -> bool {
+        let (count, stride) = match (&geometry.vertex, &geometry.layout) {
+            (Some(buffer), _) => (buffer.count, buffer.stride),
+            (None, Some(layout)) => (layout.vertex_count, layout.stride),
+            (None, None) => (0, 0),
+        };
+        let vertex_ok = self.vertices.is_none_or(|n| u32::from(n) == count || n == 0);
+        let stride_ok = self.stride.is_none_or(|s| s == 0 || s == stride);
+        let index_ok = match (&geometry.index, self.indices) {
+            (Some(index), Some(n)) => n == 0 || n == index.count,
+            _ => true,
+        };
+        let triangles_ok = match (&geometry.index, self.triangles) {
+            (Some(index), Some(n)) => n == 0 || u64::from(n) * 3 == u64::from(index.count),
+            _ => true,
+        };
+        vertex_ok && stride_ok && index_ok && triangles_ok
+    }
 }
 
 /// The models of one LOD list (a `pgObjectArray` of model pointers).
