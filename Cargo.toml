@@ -1,7 +1,7 @@
-[package]
-name = "rage-tools-vi"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-flate2 = "1"
+[workspace]
+resolver = "2"
+members = ["crates/rage-rpf", "crates/rage-scene", "crates/rage-cli"]
+# The makepad viewer needs system deps and a long first build; it is a member but
+# not a default one, so `cargo test` at the root stays fast and offline.
+default-members = ["crates/rage-rpf", "crates/rage-scene", "crates/rage-cli"]
+exclude = ["apps/rage-view"]

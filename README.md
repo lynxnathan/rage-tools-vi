@@ -24,6 +24,13 @@ settled it.
 
 Full walkthrough: **[From first principles](docs/explained.md)**.
 
+## How the code is laid out
+
+Libraries first, command lines second, UIs as consumers — see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). `crates/rage-rpf` (archives),
+`crates/rage-formats` (the title's containers), `crates/rage-scene` (neutral meshes and
+glTF), `crates/rage-cli` (`rage`), and `apps/rage-view` (the makepad viewer).
+
 ## Results
 
 | Area | Result |

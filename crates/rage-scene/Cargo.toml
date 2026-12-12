@@ -1,0 +1,13 @@
+[package]
+name = "rage-scene"
+version = "0.1.0"
+edition = "2021"
+description = "A neutral scene: meshes, materials, skeletons, and glTF in and out"
+
+[lib]
+name = "rage_scene"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rage-scene"
+path = "src/main.rs"

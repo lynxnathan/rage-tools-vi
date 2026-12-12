@@ -45,11 +45,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "rage-tools-vi"
+name = "rage-cli"
+version = "0.1.0"
+dependencies = [
+ "rage-rpf",
+ "rage-scene",
+]
+
+[[package]]
+name = "rage-rpf"
 version = "0.1.0"
 dependencies = [
  "flate2",
 ]
+
+[[package]]
+name = "rage-scene"
+version = "0.1.0"
 
 [[package]]
 name = "simd-adler32"

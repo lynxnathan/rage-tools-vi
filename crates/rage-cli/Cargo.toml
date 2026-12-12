@@ -1,0 +1,13 @@
+[package]
+name = "rage-cli"
+version = "0.1.0"
+edition = "2021"
+description = "`rage`: one command line over the libraries, and what the viewer calls"
+
+[[bin]]
+name = "rage"
+path = "src/main.rs"
+
+[dependencies]
+rage-rpf = { path = "../rage-rpf" }
+rage-scene = { path = "../rage-scene" }

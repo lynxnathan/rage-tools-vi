@@ -1,0 +1,28 @@
+[package]
+name = "rage-view"
+version = "0.1.0"
+edition = "2021"
+description = "Character model viewer: rpf9 → decoded scene → orbit view (makepad)"
+
+# Excluded from the workspace on purpose (see the root Cargo.toml): makepad wants
+# system GL/X11/Wayland dependencies and a long first build, and `cargo test` at the
+# root must stay fast and offline. Build it with `cargo build` *inside this folder*.
+[workspace]
+
+[lib]
+name = "rage_view"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rage-view"
+path = "src/main.rs"
+
+[dependencies]
+rage-scene = { path = "../../crates/rage-scene" }
+# Pinned to a commit once the first frame draws; a moving branch would make the
+# viewer's breakage indistinguishable from ours.
+makepad-widgets = { git = "https://github.com/makepad/makepad", branch = "main", optional = true }
+
+[features]
+default = []
+gui = ["makepad-widgets"]

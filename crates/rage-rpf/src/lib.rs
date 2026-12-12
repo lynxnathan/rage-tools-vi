@@ -1,5 +1,10 @@
+//! RPF9 archives: the header and index, the streams inside them, and the ranges
+//! that tile each archive exactly.
+//!
+//! The binary beside this (`rage-tools-vi`) is a shim: `run` is the whole command
+//! line, and the tools and the viewer call the same functions.
+
 use flate2::{Decompress, FlushDecompress, Status};
-use std::env;
 use std::error::Error;
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufWriter, Write};
@@ -9,6 +14,7 @@ mod pack_report;
 mod partition;
 mod range_extract;
 mod range_map;
+
 
 const RPF9_MAGIC: &[u8] = b"9FPR";
 const PAGE_SIZE: usize = 4096;
@@ -31,14 +37,8 @@ Packs reports header fields and metadata entropy. Embedded trailers need explici
 Range extraction uses an exclusive end offset.
 Partition reports candidate object and byte ranges against header word +0x24.";
 
-fn main() {
-    if let Err(error) = run(env::args_os().skip(1).collect()) {
-        eprintln!("{error}");
-        std::process::exit(1);
-    }
-}
 
-fn run(args: Vec<std::ffi::OsString>) -> Result<(), Box<dyn Error>> {
+pub fn run(args: Vec<std::ffi::OsString>) -> Result<(), Box<dyn Error>> {
     if matches!(args.as_slice(), [help] if help == "--help" || help == "-h") {
         println!("{USAGE}");
         return Ok(());

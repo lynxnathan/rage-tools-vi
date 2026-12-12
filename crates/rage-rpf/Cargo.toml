@@ -1,0 +1,16 @@
+[package]
+name = "rage-rpf"
+version = "0.1.0"
+edition = "2021"
+description = "RPF9 archives: header, index, streams, ranges — read, verify and rewrite in place"
+
+[lib]
+name = "rage_rpf"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rage-tools-vi"
+path = "src/main.rs"
+
+[dependencies]
+flate2 = "1"
