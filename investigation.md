@@ -11449,3 +11449,67 @@ the stream that would be added is not a resource of its own. On the corpus:
 Both are the splits established by hand in the previous entries, found now by the algorithm, and
 both report `DrawableDictionary`. That is the shape a loader needs for assets whose metadata cannot
 be read: hypothesis, check, and an answer that says which streams it used.
+
+### 2026-12-12 — Video frame and color palette end-to-end check
+
+The video selected by YouTube ID `SgmACRru3oE` downloaded as a single 1280 × 720,
+24 fps stream lasting 438.25 seconds. FFmpeg sampled 220 frames from 0 through
+438 seconds at two-second intervals. The local report contains the 220 PNGs, 19
+contact sheets and a TSV with each color's rank and estimated pixel fraction.
+At 400 seconds the top two colors were `#360D0F` (28.3%) and `#12090A` (24.3%).
+Fractions describe a five-color median-cut palette of a reduced RGB image of the
+whole frame, including borders.
+
+```sh
+uv run --script tools/video_palette.py 'https://www.youtube.com/watch?v=SgmACRru3oE'
+python3 tests/test_video_palette.py
+```
+
+The URL test ran with yt-dlp 2026.12.6, Node, FFmpeg 8.0.1 and Pillow 13.0.0.
+The lossless test clip reproduced pure red, green and blue at 0, 2 and 4 seconds.
+Reports default to `cache/video-palettes/` and downloaded sources to `cache/video-sources/`.
+
+### 2026-12-12 — Highlight and accent colors over time
+
+The 220 cached frames of `SgmACRru3oE` produce one four-band chart and a timestamped
+TSV. For this run the first sample meeting the accent threshold is at 0:56
+(`#F72E29`). At 6:40 the midtones are dark red (`#4E1214`), the highlights are
+yellow (`#FFEF7E`) and the accent is red (`#DA4F4A`).
+
+The chart compares per-frame color measures on a common time axis, following the
+film-barcode approach illustrated in the [KALMUS paper](https://doi.org/10.21105/joss.03156).
+This implementation treats the decoded RGB as sRGB and ranks pixels on a thumbnail
+up to 320 pixels wide and high using [Oklab](https://bottosson.github.io/posts/oklab/).
+The chosen lightness ranks are the bottom 10%, middle 40th–60th percentiles and
+top 2%. The accent uses the highest-chroma 2% of the image drawn from pixels with
+chroma at least 0.05. It stays empty if fewer than 0.5% qualify. Each band uses the
+observed thumbnail pixel closest to its group's coordinate-wise median in Oklab.
+The thresholds are project choices. The chart uses the nearest sample in time.
+
+```sh
+uv run --script tools/color_timeline.py cache/video-palettes/Youtube-SgmACRru3oE
+uv run --script tools/video_palette.py --timeline 'VIDEO_URL'
+cache/video-env/bin/python tests/test_video_palette.py
+```
+
+A lossless fixture with 95% gray, 3% white and 2% red yielded gray midtones, white
+highlights and a red accent. Its all-gray control yielded an empty accent.
+
+### 2026-12-12 — VS Code theme export
+
+The first export is **Afterimage**, a dark theme derived from the 220-sample timeline.
+Each sampled accent votes for a hue family. Common, distinct families supply keywords,
+strings and functions. Median shadow and highlight representatives supply the editor
+background and neutral tones. Foreground lightening preserves text contrast on the
+selection. The exported editor uses `#0C090D`, with `#D49392` keywords, `#99A4CB`
+strings and `#B4A45B` functions.
+
+```sh
+python3 tools/export_vscode_theme.py cache/video-palettes/Youtube-SgmACRru3oE --name Afterimage
+python3 tests/test_vscode_theme.py
+```
+
+The VSIX installed in an isolated VS Code Insiders 1.149.0 profile as
+`video-palette.afterimage@0.1.0`. The preview shows that editor rendering the frame
+sampling tool. The minimum measured contrast of the exported syntax and text colors
+against the editor, current-line and selection backgrounds was 4.5157 to 1.

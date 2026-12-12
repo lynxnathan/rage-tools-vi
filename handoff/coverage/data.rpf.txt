@@ -1,0 +1,64 @@
+resource	0x9cc010	DrawableDictionary	objects=2	parsed=2	with_models=2	streams=2
+resource	0x9cf010	DrawableDictionary	objects=4	parsed=4	with_models=4	streams=2
+resource	0x9d1010	DrawableDictionary	objects=3	parsed=3	with_models=3	streams=2
+resource	0x9d9010	DrawableDictionary	objects=2	parsed=2	with_models=2	streams=2
+resource	0x9db010	DrawableDictionary	objects=108	parsed=4	with_models=4	streams=4
+resource	0xa1c010	DrawableDictionary	objects=27	parsed=4	with_models=4	streams=4
+resource	0xa32010	DrawableDictionary	objects=15	parsed=4	with_models=4	streams=2
+resource	0xa3a010	DrawableDictionary	objects=1	parsed=1	with_models=1	streams=2
+resource	0xa3b010	DrawableDictionary	objects=15	parsed=4	with_models=4	streams=3
+resource	0xa58010	DrawableDictionary	objects=83	parsed=4	with_models=4	streams=4
+resource	0xa87010	DrawableDictionary	objects=2	parsed=2	with_models=2	streams=2
+resource	0x121d7010	DrawableDictionary	objects=4	parsed=4	with_models=4	streams=2
+resource	0x12276010	DrawableDictionary	objects=1	parsed=1	with_models=1	streams=2
+resource	0x12277010	DrawableDictionary	objects=1	parsed=1	with_models=1	streams=3
+streams	28509
+resources	14
+kind	DrawableDictionary	14
+system_only	0
+streams_consumed	36
+resources_unread	21600
+streams_unexplained	28473
+bytes_unexplained	1400007637
+explained_pct	0.1
+unread_first_40
+unread	0x22000
+unread	0x25000
+unread	0x29000
+unread	0x2e000
+unread	0x30000
+unread	0x32000
+unread	0x34000
+unread	0x35000
+unread	0x37000
+unread	0x39000
+unread	0x3b000
+unread	0x3d000
+unread	0x3f000
+unread	0x41000
+unread	0x43000
+unread	0x45000
+unread	0x46000
+unread	0x4a000
+unread	0x4c000
+unread	0x4e000
+unread	0x50000
+unread	0x52000
+unread	0x54000
+unread	0x56000
+unread	0x57000
+unread	0x59000
+unread	0x5b000
+unread	0x5d000
+unread	0x5e000
+unread	0x60000
+unread	0x62000
+unread	0x64000
+unread	0x66000
+unread	0x68000
+unread	0x6a000
+unread	0x6e000
+unread	0x70000
+unread	0x72000
+unread	0x74000
+unread	0x76000

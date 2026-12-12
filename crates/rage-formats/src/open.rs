@@ -68,19 +68,34 @@ pub fn open(streams: &[Vec<u8>], probe: impl Fn(&crate::Resource) -> bool) -> Op
 /// one's streams end. So the run is grown from the first stream, and the shortest run
 /// that parses is the resource — the first answer that works is also the smallest, so a
 /// resource is not made to swallow its neighbour.
-pub fn open_run(streams: &[Vec<u8>], probe: impl Fn(&crate::Resource) -> bool) -> Option<Opened> {
+/// Whether a stream's first bytes look like a resource's system segment: an engine
+/// pointer (`0x5000_0000`-segment, high word zero) among the first words. A graphics
+/// stream starts with index or buffer data and does not.
+pub fn starts_resource(bytes: &[u8]) -> bool {
+    bytes.chunks_exact(8).take(16).any(|word| {
+        let value = u64::from_le_bytes([word[0], word[1], word[2], word[3], word[4], word[5], word[6], word[7]]);
+        let segment = (value >> 28) as u8;
+        word[7] == 0 && (segment == 0x05 || segment == 0x06) && value & 0x0FFF_FFFF != 0
+    })
+}
+
+pub fn open_run(
+    streams: &[Vec<u8>],
+    probe: impl Fn(&crate::Resource) -> bool,
+    starts_resource: impl Fn(&[u8]) -> bool,
+) -> Option<Opened> {
     let mut len = (1..=streams.len()).find(|&len| open(&streams[..len], &probe).is_some())?;
     // The run that parsed may be only the system segment: a graphics segment is not
     // needed to parse a dictionary, only to read its buffers. Take the streams that
     // follow for as long as they are not a resource of their own — the point at which
     // they are is where this one ends and the next begins.
+    // The run that parsed may be only the system segment: a graphics segment is needed to
+    // read a dictionary's buffers, not to parse its tree. Take the streams after it until
+    // one of them starts a resource — that is where this one ends and the next begins,
+    // whether or not that next one parses on its own (a dictionary whose LOD list sits in
+    // its second page does not).
     while len < streams.len() {
-        let next = &streams[len..len + 1];
-        let own_resource = probe(&crate::Resource {
-            system: &next[0],
-            graphics: &[],
-        });
-        if own_resource || open(&streams[..len + 1], &probe).is_none() {
+        if starts_resource(&streams[len]) || open(&streams[..len + 1], &probe).is_none() {
             break;
         }
         len += 1;
@@ -138,7 +153,7 @@ mod tests {
             r.object_array(Pointer { segment: Segment::System, offset: 0x30 })
                 .is_some_and(|p| !p.is_empty())
         };
-        let opened = open_run(&streams, probe).expect("the run parses");
+        let opened = open_run(&streams, probe, starts_resource).expect("the run parses");
         assert_eq!(opened.consumed, 2, "the graphics stream was taken with it");
         assert_eq!(opened.system_streams, 1);
         assert_eq!(opened.graphics.len(), 0x40);

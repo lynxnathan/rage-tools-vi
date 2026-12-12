@@ -88,7 +88,7 @@ fn main() {
                 .map(|path| std::fs::read(path).expect("a decoded stream"))
                 .collect();
             let probe = |r: &Resource| rage_formats::identify(r) != rage_formats::Container::Unknown;
-            match rage_formats::open::open_run(&streams, probe) {
+            match rage_formats::open::open_run(&streams, probe, rage_formats::open::starts_resource) {
                 Some(opened) => {
                     println!(
                         "{} of {} streams parse: system = {:#x} bytes from {} stream(s), \

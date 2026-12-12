@@ -38,6 +38,15 @@ Range extraction uses an exclusive end offset.
 Partition reports candidate object and byte ranges against header word +0x24.";
 
 
+/// Decodes one stored stream (one page) of an archive to the bytes it stands for.
+///
+/// The archive's own layer owns this: a caller that composes archives with formats asks
+/// for a page's bytes and never has to know the container's compression.
+pub fn decode_stream(data: &[u8], start: usize, end: usize) -> Result<Vec<u8>, String> {
+    let input = data.get(start..end).ok_or("stream range is outside the archive")?;
+    range_extract::decode_chain(input, start).map(|(decoded, _)| decoded)
+}
+
 pub fn run(args: Vec<std::ffi::OsString>) -> Result<(), Box<dyn Error>> {
     if matches!(args.as_slice(), [help] if help == "--help" || help == "-h") {
         println!("{USAGE}");

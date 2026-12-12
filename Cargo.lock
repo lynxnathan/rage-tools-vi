@@ -48,6 +48,7 @@ dependencies = [
 name = "rage-cli"
 version = "0.1.0"
 dependencies = [
+ "rage-formats",
  "rage-rpf",
  "rage-scene",
 ]
