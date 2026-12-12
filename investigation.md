@@ -11081,3 +11081,45 @@ top-level object.
 Next probe: find the declaration array (a run of small u32 values) in the same system stream, and
 test the two readings of the record against `count × stride = buffer extent` once a stride is
 known.
+
+### The record is CodeWalker's Gen9 `VertexBuffer`, with a field order the legacy one does not have
+
+The legacy structs are not in this title's streams: searching a system stream for the GTA V VFT
+constants (`VertexBuffer` 1080153080 = `0x4061d3f8`, `DrawableGeometry` `0x40618798`,
+`IndexBuffer` `0x4061d158`) finds **none**, and no word in `0x406xxxxx` at all. So this is the
+Gen9 layout, and CodeWalker's `Read` gives it field by field
+(`CodeWalker.Core/GameFiles/Resources/Drawable.cs`, `VertexBuffer.Read`, the `IsGen9` branch):
+
+```
++0x00 VFT u32                +0x08 VertexCount u32      +0x18 DataPointer1 u64  ← into graphics
++0x04 Unknown u32 (=1)       +0x0C VertexStride u16     +0x20 Unknown u64
+                             +0x0E G9_Unknown u16       +0x28 Unknown u64
+                             +0x10 G9_BindFlags u32     +0x30 G9_SRVPointer u64
+                             +0x14 G9_Unknown u32       +0x38 InfoPointer u64   ← declaration
+```
+
+**The mapping that fits.** Taking the record to start at `+0x1d70` (the two zero words before it
+are the VFT and `Unknown_4h` in a Gen9 resource that does not keep them):
+
+```
++0x08 00000048   VertexCount   72        +0x10 00001380   BindFlags 4 992
++0x0C 0004       VertexStride  4         +0x14 00000000
++0x0E 0008       G9_Unknown    8         +0x18 60005700   DataPointer1
+```
+
+and the second class the same shape with `G9_Unknown = 9` and `DataPointer1 = 0x60003c00`.
+
+**The arithmetic supports it.** Five buffers of class A (counts 72, 452, 280, 280, 236) and five
+of class B (480, 1 022, 952, 952, 655) at `stride 4` come to 21,524 bytes, against a graphics
+stream of 22,560 — the pair nearly tiles, which is the same test that made the texture controls
+trustworthy.
+
+**What is not settled.** `stride 4` is one `u32` per element, which is not a vertex layout
+anyone writes, and `G9_BindFlags = 4 992` is not GTA V's `0x00580409`. Two readings remain: the
+fields are shifted by one word (so stride is `0x0004_0008` read as a u32 pair), or class A holds
+**vertex declarations** (4-byte elements of `(stream, offset, format, count)`) and class B holds
+something else again — the heads of both are not floats and not plausible indices.
+
+Next: read `IndexBuffer.Read`'s Gen9 branch beside class B, and test `VertexCount × VertexStride`
+against the *distance to the next buffer's pointer* in the graphics stream, which decides the
+field shift without guessing.
