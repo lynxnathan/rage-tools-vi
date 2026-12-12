@@ -11161,3 +11161,29 @@ four bytes a vertex. Two readings survive, and the index range decides between t
 
 Next: dump one kind-9 buffer as u32 and check its maximum against the paired kind-8 count
 (indices over vertices), and look for a third stream after the graphics one.
+
+### What the two kinds look like at their heads
+
+```
+kind 9  +0x0000  n=1278  first words: 0x00004042 0x00046c26 0x00030821 0x00073428 0 …
+kind 9  +0x1400  n= 952  first words: 0x00004042 0x00049026 0x00032021 0x00060028 0 …
+kind 8  +0x4380  n= 452  first words: 0x80000003 0x00000150 0x000000c6 0x2e293fc8 0 0x007ff7ff …
+kind 8  +0x5700  n=  72  first words: 0x80000001 0x00000020 0x00000040 0x2d800fbf 0 0x007ff7ff …
+```
+
+Kind 8 begins with `0x8000000N` — a word with the top bit set and a small number 1, 2 or 3, which
+reads as "stream N" — then two small counts (`0x150`/`0xc6`, `0x20`/`0x40`) and then data whose
+words look like packed halves (`0x007ff7ff` holds two 11-bit maxima; `0x2e293fc8` is two small
+halves). Kind 9 begins with the same `0x00004042` in every buffer, which is a header, not data,
+and its remaining words are small.
+
+So both classes carry a header before their elements, which is why the `count × 4` tiling needed
+the eight-byte excess on the first buffer: the record's `count` counts *elements after* the
+header. What the elements are is still open — kind 8 reads as per-stream vertex data (stream 1–3),
+kind 9 as something four bytes wide with a constant header.
+
+**Where this stops for now.** The drawable dictionary is identified by shape; the geometry hangs
+off records that point into the graphics stream; the element size is four bytes; and the header
+word's meaning (`0x8000000N` for kind 8, `0x00004042` for kind 9) is the next thing to read
+against CodeWalker's `VertexDeclaration`/`VertexDeclarationG9`, which is public source and the
+right reference for it.
