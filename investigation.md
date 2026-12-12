@@ -11376,3 +11376,31 @@ The three ways forward, in the order I would take them:
 2. **Reference material for this title's RSC7 drawable.** Everything here so far is RDR2's
    layout, verified only where it happens to parse.
 3. **Byte-level dig** on the system page around the geometry that holds the vertex count.
+
+### The layout does state a vertex count — and it disagrees with every count field
+
+The gaps between a layout's per-attribute offsets divide exactly by each attribute's size, on both
+dictionaries:
+
+```
+0x9cc010 geometry: slots (0,16,8,@128) (4,41,4,@640) (24,28,4,@896) (25,28,4,@1152)
+                   (28,38,4,@1408) (29,38,4,@1664)
+                   gaps 512, 256, 256, 256, 256  ÷  sizes 8, 4, 4, 4, 4  =  64 each
+
+0x9db010 geometry: (0,16,8,@128) (4,41,4,@1960) (24,28,4,@2876) (28,38,4,@3792) (29,38,4,@4708)
+                   gaps 1832, 916, 916, 916  ÷  sizes 8, 4, 4, 4  =  229 each
+```
+
+So the layout says **64** vertices for the prop whose wrapper struct says 72, and **229** for the
+mesh whose wrapper says 328. The layout's arithmetic is self-consistent where the count fields are
+not (they produced index ranges of 0..4294967295), so the layout is the more trustworthy of the two.
+
+What still fails: the bytes at `data + offset` are not vertex attributes under any reading tried —
+f32, f16 pairs, f16 quads, u16 pairs — on either dictionary, at either base (the wrapper's data
+pointer or the graphics page start). Positions for the prop would sit within ±0.032 and inside
+`0x9db010`'s mesh within ±0.232; nothing there does.
+
+That is the point where guessing has to stop: the shape of the answer (a count per attribute array,
+an offset per attribute) is now known, and the one missing fact is *where the arrays live*, which a
+single logged draw settles. `VICTORY_GEOMETRY_LOG` (branch `diag/geometry-log` in VIctory) writes
+the stride, buffer size and index format the title actually uses for the same meshes.
