@@ -11348,3 +11348,31 @@ layout's offsets are relative to something other than the data pointer, or wheth
 is not the vertex array at all. The next probe is to search the graphics page for the 328-entry
 run whose values fall inside the drawable's own bounds — the bounds are known
 (±0.232), so the correct array will stand out from every other one.
+
+### The checker, and what it says about the current guess
+
+`tools/vertex_probe.py` scores one interpretation of a geometry on four checks: every index
+below the vertex count, ≥90 % of index triples non-degenerate, the decoded positions' box
+within a tenth of the drawable's own box, and most vertices used by the indices. On the
+328-vertex geometry as this reader currently decodes it:
+
+```
+FAIL indices-indexable: 1367 of 1406 indices outside 0..327 (range 0..4294967295)
+FAIL triangles: 0.0 % of 0 triples non-degenerate
+FAIL positions: [-1.7e38 …] .. [3.3e25 …]
+```
+
+So the fields I am calling "vertex data" and "index data" are neither: the 4-byte records that
+tile the graphics page exactly (`count × 4`), the `0x1601` constant beside them, and the pointer
+that lands on small-integer command-like bytes are all consistent with something else — a GPU
+resource declaration or draw argument, not geometry.
+
+The three ways forward, in the order I would take them:
+
+1. **Ground truth from the layer.** VIctory already implements the D3D12 path; logging each
+   `IASetVertexBuffers` / `IASetIndexBuffer` call's view (stride, size, format) at draw time
+   gives the stride and format for the same geometry, and the uploaded bytes give the layout
+   to compare against. This turns the offline guess into a match against measured values.
+2. **Reference material for this title's RSC7 drawable.** Everything here so far is RDR2's
+   layout, verified only where it happens to parse.
+3. **Byte-level dig** on the system page around the geometry that holds the vertex count.

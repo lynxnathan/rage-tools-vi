@@ -56,6 +56,12 @@ fn main() {
                                     vertex.data.offset,
                                     geometry.index.as_ref().map_or(0, |i| i.count)
                                 );
+                                if let Some(index) = &geometry.index {
+                                    println!(
+                                        "      index data {:#x} ({} bytes each)",
+                                        index.data.offset, index.size
+                                    );
+                                }
                             }
                         }
                     }
