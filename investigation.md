@@ -11221,3 +11221,37 @@ tree. CodeWalker carries no SPDX identifier and is read, not copied.
 - [ ] Port the Gen9 layout into `crates/rage-formats` against our own bytes, verifying each offset
       by cross-check (count against the graphics stream's tiling, as the texture controls were).
 - [ ] Only what the published layouts do *not* answer stays an excavation.
+
+### M0: drawable-like, but this is GTA VI's layout, not GTA V Enhanced's
+
+Running the published reader's own checks against our bytes settles which of the two questions
+we had. Using `rage-engine-formats`' field order (`Drawable`: shader group `0x10`, skeleton
+`0x18`, centre/radius `0x20`/`0x2C`, box `0x30`/`0x40`, model lists `0x50..0x70`; `Model` at
+`0x30`: geometry array `0x08`, counts `0x10`/`0x12`/`0x2E`, boxes `0x18`, shader mapping `0x20`,
+skeleton binding `0x28`, render mask `0x2C`; `Geometry` `0x98`: vertex buffer `0x18`, index
+buffer `0x38`, index count `0x58`, triangle count `0x5C`, indices per primitive `0x62`, vertex
+count `0x60`, stride `0x70`) on `data.rpf 0x9cc010`:
+
+```
+drawable +0x19b0: shader group +0x2a50  skeleton 0                   ✔
+  centre (0, 0, 0.0322) radius 0.0723                                 ✔
+  box (-0.0317,-0.0317,-0.0245) .. (0.0317,0.0317,0.0889)             ✔
+  model lists: high +0x30a0, medium/low/vlow 0                         ✔
+  high list: models 1, cap 1, array +0x3240                            ✔
+  model +0x2b50: geoms 3, cap 3, and the third count at 0x2E is 0      ✘
+```
+
+Everything up to the model matches the published **Enhanced** layout; the model's third geometry
+count does not. So the 16 dictionaries are **drawables in a layout close to Enhanced but not the
+same one** — this title is VI, and the upstream formats are the previous generation's.
+
+**What that means.** The published readers are a *starting reference*, not the answer: the
+drawable, shader group, boxes and model lists line up, and each field beyond that has to be
+checked against our bytes before it is trusted. That is the same discipline the texture controls
+were established with, and it is cheap — every field above is one pointer hop from a dictionary
+we can already find.
+
+**Next:** read `model +0x2b50` field by field against ours (it has a pointer at `+0x08` to a
+3-entry array at `0x2ea8`, a `(3, 3)` count pair at `0x10`, a pointer at `0x18` and one at
+`0x20`), and follow the 3-entry array to the geometry, where the vertex and index buffers should
+show the stride that makes `count × stride` tile the graphics stream.
