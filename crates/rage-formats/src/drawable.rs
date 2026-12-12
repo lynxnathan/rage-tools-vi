@@ -137,32 +137,6 @@ fn layout_at(r: &Resource, pointer: Pointer) -> Result<Layout> {
     })
 }
 
-fn vertex_buffer(r: &Resource, pointer: Pointer) -> Result<VertexBuffer> {
-    let count = r.u32_at(pointer, 0x08).ok_or(Error { at: pointer.offset, what: "vertex count".into() })?;
-    let stride = r.u16_at(pointer, 0x0C).ok_or(Error { at: pointer.offset, what: "vertex stride".into() })?;
-    let data = r.u64_at(pointer, 0x18).ok_or(Error { at: pointer.offset, what: "vertex data".into() })?;
-    let data = Pointer::decode(data).ok_or(Error { at: pointer.offset, what: "vertex data pointer".into() })?;
-    // RDR2 keeps the layout pointer at 0x38; this title's buffers keep it at 0x40
-    // (checked against the corpus: the word at 0x38 is zero there and the word at
-    // 0x40 is a layout whose stride and formats read back coherently).
-    let mut layout = None;
-    for offset in [0x38usize, 0x40] {
-        if let Some(at) = Pointer::decode(r.u64_at(pointer, offset).unwrap_or(0)) {
-            if let Ok(parsed) = layout_at(r, at) {
-                layout = Some(parsed);
-                break;
-            }
-        }
-    }
-    let layout = layout.ok_or(Error { at: pointer.offset, what: "vertex layout pointer".into() })?;
-    Ok(VertexBuffer {
-        count,
-        stride,
-        data,
-        layout,
-    })
-}
-
 fn index_buffer(r: &Resource, pointer: Pointer) -> Result<IndexBuffer> {
     let count = r.u32_at(pointer, 0x08).ok_or(Error { at: pointer.offset, what: "index count".into() })?;
     let size = r.u16_at(pointer, 0x0C).ok_or(Error { at: pointer.offset, what: "index size".into() })?;
@@ -171,14 +145,37 @@ fn index_buffer(r: &Resource, pointer: Pointer) -> Result<IndexBuffer> {
     Ok(IndexBuffer { count, size, data })
 }
 
+/// A geometry in this title's layout.
+///
+/// RDR2 keeps the vertex buffer at `0x08` and the index buffer at `0x10`; here the
+/// words are swapped in effect — `0x08` names a buffer whose count matches the
+/// geometry's index count and whose `0x0C` is 4, so it is the **index** buffer — the
+/// vertex bytes hang off `0x40` through one more struct (`count` at `0x08`, `data`
+/// at `0x18`), and the layout is at `0x90`.
 fn geometry(r: &Resource, pointer: Pointer) -> Result<Geometry> {
-    let vertex_pointer = r.u64_at(pointer, 0x08).ok_or(Error { at: pointer.offset, what: "geometry vertex buffer".into() })?;
-    let vertex_pointer = Pointer::decode(vertex_pointer)
-        .ok_or(Error { at: pointer.offset, what: "geometry vertex buffer pointer".into() })?;
-    let vertex = vertex_buffer(r, vertex_pointer)?;
-    let index_pointer = r.u64_at(pointer, 0x10).ok_or(Error { at: pointer.offset, what: "geometry index buffer".into() })?;
-    let index = Pointer::decode(index_pointer).map(|at| index_buffer(r, at)).transpose()?;
-    Ok(Geometry { vertex, index })
+    let index_pointer = r.u64_at(pointer, 0x08).ok_or(Error { at: pointer.offset, what: "geometry buffer".into() })?;
+    let index_pointer = Pointer::decode(index_pointer)
+        .ok_or(Error { at: pointer.offset, what: "geometry buffer pointer".into() })?;
+    let index = index_buffer(r, index_pointer)?;
+    // 0x40 names a wrapper whose first word names the vertex data: count at 0x08,
+    // bytes at 0x18, both checked on `data.rpf 0x9cc010` (wrapper +0x2d10 → +0x1d70).
+    let wrapper = Pointer::decode(r.u64_at(pointer, 0x40).unwrap_or(0))
+        .ok_or(Error { at: pointer.offset, what: "geometry vertex data (0x40)".into() })?;
+    let vertex_data = Pointer::decode(r.u64_at(wrapper, 0x00).unwrap_or(0))
+        .ok_or(Error { at: pointer.offset, what: "vertex data wrapper (0x00)".into() })?;
+    let count = r.u32_at(vertex_data, 0x08).ok_or(Error { at: pointer.offset, what: "vertex count".into() })?;
+    let data = Pointer::decode(r.u64_at(vertex_data, 0x18).unwrap_or(0))
+        .ok_or(Error { at: pointer.offset, what: "vertex data pointer".into() })?;
+    let layout_pointer = Pointer::decode(r.u64_at(pointer, 0x90).unwrap_or(0))
+        .ok_or(Error { at: pointer.offset, what: "vertex layout (0x90)".into() })?;
+    let layout = layout_at(r, layout_pointer)?;
+    let vertex = VertexBuffer {
+        count,
+        stride: layout.stride,
+        data,
+        layout,
+    };
+    Ok(Geometry { vertex, index: Some(index) })
 }
 
 /// The models of one LOD list (a `pgObjectArray` of model pointers).
