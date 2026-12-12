@@ -11038,3 +11038,46 @@ the lod-and-bound shape, and where the *vertex and index data* hang off the draw
 Next: probe `0x9db010` (108 objects, 262,144 decoded bytes) — a large all-`other` dictionary —
 and follow `+0x40` on the object above until a buffer with a stride and a vertex count shows
 up. Then `handoff/models-census.tsv` gains a `kind` column with the evidence per row.
+
+### The drawable's buffers are records that point into the graphics stream
+
+Each candidate dictionary is followed by a second zlib stream, aligned 16 — the same
+system + graphics pair a texture dictionary has (`0x9cc010` system 12,912 bytes, `0x9ccab0`
+graphics 22,560 bytes).
+
+Scanning the system stream for 64-bit values inside the graphics stream's virtual range
+(`0x60000000 .. + len`) finds **ten pointers**, in two classes, each preceded by the same
+four-word record:
+
+```
++0x1d78  00000048   count        72
++0x1d7c  00080004   u16 4, u16 8  (kind 8)
++0x1d80  00001380   4 992
++0x1d84  00000000
++0x1d88  60005700   -> graphics + 0x5700
+
++0x24b8  000001e0   count        480
++0x24bc  00090004   u16 4, u16 9  (kind 9)
++0x24c0  00001601   5 633
++0x24c4  00000000
++0x24c8  60003c00   -> graphics + 0x3c00
+```
+
+Five of each kind. The heads at the targets are not floats (`f32` reads are denormal
+noise), and `count × 4` does not equal the third word for either class (4 992 / 72 = 69.3;
+5 633 / 480 = 11.7), so the third word is not a byte length either. Two readings remain open:
+`(count, kind, size)` with an unknown stride, or `(size, kind, count)` with the roles swapped.
+
+**Established:** a drawable dictionary is a `pgDictionary` whose objects carry a lod pointer at
+`+0x10`, a bounding box in floats at `+0x28`, a bound pointer at `+0x40`, and whose lod leads to
+a shader array; the geometry is reached from the system stream by pointers into the graphics
+stream, five vertex buffers and five index buffers in this dictionary.
+
+**Open:** the record's field roles; the vertex declaration (an array of `(stream, offset,
+format, count)` words in the system stream) that says how to read those buffers; and whether the
+16 dictionaries are drawables or fragments — a fragment would carry physics and a different
+top-level object.
+
+Next probe: find the declaration array (a run of small u32 values) in the same system stream, and
+test the two readings of the record against `count × stride = buffer extent` once a stride is
+known.
