@@ -11283,3 +11283,25 @@ Condensed to `docs/reference/rdr2-formats.md` with the offsets, the `pgArray` he
 **M2 now has its layout.** Next: read one geometry with it — vertex buffer count/stride, layout's
 `offset[52]`/`size[52]`/`format[52]`, and the index data — and check the numbers against the
 buffer extents, then decode the interleaved vertices.
+
+### The dictionary is index-only: its graphics stream holds no vertex bytes
+
+The ten pointers from `0x9cc010`'s system stream account for **every byte** of its 22,560-byte
+graphics stream (offsets `0x0, 0x1400, 0x22e0, 0x31c0, 0x3c00, 0x4380, 0x4a90, 0x4ef0, 0x5350,
+0x5700`, tiling to `0x5820`). Read as index buffers they make sense — 480, 1278, 952 indices at
+4 bytes each — and as vertex data they cannot: the geometry with 72 vertices and a layout stride
+of 28 needs 2,016 bytes, and the region it names (`0x5700`) is 288 bytes, exactly `72 × 4`.
+
+So this dictionary carries **geometry metadata and indices only**; the vertex bytes live in
+another resource. That matches what the layout says (`SOA` set, per-attribute offsets of 128 and
+640 — arrays, not a 28-byte interleave), and it explains why the same "record" shape appeared
+both as vertex and index candidates: they are the same struct describing different buffers.
+
+**Open:** where the vertex stream is, and how a geometry names it. Candidates, in the order worth
+checking: a second dictionary that pairs with this one (the 108-object `0x9db010` has a 35,312-byte
+graphics stream, big enough for vertices); a field on the model or the geometry that is zero in
+this small prop; or a separate allocation the title's streaming layer supplies, in which case the
+geometry carries only a slot.
+
+The glTF writer is ready for those bytes whenever they are found (`rage-scene::gltf`, with the
+test that a triangle's export describes exactly what it was given).
