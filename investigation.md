@@ -11187,3 +11187,37 @@ off records that point into the graphics stream; the element size is four bytes;
 word's meaning (`0x8000000N` for kind 8, `0x00004042` for kind 9) is the next thing to read
 against CodeWalker's `VertexDeclaration`/`VertexDeclarationG9`, which is public source and the
 right reference for it.
+
+## 2026-12-12 — the layout is already published; M1/M2 become a port, not a reverse-engineering
+
+The question that ended the probe above — what the four-byte elements and their headers are — has
+public answers. Two Rust projects and CodeWalker read these very formats:
+
+| source | licence | covers |
+|---|---|---|
+| `VIRUXE/rage-formats` 0.5.2 (crates.io) | **Unlicense** | RSC7 textures and the **Gen9 (Enhanced)** edition split; `.ytd` conversion done and verified; drawables researched, not implemented |
+| `Kalmarv/rage-engine-formats` 0.3.0 (crates.io) | **GPL-3.0** | RPF7, resources, META, **drawables**, textures, bounds — Enhanced's layout, read in full |
+| `dexyfex/CodeWalker` | no SPDX (read only) | the reference implementation every other one follows, with `IsGen9` branches for exactly these structs |
+
+`rage-engine-formats`' `drawable.rs` documents the offsets, and they match what this corpus shows:
+drawable bounding box `0x30`/`0x40`, shader group `0x10`; **shader `64`: name `0x00`, preset
+`0x04` — and Enhanced stores `0x6d657461` ("meta") in `preset` for every shader of the install**,
+which is exactly the word the probe found; vertex buffer `64`: count `0x08`, stride `0x0C`, data
+`0x18`, declaration `0x38`; declaration `320`: 52 slots, each an offset, a size and a format;
+index buffer `64`: count `0x08`, index size `0x0C` (2), indices `0x18`; skeleton `112`: bones
+`0x20` (80 each, tag at `0x44`), parents `0x38`, count `0x5E`.
+
+**Licences decide how.** This repository is MIT. `rage-formats` is Unlicense, so it can be used
+or taken from freely. `rage-engine-formats` is GPL-3.0: its *facts* (an offset, a size, a field
+order) can be used — facts are not copyrightable — but its code cannot be copied into an MIT
+tree. CodeWalker carries no SPDX identifier and is read, not copied.
+
+**What this does to the plan.** M1/M2 are a **port with a check**, not an excavation:
+
+- [ ] Re-identify the 16 candidate dictionaries against the published structs. The stride of 4 in
+      the probe's records does not fit a vertex buffer (the published stride is at `0x0C` and a
+      real vertex is ≥ 8 bytes), so **the 16 may be something else** — a bounds dictionary, a
+      particle dictionary, or a block map. That is now the first question, and it is cheap.
+- [ ] Port the Gen9 layout into `crates/rage-formats` against our own bytes, verifying each offset
+      by cross-check (count against the graphics stream's tiling, as the texture controls were).
+- [ ] Only what the published layouts do *not* answer stays an excavation.

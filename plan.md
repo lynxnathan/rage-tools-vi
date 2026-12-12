@@ -65,11 +65,18 @@ ped is a skeleton (`YFT`) plus per-part drawables (`YDD` entries), textures, mat
 Our advantage is the opposite of theirs: the container formats are **code**, not folklore —
 this title's loaders are in the executable we already run and trace.
 
+- [ ] **M0 — re-identify the 16 candidates against the published structs** (see the journal,
+      2026-12-12): their stride of 4 does not fit a vertex buffer, so they may be bounds,
+      particles or a block map rather than drawables. Cheap, and it decides whether M1 is done.
 - [ ] **M1 — find the model containers.** Anchor on what is known: texture dictionaries
       (descriptor + graphics chunks) sit beside their drawables; the bone hashes and
       `script-bone-geometry.tsv` name the skeletons. Produce `handoff/models-census.tsv`:
       candidate container starts per archive, with the evidence that makes each a candidate.
-- [ ] **M2 — decode one mesh.** Vertices (position, normal, uv, colour), indices, skin weights
+- [ ] **M2 — decode one mesh, ported rather than reverse-engineered.** The Enhanced/Gen9 layout is
+      published with offsets by `Kalmarv/rage-engine-formats` (GPL-3.0: facts yes, code no) and
+      `VIRUXE/rage-formats` (Unlicense: usable), and both follow CodeWalker. Write our own reader
+      from the documented facts, checking each offset against our bytes — **not** a from-scratch
+      excavation, which is what the probe above had become. Vertices (position, normal, uv, colour), indices, skin weights
       and bone indices, material/shader reference. The output is a neutral file (glTF 2.0) plus
       a byte-exact re-encode check: decode → encode → compare, before any authoring.
 - [ ] **M3 — one ped, end to end, in the title.** Replace a ped's mesh with a variant of itself
