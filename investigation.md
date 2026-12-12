@@ -11523,3 +11523,23 @@ heading and emphasis scopes, all sixteen ANSI colors, and explicit panel, badge 
 button colors. Installed the update in Insiders and checked a Markdown file with an
 integrated terminal using the scoped overrides. The updated local preview is
 `cache/video-palettes/Youtube-SgmACRru3oE/afterimage-preview.png`.
+
+### A graphics segment is several streams, and the resource says when it is short
+
+`0x9db010`'s pointers reach graphics `0x79d50`; its first graphics stream is only `0x70000`. The
+stream after it, `0xa178d0` (40,320 bytes, starting `80000002 00000090 0000008a` — buffer data,
+not a resource), closes the gap exactly: `0x70000 + 0x9d80 = 0x79d80`.
+
+So the run's length is not a guess either: `open::open_run_checked` grows while the parsed
+resource still names bytes it does not hold, and `graphics_reach` is that question for a drawable
+dictionary — the furthest graphics byte any geometry's vertex or index buffer names. On
+`0x9db010` the run is now 4 streams (system `0x489f0`, graphics `0x79d80`), and on the scan it
+shows as `streams=4` where it used to be 3.
+
+**Still open, and now sharply so:** that dictionary's geometry has no vertex buffer to find and
+its "index" buffer is not indices (1406 `u32` at `0x2c920` include `0xFFFFFFFF` and unique-value
+count 574, against 229 vertices). The declaration says 229 vertices of 24 bytes = 5,496 bytes,
+which is inside the graphics segment — but a search for a 229-vertex run of in-bounds positions
+returns 11,250 candidates, so the bytes alone cannot say which one it is. This is the case the
+layer's `VICTORY_GEOMETRY_LOG` was built for: the stride and format the title actually uses, from
+a single run.

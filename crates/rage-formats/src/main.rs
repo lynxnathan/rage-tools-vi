@@ -41,6 +41,13 @@ fn main() {
                                         geometry.layout.as_ref().map(|l| (l.stride, l.vertex_count)),
                                         geometry.index.as_ref().map_or(0, |i| i.count)
                                     );
+                                    if let Some(index) = &geometry.index {
+                                        println!(
+                                            "      index data {:#x} ({} bytes each)",
+                                            index.data.offset, index.size
+                                        );
+                                    }
+                                    println!("      declared {:?}", geometry.declared);
                                     continue;
                                 };
                                 let elements = vertex.layout.elements();
@@ -73,6 +80,7 @@ fn main() {
                                         index.data.offset, index.size
                                     );
                                 }
+                                println!("      declared {:?}", geometry.declared);
                             }
                         }
                     }
@@ -126,7 +134,15 @@ fn main() {
                 .map(|path| std::fs::read(path).expect("a decoded stream"))
                 .collect();
             let probe = |r: &Resource| rage_formats::identify(r) != rage_formats::Container::Unknown;
-            match rage_formats::open::open_run(&streams, probe, rage_formats::open::starts_resource) {
+            let needs_more = |r: &Resource| {
+                rage_formats::graphics_reach(r).is_some_and(|reach| reach > r.graphics.len())
+            };
+            match rage_formats::open::open_run_checked(
+                &streams,
+                probe,
+                rage_formats::open::starts_resource,
+                needs_more,
+            ) {
                 Some(opened) => {
                     println!(
                         "{} of {} streams parse: system = {:#x} bytes from {} stream(s), \

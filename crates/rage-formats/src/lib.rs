@@ -134,6 +134,44 @@ pub fn identify_report(r: &Resource) -> Report {
     report
 }
 
+/// The furthest byte of the graphics segment that any structure in `r` names.
+///
+/// A resource's stream run is not necessarily complete at the point where it parses: a
+/// graphics segment is written in as many streams as it takes, and the last vertex buffer
+/// can sit in the second one. This is the check that catches that — compare it with
+/// `graphics.len()`, and a segment that is too short says so instead of quietly reading a
+/// buffer that is not there.
+pub fn graphics_reach(r: &Resource) -> Option<usize> {
+    let report = identify_report(r);
+    if report.kind != Container::DrawableDictionary {
+        return None;
+    }
+    let pointers = contents(r)?;
+    let mut reach = 0usize;
+    for raw in pointers {
+        let Some(at) = Pointer::decode(raw) else {
+            continue;
+        };
+        let pointer = Pointer { segment: Segment::System, offset: at.offset };
+        let Ok(found) = drawable::drawable(r, pointer) else {
+            continue;
+        };
+        for lod in &found.lods {
+            for model in lod {
+                for geometry in &model.geometries {
+                    if let Some(vertex) = geometry.vertex.as_ref().filter(|v| v.data.segment == Segment::Graphics) {
+                        reach = reach.max(vertex.data.offset + vertex.count as usize * usize::from(vertex.stride));
+                    }
+                    if let Some(index) = geometry.index.as_ref().filter(|i| i.data.segment == Segment::Graphics) {
+                        reach = reach.max(index.data.offset + index.count as usize * usize::from(index.size));
+                    }
+                }
+            }
+        }
+    }
+    Some(reach)
+}
+
 /// What the bytes look like, if the evidence supports it.
 pub fn identify(r: &Resource) -> Container {
     let report = identify_report(r);

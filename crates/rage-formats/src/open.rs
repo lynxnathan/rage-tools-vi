@@ -84,6 +84,21 @@ pub fn open_run(
     probe: impl Fn(&crate::Resource) -> bool,
     starts_resource: impl Fn(&[u8]) -> bool,
 ) -> Option<Opened> {
+    open_run_checked(streams, probe, starts_resource, |_| false)
+}
+
+/// As [`open_run`], and keeps growing while `needs_more` says the resource is incomplete.
+///
+/// A graphics segment is written in as many streams as it takes, and the resource parses
+/// before the last of them arrives: the structures name bytes the segment does not hold
+/// yet. `needs_more` is that question asked of a parsed resource — for a drawable
+/// dictionary, "does any geometry name a byte past the graphics segment?".
+pub fn open_run_checked(
+    streams: &[Vec<u8>],
+    probe: impl Fn(&crate::Resource) -> bool,
+    starts_resource: impl Fn(&[u8]) -> bool,
+    needs_more: impl Fn(&crate::Resource) -> bool,
+) -> Option<Opened> {
     let mut len = (1..=streams.len()).find(|&len| open(&streams[..len], &probe).is_some())?;
     // The run that parsed may be only the system segment: a graphics segment is not
     // needed to parse a dictionary, only to read its buffers. Take the streams that
@@ -93,9 +108,16 @@ pub fn open_run(
     // read a dictionary's buffers, not to parse its tree. Take the streams after it until
     // one of them starts a resource — that is where this one ends and the next begins,
     // whether or not that next one parses on its own (a dictionary whose LOD list sits in
-    // its second page does not).
+    // its second page does not) — or until the resource names bytes it does not hold.
+    // Take the streams after it while they are not a resource of their own — and, when
+    // the resource names bytes it does not hold yet, even then: a graphics segment can be
+    // written as several streams and its continuation need not look unlike a resource.
     while len < streams.len() {
-        if starts_resource(&streams[len]) || open(&streams[..len + 1], &probe).is_none() {
+        let incomplete = open(&streams[..len], &probe).is_some_and(|o| needs_more(&o.resource()));
+        if !incomplete && starts_resource(&streams[len]) {
+            break;
+        }
+        if open(&streams[..len + 1], &probe).is_none() {
             break;
         }
         len += 1;

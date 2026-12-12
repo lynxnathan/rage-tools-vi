@@ -83,7 +83,10 @@ pub fn scan(archive: &[u8], ranges: &str) -> std::io::Result<()> {
             let probe = |r: &rage_formats::Resource| {
                 rage_formats::identify(r) != rage_formats::Container::Unknown
             };
-            opened = rage_formats::open::open_run(&decoded, probe, looks_like_system);
+            let needs_more = |r: &rage_formats::Resource| {
+                rage_formats::graphics_reach(r).is_some_and(|reach| reach > r.graphics.len())
+            };
+            opened = rage_formats::open::open_run_checked(&decoded, probe, looks_like_system, needs_more);
         }
         match opened {
             Some(found) => {
