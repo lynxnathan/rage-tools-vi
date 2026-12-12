@@ -11404,3 +11404,25 @@ That is the point where guessing has to stop: the shape of the answer (a count p
 an offset per attribute) is now known, and the one missing fact is *where the arrays live*, which a
 single logged draw settles. `VICTORY_GEOMETRY_LOG` (branch `diag/geometry-log` in VIctory) writes
 the stride, buffer size and index format the title actually uses for the same meshes.
+
+### CodeWalker settles the declaration, and the count with it
+
+`docs/reference/modding-tools.md` now records the reference tools and what each is good for. The
+one fact worth writing down twice, because it changes the reader: **the declaration's `u64` at
+`0x138` carries the vertex count in bits 10..31** (`VertexDeclarationG9.Data`, and CodeWalker reads
+it the same way). On `0x9cc010` that word is `0x10071` — SOA set, vertex size 28, **count 64** —
+which is exactly what the layout's own offsets say (512 ÷ 8, 256 ÷ 4) and not what the buffer
+structure beside it says (72, which is an index count: 72 × 4 = 288 bytes of the graphics stream).
+
+The same page also records the gen9 buffer shapes, which is why `classify` no longer trusts an
+offset: both buffers have count at `0x08`, a `u16` at `0x0C` and data at `0x18`, and only a vertex
+buffer carries a declaration at `0x38` that repeats its own count and stride.
+
+**Two formats stay unnamed**: this corpus uses element formats `38` and `41`, which are not in
+CodeWalker's `VertexDeclarationG9ElementFormat` (it stops at `34`). They are VI's additions and
+their sizes are 4 bytes each; what their components mean is open.
+
+**Next for the page question:** the RSC7 header's system/graphics page flags, which the reference
+tools read out of the entry. `rage-rpf` parses the range table and the streams but not the entry's
+resource flags, so that is the piece to add — then `streams::run_from` takes a declared size instead
+of stopping when the pointers run out.
