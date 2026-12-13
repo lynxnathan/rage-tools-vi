@@ -387,13 +387,14 @@ fn main() {
                     faces.push_str(&vertex_line(t, total.0));
                 }
                 println!(
-                    "  {}: {} vertices, {} triangles, shader {}, albedo {}, normal {}, {} textures {:?}, box {:?}..{:?}, {} dropped",
+                    "  {}: {} vertices, {} triangles, shader {}, albedo {}, normal {}, diffuse [{}], {} textures {:?}, box {:?}..{:?}, {} dropped",
                     part.name,
                     mesh.positions.len(),
                     mesh.triangles.len(),
                     part.shader.map_or("none".to_string(), |name| format!("{name:#010x}")),
                     part.albedo.map_or("none".to_string(), |key| format!("{key:016x}")),
                     part.normal.map_or("none".to_string(), |key| format!("{key:016x}")),
+                    part.diffuse.iter().map(|key| format!("{key:016x}")).collect::<Vec<_>>().join(","),
                     part.textures.len(),
                     part.textures.iter().map(|key| format!("{key:016x}")).collect::<Vec<_>>(),
                     part.bounds.0,
@@ -425,6 +426,45 @@ fn main() {
                     if std::fs::write(&path, part).is_ok() {
                         println!("  part {index} -> {path}");
                     }
+                }
+            }
+        }
+        // One machine-readable line per texture slot, so a corpus run can say which slot each
+        // shader uses for its base colour instead of a guess per picture.
+        Some("slots") if args.len() >= 5 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            let graphics = std::fs::read(&args[2]).expect("graphics segment");
+            let at = usize::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let resource = Resource { system: &system, graphics: &graphics };
+            let names: std::collections::HashMap<u32, String> = args
+                .get(4)
+                .filter(|path| path.as_str() != "-")
+                .map(|path| {
+                    std::fs::read_to_string(path)
+                        .unwrap_or_default()
+                        .lines()
+                        .filter_map(|line| {
+                            let mut parts = line.split('\t');
+                            let hash = u32::from_str_radix(parts.next()?.trim_start_matches("0x"), 16).ok()?;
+                            Some((hash, parts.next()?.to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let walk = rage_formats::scene::walk(&resource, Pointer { segment: Segment::System, offset: at });
+            for part in &walk.parts {
+                let shader = part.shader.map_or("none".to_string(), |name| {
+                    names.get(&name).cloned().unwrap_or_else(|| format!("{name:08x}"))
+                });
+                for slot in &part.slots {
+                    let name = names.get(&slot.name).cloned().unwrap_or_else(|| format!("{:08x}", slot.name));
+                    println!(
+                        "{shader}\t{}\t{name}\t{:#018x}\t{}v\t{}t",
+                        slot.index,
+                        slot.key,
+                        part.mesh.positions.len(),
+                        part.mesh.triangles.len()
+                    );
                 }
             }
         }

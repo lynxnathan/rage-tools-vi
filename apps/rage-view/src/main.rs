@@ -151,6 +151,9 @@ fn main() {
                     if let Some(index) = slot {
                         order.extend(part.textures.get(index).copied());
                     }
+                    // The diffuse family first (a shader may name its print `diffusetex2`), then
+                    // everything else.
+                    order.extend(part.diffuse.iter().copied());
                     order.extend(part.albedo);
                     order.extend(part.textures.iter().copied());
                     order.dedup();

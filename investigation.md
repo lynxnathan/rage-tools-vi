@@ -12383,3 +12383,27 @@ which parameter name means albedo per shader family.
 
 Also confirmed: keys for level content live in the **maps** stores, not the peds ones, and a part
 whose keys are in no opened store says so rather than drawing grey and calling it textured.
+
+### Which slot is the albedo: the name family, measured
+
+The viewer was choosing the largest colour slot, which was a heuristic. The parameter table says
+better: a shader names its base colour `diffusetex`, and where there is a second print it is
+`diffusetex2` — the cloth's visible image turned out to be **slot 3, `diffusetex2`**, while its
+`diffusetex` (slot 0) is a 16×16 BC1 tint palette.
+
+So a part now carries its whole diffuse family (`diffusetex`, `diffusetex2`, `diffusetex3`), and the
+viewer takes the largest of those before it looks at anything else. The choice is by name and only
+the *size* decides which member of the family wins.
+
+Measured over the 15 drawable dictionaries `data.rpf` holds (`rage resource` → `scene` on each):
+
+```
+277 geometries
+271 with a diffuse-family slot        97.8 %
+  2 with more than one                 the second one is the print
+  5 with none                          (82k, 38k, 27k, 98k and 114 vertices)
+```
+
+`rage-formats slots <sys> <gfx> <at> [names.tsv]` is the instrument: one tab-separated line per
+texture slot — shader, slot index, parameter name, key, vertex and triangle counts — so the corpus
+can be asked this question again after any change.

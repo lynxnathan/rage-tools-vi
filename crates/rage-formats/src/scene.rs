@@ -9,6 +9,15 @@ use crate::drawable::{self, Drawable};
 use crate::mesh::Mesh;
 use crate::{Container, Pointer, Resource, Segment};
 
+/// One texture slot of a shader: what its parameter is called, and what it binds.
+#[derive(Clone, Copy, Debug)]
+pub struct Slot {
+    pub index: usize,
+    /// `joaat` of the parameter's name.
+    pub name: u32,
+    pub key: u64,
+}
+
 /// One geometry, decoded.
 #[derive(Clone, Debug)]
 pub struct Part {
@@ -24,7 +33,13 @@ pub struct Part {
     pub shader: Option<u32>,
     /// The 64-bit keys its texture slots bind, in slot order. Zero is an unbound slot.
     pub textures: Vec<u64>,
-    /// The slot whose parameter is named `diffusetex`: the base colour.
+    /// Every slot: its parameter's name hash and the key it binds.
+    pub slots: Vec<Slot>,
+    /// The slots the shader names as diffuse: `diffusetex`, `diffusetex2` and any further
+    /// numbered sibling. A shader whose base print is the second one is common — the first is
+    /// then a small tint palette — so the choice needs the family, not one name.
+    pub diffuse: Vec<u64>,
+    /// The slot whose parameter is named `diffusetex` alone.
     pub albedo: Option<u64>,
     /// The slot whose parameter is named `bumptex`: the normal map.
     pub normal: Option<u64>,
@@ -102,7 +117,9 @@ pub fn walk_drawable(r: &Resource, found: &Drawable, walk: &mut Walk) {
                         bounds,
                         mesh,
                         shader: shader.map(|shader| shader.name),
+                        slots: shader.map(|shader| slots_of(r, shader)).unwrap_or_default(),
                         albedo: shader.and_then(|shader| slot_key(r, shader, crate::joaat("diffusetex"))),
+                        diffuse: shader.map(|shader| diffuse_keys(r, shader)).unwrap_or_default(),
                         normal: shader.and_then(|shader| slot_key(r, shader, crate::joaat("bumptex"))),
                         // A texture reference is a pointer to a block whose `+0x08` is the 64-bit
                         // key the stores are indexed by; the pointer itself names nothing.
@@ -145,4 +162,50 @@ fn slot_key(r: &Resource, shader: &crate::material::Shader, name: u32) -> Option
         .and_then(|at| Pointer::decode(r.u64_at(at, 0x30)?))
         .and_then(|block| r.u64_at(block, 0x08))
         .filter(|key| *key != 0)
+}
+
+/// Every slot a shader binds, with the parameter name that names it.
+fn slots_of(r: &Resource, shader: &crate::material::Shader) -> Vec<Slot> {
+    use crate::material::Kind;
+    let mut slots: Vec<Slot> = shader
+        .parameters
+        .iter()
+        .filter_map(|parameter| match parameter.kind {
+            Kind::Texture(index) if index < shader.textures.len() => {
+                let key = slot_key_index(r, shader, index).unwrap_or(0);
+                Some(Slot { index, name: parameter.name, key })
+            }
+            _ => None,
+        })
+        .collect();
+    slots.sort_by_key(|slot| slot.index);
+    slots
+}
+
+/// The key at one texture index.
+fn slot_key_index(r: &Resource, shader: &crate::material::Shader, index: usize) -> Option<u64> {
+    let reference = *shader.textures.get(index)?;
+    Pointer::decode(reference)
+        .and_then(|at| Pointer::decode(r.u64_at(at, 0x30)?))
+        .and_then(|block| r.u64_at(block, 0x08))
+        .filter(|key| *key != 0)
+}
+
+/// The keys of every slot whose parameter is named `diffusetex` or a numbered sibling.
+fn diffuse_keys(r: &Resource, shader: &crate::material::Shader) -> Vec<u64> {
+    use crate::material::Kind;
+    let (diffuse, first, second) = (
+        crate::joaat("diffusetex"),
+        crate::joaat("diffusetex2"),
+        crate::joaat("diffusetex3"),
+    );
+    shader
+        .parameters
+        .iter()
+        .filter(|parameter| matches!(parameter.name, name if name == diffuse || name == first || name == second))
+        .filter_map(|parameter| match parameter.kind {
+            Kind::Texture(index) => slot_key_index(r, shader, index),
+            _ => None,
+        })
+        .collect()
 }
