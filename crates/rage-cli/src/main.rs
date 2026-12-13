@@ -46,6 +46,50 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("bind") if args.len() >= 7 => {
+            let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
+            let fragment = u64::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("fragment offset");
+            let Some(skeleton) = skelscan::read(std::path::Path::new(&args[1]), &ranges, fragment) else {
+                eprintln!("rage bind: no skeleton in the stream at {fragment:#x}");
+                std::process::exit(1);
+            };
+            let system = std::fs::read(&args[4]).expect("system segment");
+            let graphics = std::fs::read(&args[5]).expect("graphics segment");
+            let at = usize::from_str_radix(args[6].trim_start_matches("0x"), 16).expect("drawable offset");
+            let resource = rage_formats::Resource { system: &system, graphics: &graphics };
+            println!("skeleton: {} bones, bind error {:.2e} m", skeleton.bones.len(), skeleton.binds());
+            let walk = rage_formats::scene::walk(&resource, rage_formats::Pointer { segment: rage_formats::Segment::System, offset: at });
+            for part in &walk.parts {
+                if part.palette.is_empty() {
+                    continue;
+                }
+                let binding = rage_formats::skin::bind(&part.palette, &skeleton);
+                let check = rage_formats::skin::check_rest(&skeleton, &binding, &part.mesh);
+                // The drawable's own bones name what the body does not: a garment's cloth and
+                // accessory joints. A palette entry that neither names becomes an extra.
+                let local = part
+                    .palette
+                    .iter()
+                    .filter(|hash| {
+                        !skeleton.bones.iter().any(|bone| bone.name_hash == **hash)
+                            && part.local_bones.contains(hash)
+                    })
+                    .count();
+                println!(
+                    "  {} ({} v): palette {} — {} bind to the body, {} to the drawable's own bones, {} extras; rest check on {} vertices: worst {:.2e} m, {} all-extra",
+                    part.name,
+                    part.mesh.positions.len(),
+                    part.palette.len(),
+                    binding.resolved(),
+                    local,
+                    binding.extras.len() - local,
+                    check.vertices,
+                    check.worst_metres,
+                    check.all_extra
+                );
+                println!("     {} vertices put weight on an extra joint", binding.vertices_with_extras(&part.mesh));
+            }
+        }
         Some("hashscan") if args.len() >= 4 => {
             let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
             let hashes: Vec<u32> = std::fs::read_to_string(&args[3])

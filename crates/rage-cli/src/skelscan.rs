@@ -33,6 +33,23 @@ fn streams(ranges: &str) -> Vec<Stored> {
     stored
 }
 
+/// Reads the skeleton a stream starts, growing the run until the header's tables fit.
+pub fn read(archive: &std::path::Path, ranges: &str, start: u64) -> Option<rage_formats::skeleton::Skeleton> {
+    let stored = streams(ranges);
+    let index = stored.iter().position(|stream| stream.start == start)?;
+    let mut file = std::fs::File::open(archive).ok()?;
+    let mut blob = Vec::new();
+    for stream in stored.iter().skip(index).take(8) {
+        blob.extend_from_slice(&rage_rpf::decode_stream_in(&mut file, stream.start, stream.end).ok()?);
+        if rage_formats::skeleton::find(&blob).is_some() {
+            break;
+        }
+    }
+    let at = rage_formats::skeleton::find(&blob)?;
+    let resource = Resource { system: &blob, graphics: &[] };
+    rage_formats::skeleton::skeleton_at(&resource, Pointer { segment: Segment::System, offset: at })
+}
+
 /// Scans the archive's streams for skeletons, and prints those that share at least `share` of the
 /// palette.
 pub fn scan(

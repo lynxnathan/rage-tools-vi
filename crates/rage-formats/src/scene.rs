@@ -33,6 +33,12 @@ pub struct Part {
     pub shader: Option<u32>,
     /// The 64-bit keys its texture slots bind, in slot order. Zero is an unbound slot.
     pub textures: Vec<u64>,
+    /// The drawable's own skeleton (its `+0x18`), which names the bones a garment adds to the body.
+    /// Characters leave that pointer zero; parts that add cloth bones do not.
+    pub local_bones: Vec<u32>,
+    /// The model's local bone palette: `joaat32` per bone, ascending. A vertex's joint index
+    /// points into this, and each hash names a bone in the skeleton.
+    pub palette: Vec<u32>,
     /// Every slot: its parameter's name hash and the key it binds.
     pub slots: Vec<Slot>,
     /// The slots the shader names as diffuse: `diffusetex`, `diffusetex2` and any further
@@ -75,6 +81,11 @@ pub fn walk(r: &Resource, start: Pointer) -> Walk {
 
 /// Adds one drawable's geometries to the walk.
 pub fn walk_drawable(r: &Resource, found: &Drawable, walk: &mut Walk) {
+    // A part's own skeleton, when the drawable names one: it carries the bones the body does not.
+    let local_bones: Vec<u32> = Pointer::decode(r.u64_at(found.pointer, 0x18).unwrap_or(0))
+        .and_then(|at| crate::skeleton::skeleton_at(r, at))
+        .map(|skeleton| skeleton.bones.iter().map(|bone| bone.name_hash).collect())
+        .unwrap_or_default();
     // The shader group is the drawable's own: `+0x10` names it, and each model says which shader
     // each of its geometries uses.
     let group = Pointer::decode(r.u64_at(found.pointer, 0x10).unwrap_or(0))
@@ -117,6 +128,8 @@ pub fn walk_drawable(r: &Resource, found: &Drawable, walk: &mut Walk) {
                         bounds,
                         mesh,
                         shader: shader.map(|shader| shader.name),
+                        palette: entry.bone_hashes.clone(),
+                        local_bones: local_bones.clone(),
                         slots: shader.map(|shader| slots_of(r, shader)).unwrap_or_default(),
                         albedo: shader.and_then(|shader| slot_key(r, shader, crate::joaat("diffusetex"))),
                         diffuse: shader.map(|shader| diffuse_keys(r, shader)).unwrap_or_default(),

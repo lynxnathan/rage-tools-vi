@@ -24,7 +24,7 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 | glTF writer | done, tested; waiting for vertices |
 | **viewer** | `apps/rage-view`: software rasterizer (no deps, no window), orbit camera, textured — draws the hoodie from our own store + mesh |
 
-## Next: bind with extra joints
+## Done: bind with extra joints
 
 **Step.** `scene` resolves each part's palette hashes against a skeleton (hash → bone index); the ones
 that resolve bind normally, and the ones that do not — the garment's own cloth/accessory bones —
@@ -38,8 +38,11 @@ extra influences stands where the mesh says).
 **Falsifier.** If a garment rigs *most* of its vertices to extras, the extras are the wrong model and
 the palette is being read wrong — that would send us back to the palette, not forward to the viewer.
 
-**Confirmed by the community's own numbers** (`docs/reference/community-2026-12.md`): jacket 107 → 0
-resolved, T-shirt 137 → 80, and their exporter's `extend_joints` does exactly this.
+**Outcome.** 132 bind to the female body, **9 to the drawable's own `+0x18` skeleton** (a pointer that
+is zero on characters and names a 9-bone rig on this garment), 69 become extras; rest check 1.22e-6 m
+over 11,244 vertices. The falsifier fired — 5,632 vertices are entirely on extras — and cleared: the
+palette read is right and a cloth hoodie is driven by cloth bones. It leaves the next question: **are
+those 69 shared across garments** (a shared cloth rig we could find once) or per garment?
 
 ## Superseded: the fragment's bone record table
 

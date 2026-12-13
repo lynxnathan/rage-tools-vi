@@ -12520,3 +12520,36 @@ Reading that table is the next step, and it is bounded: dump the run from `0x7c`
 and find where the walk breaks (the mixed 0x40/0x50 gaps say the records are not one uniform array, or
 there is a second section header between them). With both halves in hand the join should be 210 of
 210, and the equipment bones the operator asked about are exactly the ones we have been missing.
+
+### Binding, and the table that names a garment's own bones
+
+`skin.rs` joins a model's palette to a skeleton by `joaat32`, and where the join fails it does what the
+community's exporter does: the entry becomes an **extra joint at rest pose**, never an invented name
+and never a guessed bone. `check_rest` skins every vertex at the skeleton's rest pose and compares with
+the mesh, which is the check that has to pass before anything is animated — at rest each bone's
+`pose × inverse_bind` is the identity, so a correctly bound vertex must not move.
+
+Then the pointer we had never used: **a part drawable's own `+0x18`**. Characters leave it zero; the
+hoodie does not. It names a **9-bone local skeleton** (bind error 7.15e-7 m), and all nine of its hashes
+are palette entries that the body does not name.
+
+```
+hoodie (packs.rpf 0x7D41D010, drawable 0x6850), 11,244 vertices, 210-bone palette
+  female body skeleton (0x45417010, 596 bones, bind error 7.03e-6)  → 132 bind
+  the drawable's own 9-bone skeleton                                →   9 bind
+  neither                                                          →  69 extras
+  rest check: 11,244 vertices, worst 1.22e-6 m
+  6,896 vertices put weight on an extra joint, 5,632 of them entirely
+```
+
+So 141 of 210 resolve, from two tables rather than one — and the remaining 69 are the garment's cloth
+rig, which names itself nowhere in `packs.rpf` or `story000.rpf`. The community's own coverage table
+has the same shape (jacket 107 → 0 resolved, T-shirt 137 → 80), so this is not our reader missing
+something: a garment's cloth bones are its own.
+
+**The falsifier I wrote for this step fired and then cleared.** "If a garment rigs most of its vertices
+to extras, the palette is being read wrong" — 5,632 of 11,244 vertices are *entirely* on extras. But the
+palette read is demonstrably right: 141 entries resolve exactly, the list is ascending, the rest check
+is 1.2e-6 m, and half a hoodie being driven by cloth bones is what a simulated garment looks like. What
+the falsifier caught is the *next* question: whether those 69 are shared across garments (a shared cloth
+rig) or per garment (each its own).
