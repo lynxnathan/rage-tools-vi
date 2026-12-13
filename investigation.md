@@ -11913,3 +11913,23 @@ blob's 15,038 vertices — an exact match, which is the strongest confirmation t
 **Next**: the meshlet descriptor's other fields as the per-meshlet origin (or a second quantisation
 table beside the blob). Rendering will confirm it: with the per-meshlet base the silhouette stops
 being horizontal streaks.
+
+### A mesh comes out whole, and the first one is a sheet
+
+`mesh.rs` now assembles positions, texture coordinates (slot 3, `s16` with 1.0 = 8192, or two
+`f32`), normals (slot 2, octahedral ten bits each with bit 31 set) and the meshlet triangles, and
+`rage-formats mesh … <out.obj>` writes Wavefront OBJ with `v`, `vt`, `vn` and `f`.
+
+On the 15,038-vertex geometry of `levels.rpf 0x735bb8010`:
+
+```
+15,038 vertices  29,386 triangles  15,038 uvs  15,038 normals  0 dropped
+bbox x -2.663..2.581  y -2.271..2.300  z -1.204..1.315   (exactly the declared box)
+triangle area: median 0.0545, p90 0.1110, max 0.2469, none degenerate
+```
+
+No degenerate triangles and a box that matches the declaration exactly are the two checks that
+say the vertex decode is consistent rather than plausible. The shape itself is a large flat sheet
+with rows of vertices — a cloth/canvas asset, not a body, which is what the box always said
+(5.2 × 4.6 m). The next mesh to decode is one whose box is person-shaped; the pipeline should not
+care, and if it does, that is the finding.

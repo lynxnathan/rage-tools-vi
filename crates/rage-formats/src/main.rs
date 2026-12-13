@@ -186,14 +186,30 @@ fn main() {
                     for p in &mesh.positions {
                         obj.push_str(&format!("v {} {} {}\n", p[0], p[1], p[2]));
                     }
+                    for uv in &mesh.uvs {
+                        obj.push_str(&format!("vt {} {}\n", uv[0], uv[1]));
+                    }
+                    for n in &mesh.normals {
+                        obj.push_str(&format!("vn {} {} {}\n", n[0], n[1], n[2]));
+                    }
+                    let textured = !mesh.uvs.is_empty();
+                    let shaded = !mesh.normals.is_empty();
                     for t in &mesh.triangles {
-                        obj.push_str(&format!("f {} {} {}\n", t[0] + 1, t[1] + 1, t[2] + 1));
+                        let (a, b, c) = (t[0] + 1, t[1] + 1, t[2] + 1);
+                        obj.push_str(&match (textured, shaded) {
+                            (true, true) => format!("f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}\n"),
+                            (true, false) => format!("f {a}/{a} {b}/{b} {c}/{c}\n"),
+                            (false, true) => format!("f {a}//{a} {b}//{b} {c}//{c}\n"),
+                            (false, false) => format!("f {a} {b} {c}\n"),
+                        });
                     }
                     std::fs::write(&args[6], obj).expect("the obj file");
                     println!(
-                        "mesh: {} vertices, {} triangles written to {} ({} dropped)",
+                        "mesh: {} vertices, {} triangles, {} uvs, {} normals -> {} ({} dropped)",
                         mesh.positions.len(),
                         mesh.triangles.len(),
+                        mesh.uvs.len(),
+                        mesh.normals.len(),
                         args[6],
                         mesh.dropped
                     );

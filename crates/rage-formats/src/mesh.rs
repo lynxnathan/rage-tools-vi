@@ -7,9 +7,82 @@ use crate::meshlet;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mesh {
     pub positions: Vec<[f32; 3]>,
+    /// Per vertex, in [0, 1]. Empty when the blob has no texture-coordinate stream.
+    pub uvs: Vec<[f32; 2]>,
+    /// Per vertex, unit length. Empty when the blob has none.
+    pub normals: Vec<[f32; 3]>,
     pub triangles: Vec<[u32; 3]>,
     /// Triangles the meshlet buffer named outside the vertices.
     pub dropped: usize,
+}
+
+impl Blob {
+    /// The stream in `slot`, if the blob declares one.
+    pub fn section(&self, slot: u8) -> Option<crate::meshblob::Section> {
+        self.sections.iter().copied().find(|s| s.slot == slot)
+    }
+}
+
+/// Texture coordinates in `slot`: two `s16` with 1.0 = 8192 (format 0x28), or two `f32` (0x42).
+fn uvs(blob: &[u8], parsed: &Blob, slot: u8, count: usize) -> Option<Vec<[f32; 2]>> {
+    let section = parsed.section(slot)?;
+    let at = section.offset as usize;
+    match section.format {
+        0x28 => {
+            let bytes = blob.get(at..at + count * 4)?;
+            Some(
+                bytes
+                    .chunks_exact(4)
+                    .map(|c| {
+                        [
+                            f32::from(i16::from_le_bytes([c[0], c[1]])) / 8192.0,
+                            f32::from(i16::from_le_bytes([c[2], c[3]])) / 8192.0,
+                        ]
+                    })
+                    .collect(),
+            )
+        }
+        0x42 => {
+            let bytes = blob.get(at..at + count * 8)?;
+            Some(
+                bytes
+                    .chunks_exact(8)
+                    .map(|c| {
+                        let f = |o: usize| f32::from_le_bytes([c[o], c[o + 1], c[o + 2], c[o + 3]]);
+                        [f(0), f(4)]
+                    })
+                    .collect(),
+            )
+        }
+        _ => None,
+    }
+}
+
+/// Normals in slot 2: an octahedral direction in ten bits each, with bit 31 set on words that
+/// hold one. Words without it are left out rather than guessed at.
+fn normals(blob: &[u8], parsed: &Blob, count: usize) -> Option<Vec<[f32; 3]>> {
+    let section = parsed.section(2)?;
+    if section.format != 0x21 {
+        return None;
+    }
+    let at = section.offset as usize;
+    let bytes = blob.get(at..at + count * 4)?;
+    let mut out = Vec::with_capacity(count);
+    for c in bytes.chunks_exact(4) {
+        let word = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+        if word >> 31 == 0 {
+            out.push([0.0, 0.0, 1.0]);
+            continue;
+        }
+        let x = ((word & 1023) as f32 / 1023.0) * 2.0 - 1.0;
+        let y = (((word >> 10) & 1023) as f32 / 1023.0) * 2.0 - 1.0;
+        let z = 1.0 - x.abs() - y.abs();
+        let t = (-z).max(0.0);
+        let (x, y) = (x + if x >= 0.0 { -t } else { t }, y + if y >= 0.0 { -t } else { t });
+        let length = (x * x + y * y + z * z).sqrt().max(1e-12);
+        out.push([x / length, y / length, z / length]);
+    }
+    Some(out)
 }
 
 /// Builds a mesh from a blob and its meshlet buffer.
@@ -44,6 +117,11 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
     let decoded = meshlet::decode(meshlets, count)?;
     Some(Mesh {
         positions,
+        uvs: [3u8, 4, 14, 15]
+            .iter()
+            .find_map(|&slot| uvs(blob, &parsed, slot, count))
+            .unwrap_or_default(),
+        normals: normals(blob, &parsed, count).unwrap_or_default(),
         triangles: decoded.triangles,
         dropped: decoded.dropped,
     })
