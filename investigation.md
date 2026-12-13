@@ -12465,3 +12465,34 @@ What would settle it: scan `packs.rpf` for fragments whose skeleton holds most o
 palette is the probe, the skeleton is the answer), the same way the name pool is the instrument for
 names. That pass costs an inflate of every candidate stream, so it wants a bounded region or an index
 first — which is the next step, not this one.
+
+### The palette as a probe: two archives scanned, and the scanner's own two bugs
+
+`rage skelscan <archive> <ranges> <palette> [share]` inflates every stream, keeps the ones that begin
+like a system segment, finds a skeleton header in them, and prints the share of the palette it holds.
+
+The first version answered **0 skeletons in 144,366 streams** for `packs.rpf` — while we already knew
+one stream there (`0x45417010`) holds 62.9 % of that very palette. A result that contradicts a known
+fact is a bug report, and there were two:
+
+* it took the **first** offset with a bone-count-shaped `u16` and gave up if that one's header did not
+  validate — one small number early in a segment hid the real header behind it;
+* it appended **one** following stream and then required the record table to fit, while a fragment's
+  table can reach several streams ahead.
+
+With both fixed — every candidate offset tried, and the run grown until the header fits (capped at
+eight streams, and only when a candidate has at least 8 bones, which is what keeps a full-archive pass
+down to about a minute):
+
+```
+packs.rpf      144,366 streams    3 skeletons over 20 %   best 132/210 (62.9 %), 596 bones
+story000.rpf   141,163 streams    0 skeletons over 20 %
+```
+
+So **nothing in the character archive matches this garment's palette better than the female body
+skeleton's 62.9 %**, and the 78 hashes that match nothing are also not in the 351,614-stem name pool.
+That is the finding: the palette is not simply a list of bone names, or the skeleton it belongs to is
+not in these two archives. Next probes, in order of cheapness: the same scan over `levels.rpf` (76 GB,
+so it needs a bounded region first); a check of whether the unknown hashes are the halves of 64-bit
+names rather than `joaat32`s; and whether they recur across garments, which would say they are the
+garment's own bones rather than a body's.

@@ -545,6 +545,10 @@ fn main() {
                 }
             }
         }
+        // Every skeleton in an archive, joined against a model's palette: the palette is the probe
+        // and the skeleton is the answer. Streams are inflated one at a time; a header whose record
+        // table spills into the next stream is checked by appending it, because fragments keep their
+        // system segment in more than one stream.
         Some("materials") if args.len() >= 4 => {
             let system = std::fs::read(&args[1]).expect("system segment");
             let graphics = std::fs::read(&args[2]).expect("graphics segment");

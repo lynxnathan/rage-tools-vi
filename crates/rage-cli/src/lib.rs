@@ -5,3 +5,4 @@
 //! segments in memory rather than in two files.
 
 pub mod resource;
+pub mod skelscan;

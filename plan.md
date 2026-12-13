@@ -35,8 +35,12 @@ body chain (Pelvis → spine → arms).
 **Falsifier.** If no fragment in the archive matches, the palette is not a bone-name list and the
 association is made another way — that is the finding, and it gets written down.
 
-**Evidence so far.** The female head fragment matches 62.9 % (132 of 210) and the fragments around the
-hoodie's dictionary are 32-bone rigs matching 31.
+**Outcome.** `rage skelscan` does this over a whole archive: `packs.rpf` 144,366 streams → **3**
+skeletons over 20 %, best **132/210 (62.9 %)**; `story000.rpf` 141,163 streams → **0**. So no skeleton in
+the character archive fits this garment's palette better than the female body's 62.9 %, and the 78
+hashes that fit nothing are in no name pool we have. The gate therefore **failed**, and the finding is
+the fruit: the palette is not purely a bone-name list, or its skeleton is elsewhere. Next probes:
+`levels.rpf` bounded region, halves of 64-bit names, recurrence of the unknown hashes across garments.
 
 ## Done: normal maps in the shading
 

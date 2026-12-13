@@ -5,7 +5,7 @@
 
 mod scan;
 
-use rage_cli::resource;
+use rage_cli::{resource, skelscan};
 
 use std::env;
 
@@ -43,6 +43,19 @@ fn main() {
                 std::path::Path::new(&args[5]),
             ) {
                 eprintln!("rage resource: {error}");
+                std::process::exit(1);
+            }
+        }
+        Some("skelscan") if args.len() >= 4 => {
+            let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
+            let palette: Vec<u32> = std::fs::read_to_string(&args[3])
+                .expect("a palette")
+                .lines()
+                .filter_map(|line| u32::from_str_radix(line.trim().trim_start_matches("0x"), 16).ok())
+                .collect();
+            let share: usize = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(20);
+            if let Err(error) = skelscan::scan(std::path::Path::new(&args[1]), &ranges, &palette, share, false) {
+                eprintln!("rage skelscan: {error}");
                 std::process::exit(1);
             }
         }
