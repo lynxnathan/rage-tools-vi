@@ -11745,3 +11745,39 @@ entries whose models claim bone tags or a skinned byte, and it finds 4,156 — b
 else in this title, exactly as the geometry array's count at `0x10` was. The next step is to find
 the real bone-tag count and the skinned flag on a model from a character dictionary, the same way
 the geometry count was found — from a model whose contents are known to be skinned.
+
+### Characters found: 92 skinned geometries in levels.rpf, and one read whole
+
+The filtered scan (streams stored ≤ 16 KB: a dictionary's system page is a few kilobytes) walked
+`levels.rpf` in about two minutes: **20,585 drawable dictionaries, 94,566 geometries, 92 with bone
+weights and bone indices**. The biggest are real characters:
+
+```
+15,038 vertices, stride 32, 120,336 indices   dict 0x735bb8010 drawable 0x25d0 geom 0x3890
+10,075 vertices, stride 28,  70,557 indices   dict 0x60a553010 drawable 0x4a0  geom 0x790
+ 8,120 vertices, stride 48,  97,472 indices   dict 0x1da457010 drawable 0xbb0  geom 0x12f0
+```
+
+Strides 48 among them are the same number the runtime draws with, so the declaration and the
+title's layout do meet.
+
+The 8,120-vertex geometry's declaration, read whole (SOA, stride 48, ten slots):
+
+```
+slot  0 fmt 16 size 8 @128      slot 20 fmt 30 size 4 @162528   (bone indices, R8G8B8A8_UINT)
+slot  4 fmt 41 size 4 @65088    slot 24 fmt 28 size 4 @195008
+slot  9 fmt 24 size 4 @97568    slot 25 fmt 28 size 4 @227488
+slot 16 fmt 28 size 4 @130048   slot 28 fmt 38 size 4 @259968
+ (bone weights, R8G8B8A8_UNORM) slot 29 fmt 38 size 4 @292448
+                                slot 30 fmt 16 size 8 @324928
+```
+
+Every gap is exactly `8120 × size` (64,960 then 32,480 nine times), and the whole thing is 389,888
+bytes inside a 458,752-byte graphics stream — so **the arrays are where the declaration says**, and
+the weights read `255,0,0,0` for every vertex: a rigid single-bone mesh, which is why the bone
+index array is all zeroes.
+
+What is not yet identified: which slot carries position (none of the ten reads as two or four
+floats), and where the index data is (120,336 indices cannot share that page with 389,888 bytes of
+attributes — it is a second graphics stream). The triangle test is the tool for both: a position
+candidate that is real makes the index buffer's triples non-degenerate and consistently sized.
