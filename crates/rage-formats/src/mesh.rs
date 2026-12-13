@@ -194,10 +194,11 @@ mod tests {
         let mut blob = vec![0u8; 0x90];
         blob[0..4].copy_from_slice(&0x4042u32.to_le_bytes());
         blob[4..8].copy_from_slice(&((0x58u32 << 8) | 0x26).to_le_bytes());
-        for (i, (x, y, z)) in [(0u16, 0u16, 0u16), (65535, 65535, 65535)].iter().enumerate() {
+        // four u16 per vertex: q0 is not a position component, q1/q2/q3 are z/x/y
+        for (i, value) in [0u16, 65535].iter().enumerate() {
             let at = 0x80 + i * 8;
-            for (c, v) in [*x, *y, *z].iter().enumerate() {
-                blob[at + c * 2..at + c * 2 + 2].copy_from_slice(&v.to_le_bytes());
+            for c in 0..4 {
+                blob[at + c * 2..at + c * 2 + 2].copy_from_slice(&value.to_le_bytes());
             }
         }
         // one meshlet, one triangle, two remap entries

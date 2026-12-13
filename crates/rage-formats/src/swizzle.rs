@@ -103,3 +103,71 @@ mod tests {
         assert!(linear[8..].iter().all(|&b| b == 0), "only what was there is filled");
     }
 }
+
+/// One level of a mip chain: where it starts and how big it is, in blocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Level {
+    pub offset: usize,
+    pub blocks_x: u32,
+    pub blocks_y: u32,
+}
+
+/// The levels of a block-compressed texture, largest last.
+///
+/// The console layout stores the mip chain **smallest first**, each level padded to whole 4 KiB
+/// tiles (16×16 blocks for 16-byte formats, 32×16 for 8-byte ones), and the levels too small to
+/// fill a tile packed together into one 4 KiB tail at the front. So level 0 — the one worth
+/// showing — sits at the end, `total - padded(size of level 0)`.
+pub fn levels(width: u32, height: u32, mips: u32, bytes_per_element: u32) -> Vec<Level> {
+    let tiles_x = |w: u32| w.div_ceil(16);
+    let tiles_y = |h: u32| h.div_ceil(16);
+    let mut sized: Vec<(u32, u32, usize, bool)> = Vec::new();
+    for level in 0..mips {
+        let bx = width.div_ceil(4).max(1) >> level;
+        let by = height.div_ceil(4).max(1) >> level;
+        let bx = bx.max(1);
+        let by = by.max(1);
+        let bytes = (tiles_x(bx) * tiles_y(by) * 256) as usize * bytes_per_element as usize;
+        // A level that does not fill one tile goes into the packed tail.
+        let tail = bytes < 4096;
+        let padded = if tail { bytes } else { bytes.div_ceil(4096) * 4096 };
+        sized.push((bx, by, padded, tail));
+    }
+    // Smallest first: the tail levels (in any order but packed), then the padded ones ascending.
+    let mut ordered: Vec<(u32, u32, usize, bool)> = Vec::new();
+    ordered.extend(sized.iter().filter(|s| s.3).rev());
+    ordered.extend(sized.iter().filter(|s| !s.3).rev());
+    let mut at = 0usize;
+    let mut out = Vec::with_capacity(ordered.len());
+    for (bx, by, padded, _) in ordered {
+        out.push(Level { offset: at, blocks_x: bx, blocks_y: by });
+        at += padded;
+    }
+    out
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::*;
+
+    #[test]
+    fn level_zero_is_the_biggest_and_comes_last() {
+        // A 512x512 BC3 texture with five mips: 128x128 blocks down to 8x8.
+        let chain = levels(512, 512, 5, 16);
+        assert_eq!(chain.len(), 5);
+        let last = chain.last().unwrap();
+        assert_eq!((last.blocks_x, last.blocks_y), (128, 128), "level 0 is the biggest, last");
+        assert!(
+            chain.windows(2).all(|pair| pair[0].blocks_x <= pair[1].blocks_x),
+            "the chain is stored smallest first: {chain:?}"
+        );
+        assert_eq!(chain[0].offset, 0, "the packed tail is at the front");
+    }
+
+    #[test]
+    fn a_single_level_starts_at_zero() {
+        let chain = levels(256, 256, 1, 8);
+        assert_eq!(chain.len(), 1);
+        assert_eq!(chain[0], Level { offset: 0, blocks_x: 64, blocks_y: 64 });
+    }
+}

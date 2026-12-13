@@ -12043,3 +12043,19 @@ with a clean alpha edge — a real RGBA asset, from the archive's own bytes, thr
 So the texture path is: format byte → DXGI format family (70–72 BC1, 76–78 BC3, …, 97–99 BC7),
 Gfx10 `SW_4KB_S` tile undo, block decode. Still open: the mip chain's smallest-first order and its
 packed 4 KiB tail (these samples are single-mip), and the uncompressed formats' own patterns.
+
+### Mip chains: level 0 comes out of an eight-mip chain intact
+
+The console layout stores a block-compressed texture's mips **smallest first**, each level padded to
+whole 4 KiB tiles, with the levels too small to fill a tile packed into one 4 KiB tail at the front.
+`swizzle::levels` computes that chain, so level 0 — the one worth showing — sits at
+`data + sum(padded sizes of the smaller levels)`.
+
+On `textures.rpf 0x2010`, a 512×512 BC3 texture named `shotgun_glass_crack_decals` with **eight**
+mips, level 0 decodes to `handoff/textures/textures-0x2010-shotgun_glass_crack_decals-512.png`:
+two shotgun-blast glass cracks on transparent, sharp and complete. (The small colour-noise patch in
+one corner is the next texture's data: the padded-size sum is a little short for a level whose tiles
+do not tile the level exactly, so the *start* of level 0 is right and its *extent* can bleed.) 
+
+`texbc` takes the mip count as an optional last argument, so a texture is one command:
+`rage-formats texbc <graphics> <data-at> <w> <h> <block-bytes> <format> <out.raw> <mips>`.

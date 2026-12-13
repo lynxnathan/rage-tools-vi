@@ -13,7 +13,7 @@ const USAGE: &str = "Usage:
   rage-formats textures <system.bin> <graphics.bin> <at-hex>   decode a texture dictionary
   rage-formats image <system.bin> <graphics.bin> <at-hex> <n> <out.raw>   decode one texture
   rage-formats mesh <graphics.bin> <blob-at> <meshlets-at> <meshlets-len> <box-min,box-max> <out.obj>
-  rage-formats texbc <graphics.bin> <data-at> <w> <h> <block-bytes> <format> <out.raw>   untiled + decoded
+  rage-formats texbc <graphics.bin> <data-at> <w> <h> <block-bytes> <format> <out.raw> [mips]   untiled + decoded
   rage-formats skeleton <system.bin> <at-hex>   read a skeleton header and check its bind pose";
 
 fn main() {
@@ -195,7 +195,7 @@ fn main() {
                 }
             }
         }
-        Some("texbc") if args.len() == 8 => {
+        Some("texbc") if args.len() >= 8 => {
             let graphics = std::fs::read(&args[1]).expect("graphics segment");
             let at = usize::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("offset");
             let width: u32 = args[3].parse().expect("width");
@@ -206,10 +206,14 @@ fn main() {
             } else {
                 args[6].parse().expect("format")
             };
-            let blocks_x = width.div_ceil(4);
-            let blocks_y = height.div_ceil(4);
+            let mips: u32 = args.get(8).and_then(|v| v.parse().ok()).unwrap_or(1);
+            let chain = rage_formats::swizzle::levels(width, height, mips, block_bytes);
+            let level = *chain.last().expect("a level");
+            let blocks_x = level.blocks_x;
+            let blocks_y = level.blocks_y;
             let bytes = blocks_x as usize * blocks_y as usize * block_bytes as usize;
-            let tiled = graphics.get(at..at + bytes).expect("texture data");
+            let start = at + level.offset;
+            let tiled = graphics.get(start..start + bytes).expect("texture data");
             let linear = rage_formats::swizzle::untiled(tiled, blocks_x, blocks_y, block_bytes);
             let kind = rage_formats::block::Kind::of_format(format);
             let image = rage_formats::block::decode(kind, &linear, width, height);
