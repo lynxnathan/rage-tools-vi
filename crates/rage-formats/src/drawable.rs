@@ -140,6 +140,9 @@ pub struct Model {
     pub shaders: Vec<u16>,
     /// The bone tags the geometries' blend indices index into.
     pub bone_tags: Vec<u16>,
+    /// The model's local bone palette: one `joaat32` name hash per bone, ascending. A vertex's
+    /// blend index indexes this list, and each hash names a bone in the skeleton.
+    pub bone_hashes: Vec<u32>,
     pub skinned: bool,
 }
 
@@ -349,6 +352,16 @@ fn models(r: &Resource, pointer: Pointer) -> Result<Vec<Model>> {
                 what: "model bone tag count".into(),
             })?);
             let skinned = r.u8_at(model, 0x31).unwrap_or(0) == 1;
+            // The model's bone palette: local bone count at 0x14, one `u32` name hash per local
+            // bone at the pointer in 0x28, ascending. A vertex's blend index indexes this list.
+            let local_bones = usize::from(r.u16_at(model, 0x14).unwrap_or(0));
+            let bone_hashes = match Pointer::decode(r.u64_at(model, 0x28).unwrap_or(0)) {
+                Some(at) if local_bones > 0 && local_bones <= 512 => (0..local_bones)
+                    .map(|index| r.u32_at(at, index * 4))
+                    .collect::<Option<Vec<u32>>>()
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
             let shaders = match shader_pointer {
                 Some(at) => (0..geometries.len())
                     .map(|index| r.u16_at(at, index * 2).ok_or(Error { at: at.offset, what: "shader index".into() }))
@@ -368,7 +381,7 @@ fn models(r: &Resource, pointer: Pointer) -> Result<Vec<Model>> {
                     geometry(r, at)
                 })
                 .collect::<Result<Vec<_>>>()?;
-            Ok(Model { geometries, shaders, bone_tags, skinned })
+            Ok(Model { geometries, shaders, bone_tags, skinned, bone_hashes })
         })
         .collect()
 }

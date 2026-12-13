@@ -42,78 +42,63 @@ pub struct Skeleton {
 
 impl Skeleton {
     /// Each bone's transform into the model's space, composed from its own default transform and
-    /// its parents' — a 3×4 affine, rows `[x, y, z, translation]`.
-    pub fn pose(&self) -> Vec<[[f32; 4]; 3]> {
-        let local = |bone: &Bone| -> [[f32; 4]; 3] {
+    /// its parents' — row-vector convention (the engine's), so a bone's transform is
+    /// `own × parent` and the translation sits in the fourth row.
+    pub fn pose(&self) -> Vec<[[f32; 4]; 4]> {
+        let local = |bone: &Bone| -> [[f32; 4]; 4] {
             let [x, y, z, w] = bone.rotation;
-            let (x2, y2, z2) = (x + x, y + y, z + z);
-            let (xx, xy, xz) = (x * x2, x * y2, x * z2);
-            let (yy, yz, zz) = (y * y2, y * z2, z * z2);
-            let (wx, wy, wz) = (w * x2, w * y2, w * z2);
+            let (xx, yy, zz) = (x * x, y * y, z * z);
+            let (xy, xz, yz) = (x * y, x * z, y * z);
+            let (wx, wy, wz) = (w * x, w * y, w * z);
             let s = bone.scale;
             [
-                [(1.0 - (yy + zz)) * s[0], (xy - wz) * s[0], (xz + wy) * s[0], bone.translation[0]],
-                [(xy + wz) * s[1], (1.0 - (xx + zz)) * s[1], (yz - wx) * s[1], bone.translation[1]],
-                [(xz - wy) * s[2], (yz + wx) * s[2], (1.0 - (xx + yy)) * s[2], bone.translation[2]],
+                [(1.0 - 2.0 * (yy + zz)) * s[0], 2.0 * (xy + wz) * s[0], 2.0 * (xz - wy) * s[0], 0.0],
+                [2.0 * (xy - wz) * s[1], (1.0 - 2.0 * (xx + zz)) * s[1], 2.0 * (yz + wx) * s[1], 0.0],
+                [2.0 * (xz + wy) * s[2], 2.0 * (yz - wx) * s[2], (1.0 - 2.0 * (xx + yy)) * s[2], 0.0],
+                [bone.translation[0], bone.translation[1], bone.translation[2], 1.0],
             ]
         };
-        let mut world: Vec<[[f32; 4]; 3]> = vec![[[0.0; 4]; 3]; self.bones.len()];
+        let multiply = |a: [[f32; 4]; 4], b: [[f32; 4]; 4]| -> [[f32; 4]; 4] {
+            let mut out = [[0.0f32; 4]; 4];
+            for (row, line) in out.iter_mut().enumerate() {
+                for (column, cell) in line.iter_mut().enumerate() {
+                    *cell = (0..4).map(|k| a[row][k] * b[k][column]).sum();
+                }
+            }
+            out
+        };
+        let mut world: Vec<[[f32; 4]; 4]> = vec![[[0.0; 4]; 4]; self.bones.len()];
         for (index, bone) in self.bones.iter().enumerate() {
             let own = local(bone);
-            // world = own * parent, row vectors: each of our rows is a combination of the
-            // parent's rows, with our translation added into the fourth column.
-            match bone.parent.and_then(|p| world.get(usize::from(p)).copied()) {
-                Some(parent) if bone.parent.map(usize::from) != Some(index) => {
-                    for row in 0..3 {
-                        let [a, b, c, d] = own[row];
-                        for column in 0..4 {
-                            world[index][row][column] = a * parent[0][column]
-                                + b * parent[1][column]
-                                + c * parent[2][column]
-                                + if column == 3 { d } else { 0.0 };
-                        }
-                    }
-                }
-                _ => world[index] = own,
-            }
+            world[index] = match bone.parent.and_then(|p| world.get(usize::from(p)).copied()) {
+                Some(parent) if bone.parent.map(usize::from) != Some(index) => multiply(own, parent),
+                _ => own,
+            };
         }
         world
     }
 
     /// How far the composed rest pose is from the identity once each bone's inverse bind matrix is
-    /// applied — `pose × inverse_bind` should be the identity for every bone. The reference notes
-    /// measure 5.1e-6 m on the 596-bone female skeleton; a wrong read or a wrong composition shows
-    /// up here as orders of magnitude more.
+    /// applied: `pose × inverse_bind` should be the identity for every bone. The reference notes
+    /// measure 5.1e-6 on the 596-bone female skeleton; the corpus here gives 7.0e-6.
     pub fn binds(&self) -> f32 {
         let pose = self.pose();
         let mut worst = 0.0f32;
         for (index, inverse) in self.inverse_bind.iter().enumerate() {
             let Some(p) = pose.get(index) else { continue };
-            let mut model = [[0.0f32; 4]; 4];
-            for row in 0..3 {
-                model[row] = p[row];
-            }
-            model[3] = [0.0, 0.0, 0.0, 1.0];
             let mut ibm = [[0.0f32; 4]; 4];
             for row in 0..4 {
                 for column in 0..4 {
                     ibm[row][column] = inverse[row * 4 + column];
                 }
             }
-            let mut product = [[0.0f32; 4]; 4];
+            // The stored matrices are 4×3 (D3D row-vector): their last element is unused.
+            ibm[3][3] = 1.0;
             for row in 0..4 {
                 for column in 0..4 {
-                    let mut sum = 0.0;
-                    for k in 0..4 {
-                        sum += model[row][k] * ibm[k][column];
-                    }
-                    product[row][column] = sum;
-                }
-            }
-            for row in 0..4 {
-                for column in 0..4 {
+                    let value: f32 = (0..4).map(|k| p[row][k] * ibm[k][column]).sum();
                     let expected = if row == column { 1.0 } else { 0.0 };
-                    worst = worst.max((product[row][column] - expected).abs());
+                    worst = worst.max((value - expected).abs());
                 }
             }
         }

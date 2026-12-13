@@ -11971,3 +11971,25 @@ gradient with a horizon line**, not noise: `handoff/textures/textures-0x228010-s
 Still to do for a complete picture: the mip chain's smallest-first order with its packed 4 KiB tail
 (only single-mip levels are handled by `swizzle::untiled`), and the uncompressed formats' own
 `SW_4KB_S` patterns.
+
+### The skeleton checks out to seven microns
+
+My first composition was wrong in a way the pattern of the error made obvious: translations all
+came out zero, which meant the convention, not the data. The engine's matrices are **row-vector,
+4×3** — the stored inverse bind's last element is unused — so a bone's transform is `own × parent`
+with the translation in the fourth row, and the check `pose × inverse_bind = I` must set that last
+element to one before multiplying.
+
+With that, `packs.rpf 0x45417010` (`ambient_femalebody_head.#ft`):
+
+```
+596 bones, 16 roots, worst pose × inverse_bind deviation 7.03e-6
+```
+
+against the community's published 5.1e-6 on the same skeleton — the same measurement to the same
+order, from independent code. All 596 bones agree; the skeleton, its hierarchy, its default
+transforms and its inverse bind matrices are read correctly.
+
+`Model` now also carries the partial-skeleton palette: local bone count at `0x14`, `joaat32` name
+hashes at the pointer in `0x28`, ascending. A vertex's blend index indexes that list, and each hash
+names a bone in the skeleton — which is the last link between a mesh and its bones.
