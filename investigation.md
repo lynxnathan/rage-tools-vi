@@ -11615,3 +11615,30 @@ So the ordering of work changes: **textures are not on the critical path to M1**
 character model), while the mesh is. A picture is worth having, but the geometry decode already has
 its declaration, its counts and its stride — what it lacks is the bytes' location, which the layer
 can supply if the dump is taken at submission time rather than at view-set time.
+
+### Two runtime captures, and no bytes: the mesh data is not where the declaration says
+
+Two unattended benchmark runs with `VICTORY_GEOMETRY_BYTES` (dumping from the layer's host copy of
+title buffers) produced dumps that are **all zeroes** for the world meshes (stride 48, 98,304-byte
+buffers, 3,072 indices) and pipeline noise for the stride-16 ones. The host copy exists for ranges a
+submission reads; taking it at draw time, and again on the second sight of the same address, both
+came back empty. A readback (`CopyBufferRegion` into a READBACK heap, mapped) is the authoritative
+way and is a feature, not a hook.
+
+On the archive side the same session closed the other door. With `0x9db010`'s **complete** graphics
+segment (`0x79d80`, two streams) the declared layout's five arrays were searched for as one region:
+base + 128 (229 × 8 bytes), + 1960, + 2876, + 3792, + 4708 (229 × 4 each), requiring every array to
+vary and to be locally smooth (mean step / deviation small). Of 123,362 candidate bases, 793 satisfy
+that, and the best of them read as **denormal floats** when plotted — so smoothness alone cannot
+find it either.
+
+What that leaves: for these dictionaries the vertex bytes are neither in the graphics segment in
+the declared arrangement, nor reachable through the layer's host copy. The remaining explanations,
+in order of likelihood: (a) the vertex data is generated or assembled by the title from a stream we
+have not identified as geometry; (b) the geometry structures we read are *descriptors of buffers in
+another resource* and the link is a hash we have not decoded; (c) the declaration's offsets are
+relative to a base we cannot see from the archive alone.
+
+None of these is settled by more guessing. The next step that can settle it is a **readback** of a
+known draw's vertex buffer at runtime, which names the bytes and lets the archive side be matched
+against them.
