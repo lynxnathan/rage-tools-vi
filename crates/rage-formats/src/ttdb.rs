@@ -61,6 +61,8 @@ pub struct Texture {
     pub dxgi_format: u32,
     /// Resource kind: 2 two-dimensional, 4 cube, 6 three-dimensional, 10 2D array.
     pub kind: u32,
+    /// Tile mode from the descriptor: 0 = `SW_64KB_D`, 1–3 = `SW_4KB_S`.
+    pub tile_mode: u32,
     /// First 4 KiB page of the texture, counted after the header page.
     pub page: u64,
 }
@@ -172,6 +174,7 @@ impl Store {
                 mips: ((d0 >> 28) & 0xF) + 1,
                 dxgi_format: (d1 >> 3) & 0x7F,
                 kind: (d1 >> 20) & 0xF,
+                tile_mode: (d1 >> 24) & 0xF,
                 page: loc & 0x1F_FFFF,
             };
             textures.insert(hash, texture);

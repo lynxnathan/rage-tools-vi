@@ -183,7 +183,13 @@ fn main() {
                 71 | 72 | 80 | 81 => 8u32,
                 _ => 16,
             };
-            let chain = rage_formats::swizzle::levels(texture.width, texture.height, texture.mips, block_bytes);
+            let chain = rage_formats::swizzle::levels_blocked(
+                texture.width,
+                texture.height,
+                texture.mips,
+                block_bytes,
+                0x10000,
+            );
             let level = *chain.last().expect("a level");
             let level_bytes = level.blocks_x as usize * level.blocks_y as usize * block_bytes as usize;
             let total = (level.offset + level_bytes) as u64;
@@ -193,7 +199,11 @@ fn main() {
                 .read_virtual(base, total as usize)
                 .unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
             let tiled = bytes.get(level.offset..level.offset + level_bytes).unwrap_or(&[]);
-            let linear = rage_formats::swizzle::untiled(tiled, level.blocks_x, level.blocks_y, block_bytes);
+            let linear = if texture.tile_mode == 0 {
+                rage_formats::swizzle::untiled_64k(tiled, level.blocks_x, level.blocks_y, block_bytes)
+            } else {
+                rage_formats::swizzle::untiled(tiled, level.blocks_x, level.blocks_y, block_bytes)
+            };
             let kind = rage_formats::block::Kind::of_format(texture.dxgi_format as u8);
             let image = rage_formats::block::decode(kind, &linear, texture.width, texture.height);
             let mut out = Vec::with_capacity(8 + image.rgba.len());
@@ -202,8 +212,8 @@ fn main() {
             out.extend_from_slice(&image.rgba);
             std::fs::write(&args[3], &out).expect("the raw image");
             println!(
-                "ttdb: {hash:#018x} {}x{} format {} kind {kind:?} mips {} page {} -> {}",
-                texture.width, texture.height, texture.dxgi_format, texture.mips, texture.page, args[3]
+                "ttdb: {hash:#018x} {}x{} format {} kind {kind:?} mips {} tile {} page {} -> {}",
+                texture.width, texture.height, texture.dxgi_format, texture.mips, texture.tile_mode, texture.page, args[3]
             );
         }
         Some("materials") if args.len() >= 4 => {

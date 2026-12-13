@@ -12196,3 +12196,27 @@ The picture is scrambled in horizontal bands, which is the signature of the *wro
 descriptor's second word carries a tile mode (bits 24-27; 0 = `SW_64KB_D`, 1/2/3 = `SW_4KB_S`), and
 this store's textures are not in the `SW_4KB_S` layout `swizzle::untiled` undoes. The data is real,
 the ordering is the piece left.
+
+### `SW_64KB_D`: the store's textures come out right
+
+The descriptor's tile mode for these stores is **0**, i.e. `SW_64KB_D`, not the `SW_4KB_S` the
+archives' pages use. Its block is 64 KiB: 4,096 elements of 16 bytes (64 × 64 blocks), row-major
+blocks, with the elements inside a block permuted by a fixed bit order —
+
+```
+16-byte elements: (X0 Y0 X1 Y1 Y2 X2 Y3 X3 Y4 X4 Y5 X5)
+ 8-byte elements: (X0 Y0 X1 X2 Y1 Y2 X3 Y3 X4 Y4 X5 Y5 X6)
+```
+
+`swizzle::untiled_64k` implements it, and the hoodie's normal map comes out as the garment's own
+tangent-space map: hood, sleeves, torso, pockets and seams, in the greens and oranges a BC5 normal
+map is made of. `handoff/textures/hoodie/bumptex-from-store-normalmap.png`.
+
+So the whole path works end to end, from our own code:
+
+```
+shader → parameter → 64-bit texture key → RDS5 descriptor → chunk (zlib) → 64 KiB swizzle → BC5
+```
+
+The other three slots of that material are in a different store of the set (this one holds 6,430
+textures, not the 28 the community's extractor wrote out for the hoodie), which is a lookup away.

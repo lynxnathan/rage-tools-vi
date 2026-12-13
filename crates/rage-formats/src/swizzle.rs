@@ -119,7 +119,19 @@ pub struct Level {
 /// fill a tile packed together into one 4 KiB tail at the front. So level 0 — the one worth
 /// showing — sits at the end, `total - padded(size of level 0)`.
 pub fn levels(width: u32, height: u32, mips: u32, bytes_per_element: u32) -> Vec<Level> {
-    const BLOCK: usize = 0x10000;
+    levels_blocked(width, height, mips, bytes_per_element, 0x1000)
+}
+
+/// The same, with the block a store pads to: 4 KiB in the archives' single pages, **64 KiB** in
+/// the `RDS5` stores (measured: tail `0x10000`, level 2 `0x10000`, level 1 `0x40000`, level 0
+/// `0x100000` on a 1024×1024 BC5 texture).
+pub fn levels_blocked(
+    width: u32,
+    height: u32,
+    mips: u32,
+    bytes_per_element: u32,
+    block: usize,
+) -> Vec<Level> {
     let tiles_x = |w: u32| w.div_ceil(16);
     let tiles_y = |h: u32| h.div_ceil(16);
     let mut sized: Vec<(u32, u32, usize, bool)> = Vec::new();
@@ -132,15 +144,15 @@ pub fn levels(width: u32, height: u32, mips: u32, bytes_per_element: u32) -> Vec
         // A level smaller than one block goes into the packed tail; everything else is padded to
         // whole blocks. The block is 64 KiB in the texture stores (`RDS5`), which is what the chain
         // measured there shows: tail 0x10000, level 2 0x10000, level 1 0x40000, level 0 0x100000.
-        let tail = bytes < BLOCK;
-        let padded = if tail { bytes } else { bytes.div_ceil(BLOCK) * BLOCK };
+        let tail = bytes < block;
+        let padded = if tail { bytes } else { bytes.div_ceil(block) * block };
         sized.push((bx, by, padded, tail));
     }
     // Smallest first: the tail levels (in any order but packed), then the padded ones ascending.
     let mut ordered: Vec<(u32, u32, usize, bool)> = Vec::new();
     // The tail is one block whatever it holds.
     if sized.iter().any(|s| s.3) {
-        ordered.push((0, 0, 0x10000, true));
+        ordered.push((0, 0, block, true));
     }
     ordered.extend(sized.iter().filter(|s| !s.3).rev());
     let mut at = 0usize;
@@ -176,4 +188,69 @@ mod level_tests {
         assert_eq!(chain.len(), 1);
         assert_eq!(chain[0], Level { offset: 0, blocks_x: 64, blocks_y: 64 });
     }
+}
+
+/// The bit order of a 64 KiB `SW_64KB_D` block, low bit first: (axis, coordinate bit).
+fn equation_64k(bytes_per_element: u32) -> Option<&'static [(u8, u8)]> {
+    Some(match bytes_per_element {
+        // 4,096 elements of 16 bytes: 64 x 64 blocks
+        16 => &[(0, 0), (1, 0), (0, 1), (1, 1), (1, 2), (0, 2), (1, 3), (0, 3), (1, 4), (0, 4), (1, 5), (0, 5)],
+        // 8,192 elements of 8 bytes: 64 x 128 blocks
+        8 => &[(0, 0), (1, 0), (0, 1), (0, 2), (1, 1), (1, 2), (0, 3), (1, 3), (0, 4), (1, 4), (0, 5), (1, 5), (0, 6)],
+        _ => return None,
+    })
+}
+
+/// Turns one level of a `SW_64KB_D` surface into a linear one, 64 KiB blocks row-major.
+pub fn untiled_64k(src: &[u8], width: u32, height: u32, bytes_per_element: u32) -> Vec<u8> {
+    let bpe = bytes_per_element as usize;
+    let Some(equation) = equation_64k(bytes_per_element) else {
+        return vec![0u8; width as usize * height as usize * bpe];
+    };
+    // The block's shape is what the equation's bit counts say.
+    let mut block_w = 0u32;
+    let mut block_h = 0u32;
+    for &(axis, bit) in equation {
+        let extent = 1u32 << bit;
+        if axis == 0 {
+            block_w = block_w.max(extent * 2);
+        } else {
+            block_h = block_h.max(extent * 2);
+        }
+    }
+    let elements = block_w * block_h;
+    let mut lut = vec![(0u32, 0u32); elements as usize];
+    for (element, slot) in lut.iter_mut().enumerate() {
+        let (mut x, mut y) = (0u32, 0u32);
+        for (index, &(axis, bit)) in equation.iter().enumerate() {
+            if (element >> index) & 1 == 1 {
+                if axis == 0 {
+                    x |= 1 << bit;
+                } else {
+                    y |= 1 << bit;
+                }
+            }
+        }
+        *slot = (x, y);
+    }
+    let tiles_x = width.div_ceil(block_w);
+    let tiles_y = height.div_ceil(block_h);
+    let mut out = vec![0u8; width as usize * height as usize * bpe];
+    for ty in 0..tiles_y {
+        for tx in 0..tiles_x {
+            let tile = (ty * tiles_x + tx) as usize * elements as usize * bpe;
+            for (element, &(lx, ly)) in lut.iter().enumerate() {
+                let (x, y) = (tx * block_w + lx, ty * block_h + ly);
+                if x >= width || y >= height {
+                    continue;
+                }
+                let from = tile + element * bpe;
+                let to = (y * width + x) as usize * bpe;
+                if from + bpe <= src.len() && to + bpe <= out.len() {
+                    out[to..to + bpe].copy_from_slice(&src[from..from + bpe]);
+                }
+            }
+        }
+    }
+    out
 }
