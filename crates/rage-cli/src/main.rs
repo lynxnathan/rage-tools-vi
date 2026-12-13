@@ -3,8 +3,9 @@
 //! Each crate keeps its own binary for its own job; this one is the front door
 //! the viewer and the scripts use, so a thing is reachable from one place.
 
-mod resource;
 mod scan;
+
+use rage_cli::resource;
 
 use std::env;
 

@@ -19,6 +19,9 @@ path = "src/main.rs"
 
 [dependencies]
 rage-scene = { path = "../../crates/rage-scene" }
+rage-formats = { path = "../../crates/rage-formats" }
+# The front door's library: cutting a resource out of an archive with the split the parse chose.
+rage-cli = { path = "../../crates/rage-cli" }
 # A software rasterizer needs no driver, no window and no git checkout: the viewer must build
 # offline, on a machine root shells into, and produce a picture this project can check.
 png = "0.17"

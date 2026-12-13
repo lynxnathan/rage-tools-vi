@@ -56,8 +56,9 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 4. [ ] **Materials** (shader group at `0x10`, parameter blocks) — enough to bind a diffuse.
 5. [x] **Texture tiling**: `SW_4KB_S` for archive pages, `SW_64KB_D` for the stores, both verified
        against a reference extractor pixel for pixel.
-6. [x] **The viewer draws it** (`apps/rage-view`): a software rasterizer writing a PNG, textured.
-       Next: feed it from the archive directly (`rage view <archive> <offset>`), then a window.
+6. [x] **The viewer draws it** (`apps/rage-view`): a software rasterizer writing a PNG, textured,
+       and it opens an archive directly. Next: materials on the model (its own textures), then a
+       window rather than a file.
 7. [ ] **Viewer** (`apps/rage-view`): archive → model → screen; the M1 milestone.
 
 ## Pillar 1 (parallel, lower priority now)

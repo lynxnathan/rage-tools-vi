@@ -12,3 +12,7 @@ path = "src/main.rs"
 rage-formats = { path = "../rage-formats" }
 rage-rpf = { path = "../rage-rpf" }
 rage-scene = { path = "../rage-scene" }
+
+[lib]
+name = "rage_cli"
+path = "src/lib.rs"

@@ -12329,3 +12329,19 @@ by hand:
 
 Rendered by `apps/rage-view`: `handoff/meshes/scene-389v-person.png` (a body, 644 triangles) and
 `handoff/meshes/scene-15038v-cloth.png` (a garment, 29,386 triangles).
+
+### One command: archive offset to picture
+
+```
+rage-view --archive levels.rpf cache/index/levels.rpf.ranges.tsv 0x735bb8010 --out person.png
+rage-view: levels.rpf at 0x735bb8010: DrawableDictionary
+rage-view: person.png 700x700 from lod0_model0_geometry0 (389 v, 644 tri), 365,525 pixels
+```
+
+The walk now lives in `rage_formats::scene::walk` (a `Walk` of parts plus one line per geometry it
+could not read), the split-and-inflate in `rage_cli::resource::open`, and the viewer takes both: given
+an archive, a range table and an offset it draws the part with the most triangles, or `--part n`, or
+`--views n` for several. `handoff/meshes/viewer-archive-person.png` is the 389-vertex body drawn that
+way — no OBJ, no extraction step, no offsets.
+
+That closes the viewer's first milestone: **an archive model, on screen, from our own reader.**

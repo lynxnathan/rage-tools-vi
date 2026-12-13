@@ -4,12 +4,14 @@
 //!   rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg]
 //!             [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4]
 
-use rage_view::render::{render, Paint};
+use rage_view::render::{render, Corner, Paint};
 use rage_view::{frame, obj, read_raw, write_png, Look};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some(model) = args.first().cloned() else {
+    // The model is optional: `--archive` supplies the triangles instead.
+    let model = args.first().filter(|arg| !arg.starts_with("--")).cloned();
+    let Some(model) = model.clone().or_else(|| if args.iter().any(|a| a == "--archive") { Some(String::from("--archive")) } else { None }) else {
         eprintln!("usage: rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg] [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4]");
         std::process::exit(2);
     };
@@ -20,7 +22,10 @@ fn main() {
 
     let mut look = Look::default();
     let mut views = 1u32;
-    let mut index = 1;
+    // An archive offset is the real entry point: extract, walk, draw — no files in between.
+    let mut archive: Option<(String, String, String)> = None;
+    let mut part_filter: Option<usize> = None;
+    let mut index = if model.starts_with("--") { 0 } else { 1 };
     while index < args.len() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
         match args[index].as_str() {
@@ -42,11 +47,109 @@ fn main() {
             }
             "--out" => look.out = value,
             "--views" => views = value.parse().unwrap_or(1),
+            "--archive" => {
+                let ranges = args.get(index + 2).cloned().unwrap_or_default();
+                let at = args.get(index + 3).cloned().unwrap_or_default();
+                archive = Some((value, ranges, at));
+                index += 2;
+            }
+            "--part" => part_filter = value.parse().ok(),
             _ => {}
         }
         index += 2;
     }
 
+    // An archive resource replaces the OBJ as the source of triangles.
+    if let Some((archive, ranges, at)) = &archive {
+        let Ok(ranges) = std::fs::read_to_string(ranges) else {
+            eprintln!("rage-view: {ranges}: cannot read the range table");
+            std::process::exit(1);
+        };
+        let Ok(start) = u64::from_str_radix(at.trim_start_matches("0x"), 16) else {
+            eprintln!("rage-view: {at}: not an offset");
+            std::process::exit(1);
+        };
+        let opened = match rage_cli::resource::open(std::path::Path::new(archive), &ranges, start) {
+            Ok(opened) => opened,
+            Err(error) => {
+                eprintln!("rage-view: {archive} at {at}: {error}");
+                std::process::exit(1);
+            }
+        };
+        let resource = opened.resource();
+        let report = rage_formats::identify(&resource);
+        println!("rage-view: {archive} at {at}: {report:?}");
+        let walk = rage_formats::scene::walk(&resource, rage_formats::Pointer { segment: rage_formats::Segment::System, offset: 0 });
+        for reason in &walk.skipped {
+            eprintln!("  skipped {reason}");
+        }
+        if walk.parts.is_empty() {
+            eprintln!("rage-view: that resource built no mesh");
+            std::process::exit(1);
+        }
+        // One picture per part unless a part is named or a single view was asked for.
+        let chosen: Vec<usize> = match part_filter {
+            Some(index) => vec![index],
+            None => {
+                let mut indices: Vec<usize> = (0..walk.parts.len()).collect();
+                indices.sort_by_key(|&index| std::cmp::Reverse(walk.parts[index].mesh.triangles.len()));
+                indices.into_iter().take(if views == 1 { 1 } else { views as usize }).collect()
+            }
+        };
+        let (width, height) = look.size;
+        for (order, index) in chosen.iter().enumerate() {
+            let Some(part) = walk.parts.get(*index) else {
+                eprintln!("rage-view: no part {index}");
+                continue;
+            };
+            let mesh = &part.mesh;
+            // The mesh is corner soup only after expansion; one corner per triangle vertex.
+            let mut corners = Vec::with_capacity(mesh.triangles.len() * 3);
+            for triangle in &mesh.triangles {
+                for &corner in triangle {
+                    let corner = corner as usize;
+                    corners.push(Corner {
+                        position: mesh.positions[corner],
+                        normal: mesh.normals.get(corner).copied().unwrap_or_default(),
+                        uv: mesh.uvs.get(corner).copied().unwrap_or_default(),
+                    });
+                }
+            }
+            let paint = Paint {
+                tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
+                texture: look.albedo.as_deref().and_then(read_raw),
+            };
+            let yaw = look.yaw.unwrap_or(0.6);
+            let pitch = look.pitch.unwrap_or(0.22);
+            let mut camera = frame(&corners, yaw, pitch, 0.62);
+            camera.distance /= look.zoom.max(0.05);
+            let result = render(&corners, &paint, camera, width, height, 2);
+            let out = if chosen.len() == 1 {
+                look.out.clone()
+            } else {
+                look.out.replace(".png", &format!("-{order}.png"))
+            };
+            match write_png(&out, &result.image) {
+                Ok(()) => println!(
+                    "rage-view: {out} {}x{} from {} ({} v, {} tri), {} pixels, yaw {:.0} deg",
+                    result.image.width,
+                    result.image.height,
+                    part.name,
+                    mesh.positions.len(),
+                    mesh.triangles.len(),
+                    result.pixels_covered,
+                    yaw.to_degrees()
+                ),
+                Err(error) => eprintln!("rage-view: {out}: {error}"),
+            }
+        }
+        return;
+    }
+
+    if model.starts_with("--") {
+        eprintln!("rage-view: --archive needs an archive, a range table and an offset");
+        std::process::exit(2);
+    }
     let text = match std::fs::read_to_string(&model) {
         Ok(text) => text,
         Err(error) => {

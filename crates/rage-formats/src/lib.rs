@@ -21,6 +21,7 @@ pub mod ttdb;
 pub mod swizzle;
 pub mod textures;
 pub mod rsc;
+pub mod scene;
 pub mod skeleton;
 
 pub use drawable::{Drawable, Element, Geometry, Layout, Model, VertexBuffer};
