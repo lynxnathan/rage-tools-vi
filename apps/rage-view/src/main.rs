@@ -27,6 +27,7 @@ fn main() {
     let mut part_filter: Option<usize> = None;
     let mut store_dirs: Vec<std::path::PathBuf> = Vec::new();
     let mut slot: Option<usize> = None;
+    let mut show_window = false;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
     while index < args.len() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
@@ -57,6 +58,10 @@ fn main() {
                 index += 2;
             }
             "--part" => part_filter = value.parse().ok(),
+            "--window" => {
+                show_window = true;
+                index -= 1; // a flag with no value
+            }
             "--slot" => slot = value.parse().ok(),
             "--stores" => {
                 for dir in value.split(',') {
@@ -312,6 +317,16 @@ fn main() {
                 eprintln!("rage-view: {out}: {error}");
                 std::process::exit(1);
             }
+        }
+    }
+    if show_window {
+        let yaw = look.yaw.unwrap_or(0.6);
+        let pitch = look.pitch.unwrap_or(0.22);
+        let mut camera = frame(&corners, yaw, pitch, 0.62);
+        camera.distance /= look.zoom.max(0.05);
+        if let Err(error) = rage_view::window::show(corners.clone(), paint.clone(), camera, &model) {
+            eprintln!("rage-view: window: {error}");
+            std::process::exit(1);
         }
     }
     if drawn == 0 {

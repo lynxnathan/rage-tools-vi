@@ -5,6 +5,7 @@
 //! way. The archive-to-scene step feeds the same entry point.
 
 pub mod obj;
+pub mod window;
 pub mod render;
 
 use render::{Camera, Image};

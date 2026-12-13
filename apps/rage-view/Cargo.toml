@@ -25,3 +25,6 @@ rage-cli = { path = "../../crates/rage-cli" }
 # A software rasterizer needs no driver, no window and no git checkout: the viewer must build
 # offline, on a machine root shells into, and produce a picture this project can check.
 png = "0.17"
+# A window, without a renderer: the rasterizer already produces the pixels.
+softbuffer = "0.4"
+winit = "0.30"
