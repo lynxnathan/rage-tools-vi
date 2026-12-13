@@ -11,6 +11,7 @@
 
 pub mod block;
 pub mod drawable;
+pub mod meshblob;
 pub mod open;
 pub mod streams;
 pub mod textures;

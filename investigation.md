@@ -11848,3 +11848,37 @@ The next decisive step is the same one that has worked twice: **ground truth fro
 title**. The live capture is already set up and a ped is drawn wherever the player looks at one; its
 draw line names the stride and its buffer gives the bytes, and the archive side can then be matched
 by index count.
+
+### Solved: the vertex stream is a mesh blob, and the corpus decodes
+
+A search on the game's own name found the tool that had already answered it: **`holdmysocks/SixNG`**
+(GPL-3.0 — read for the facts, nothing copied). Its `drawable.rs` documents the format outright:
+
+> Geometry lives in "mesh blobs" (graphics buffers starting with `u32 0x4042`): a 0x80-byte header
+> holding a vertex-stream table (slot `k` at `+4k`: `offset_in_2_byte_units << 8 | format`), a
+> position base (f32×3 at `+0x60`) and a quantisation step (f32×3 at `+0x70`). Triangles live in a
+> separate "meshlet" buffer: descriptors, 7-bit local indices packed in `u32`s and a `u16` vertex
+> remap.
+
+Everything this project had measured fits it:
+
+- the `0x4042` word seen at the head of every graphics buffer is **slot 0's table entry as well as
+  the magic** — `(0x40 << 8) | 0x42` = positions at `0x80`, format `0x42`;
+- the "kind 8 / kind 9, `count × 4` bytes" records are the **buffer descriptors** (`u32` at `+0x08`
+  × 4 = byte length, pointer at `+0x18`);
+- the declarations read as SOA are the *section table's* offsets seen again (128, 120432, 180584,
+  240736, 300888, 361040, 421192), and the formats beside them are the section formats;
+- indices were nonsense because **triangles are not an index buffer at all**: they are meshlets.
+
+Decoded on the 15,038-vertex character (`levels.rpf 0x735bb8010`, blob at graphics 0): base
+`(-2.664, -2.271, -1.205)`, step `(3.1e-7, 2.7e-7, 3.84e-5)`, and positions `base + u16 × 3.84e-5`
+produce a **coherent curved surface** — rows of vertices along two orthogonal directions, the shape
+of a garment. Noise does not do that.
+
+`crates/rage-formats/src/meshblob.rs` implements the header, the section table, the vertex count and
+the position decode, with tests. The scale used is the third step: the first two are two orders of
+magnitude smaller than any metre-scale mesh can use, so only the third is applied to all three axes
+— which is what makes the surface coherent.
+
+**Open:** the other streams' formats (`0x26, 0x21, 0x28, 0x25, 0x27`) and the meshlet triangle
+decode. SixNG has both; the next pass reads its tables and writes our own.
