@@ -12433,3 +12433,35 @@ which no flat-shaded render can do.
 **And a second reason a part may have no relief at all:** the cloth's `bumptex` slot resolves to a
 **16×16 BC1** — a palette, like its `diffusetex` — so the viewer refuses any normal map under 64×64
 and says `no normal map` instead of inventing one.
+
+### Binding a garment's palette to a skeleton: the join measured, and it is not the right fragment
+
+The pieces exist — a model's local bone palette (`Model.bone_hashes`, one `joaat32` per bone, ascending)
+and a skeleton's 596 bones — so the join can be asked directly instead of assumed. Two new
+instruments: `rage-formats palette <sys> <gfx> <at>` prints a model's palette, `rage-formats bones
+<sys> scan` finds a skeleton header inside a segment (`skeleton::find`: a bone count in range whose
+record table and inverse binds both sit inside the bytes — a fragment keeps its header at an offset
+nothing names, and the drawable's own `0x18` is zero on characters).
+
+The hoodie (`packs.rpf 0x7D41D010`, 210-bone palette) against the female body's head fragment
+(`packs.rpf 0x45417010`, `ambient_femalebody_head.#ft`, 596 bones):
+
+```
+132 of 210 palette hashes are bones of that skeleton   62.9 %
+ 78 are in no bone table we have at all
+matches are spread through the palette, not clustered at either end
+```
+
+So this is **not** the skeleton that hoodie was built for, and the number says so instead of leaving it
+to a picture. Two further facts bound the search:
+
+* the fragment's own system segment spans **two streams** (131,072 + 33,824 bytes), with the skeleton
+  header at `0x1F1C0` — inside the first stream, but its record table reaches into the second, which is
+  why every "parse the first stream" split refused it;
+* the fragments *around* the hoodie's dictionary in `packs.rpf` (60 streams from `0x7D41D010`) carry
+  **32-bone** rigs, matching 31 of the palette — props and small rigs, not a body.
+
+What would settle it: scan `packs.rpf` for fragments whose skeleton holds most of a palette (the
+palette is the probe, the skeleton is the answer), the same way the name pool is the instrument for
+names. That pass costs an inflate of every candidate stream, so it wants a bounded region or an index
+first — which is the next step, not this one.

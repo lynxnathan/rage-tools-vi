@@ -451,6 +451,16 @@ fn main() {
                         .collect()
                 })
                 .unwrap_or_default();
+            // A store directory turns each key into a size and a format, which is what tells a
+            // palette from a picture.
+            let mut stores = args.get(5).map(|dirs| {
+                let paths: Vec<std::path::PathBuf> = dirs
+                    .split(',')
+                    .map(|dir| std::path::PathBuf::from(dir.trim()))
+                    .filter(|path| !path.as_os_str().is_empty())
+                    .collect();
+                rage_formats::ttdb::Stores::open_dirs(&paths)
+            });
             let walk = rage_formats::scene::walk(&resource, Pointer { segment: Segment::System, offset: at });
             for part in &walk.parts {
                 let shader = part.shader.map_or("none".to_string(), |name| {
@@ -458,13 +468,80 @@ fn main() {
                 });
                 for slot in &part.slots {
                     let name = names.get(&slot.name).cloned().unwrap_or_else(|| format!("{:08x}", slot.name));
+                    let (size, format) = match (stores.as_mut(), slot.key) {
+                        (Some(stores), key) if key != 0 => match stores.texture(key) {
+                            Some((_, texture)) => (
+                                format!("{}x{}", texture.width, texture.height),
+                                texture.dxgi_format.to_string(),
+                            ),
+                            None => ("-".to_string(), "-".to_string()),
+                        },
+                        _ => ("-".to_string(), "-".to_string()),
+                    };
                     println!(
-                        "{shader}\t{}\t{name}\t{:#018x}\t{}v\t{}t",
+                        "{shader}\t{}\t{name}\t{:#018x}\t{size}\t{format}\t{}v\t{}t",
                         slot.index,
                         slot.key,
                         part.mesh.positions.len(),
                         part.mesh.triangles.len()
                     );
+                }
+            }
+        }
+        // A skinned model's local bone palette: the hashes a vertex's blend index indexes into.
+        Some("palette") if args.len() == 4 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            let graphics = std::fs::read(&args[2]).expect("graphics segment");
+            let at = usize::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let resource = Resource { system: &system, graphics: &graphics };
+            let walk = rage_formats::scene::walk(&resource, Pointer { segment: Segment::System, offset: 0 });
+            let mut printed = false;
+            for pointer in &walk.drawables {
+                let Ok(drawable) = rage_formats::drawable::drawable(&resource, Pointer { segment: Segment::System, offset: *pointer }) else {
+                    continue;
+                };
+                for model in drawable.lods.iter().flatten() {
+                    if model.bone_hashes.is_empty() {
+                        continue;
+                    }
+                    println!("# drawable {pointer:#x}: {} bones, skinned {}", model.bone_hashes.len(), model.skinned);
+                    for hash in &model.bone_hashes {
+                        println!("{hash:#010x}");
+                    }
+                    printed = true;
+                }
+            }
+            if !printed {
+                eprintln!("rage-formats: no model in there carries a bone palette");
+                std::process::exit(1);
+            }
+        }
+        // Every bone of a skeleton, one hash per line, for joining against a model's palette.
+        Some("bones") if args.len() >= 3 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            // `scan` finds the header; a number names it.
+            let at = if args[2] == "scan" {
+                match rage_formats::skeleton::find(&system) {
+                    Some(at) => at,
+                    None => {
+                        eprintln!("rage-formats: no skeleton header in those {} bytes", system.len());
+                        std::process::exit(1);
+                    }
+                }
+            } else {
+                usize::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("offset")
+            };
+            println!("# skeleton at {at:#x}");
+            let resource = Resource { system: &system, graphics: &[] };
+            match rage_formats::skeleton::skeleton_at(&resource, Pointer { segment: Segment::System, offset: at }) {
+                Some(skeleton) => {
+                    for bone in &skeleton.bones {
+                        println!("{:#010x}\t{}", bone.name_hash, bone.parent.map_or(String::from("-"), |p| p.to_string()));
+                    }
+                }
+                None => {
+                    eprintln!("rage-formats: no skeleton at {at:#x}");
+                    std::process::exit(1);
                 }
             }
         }

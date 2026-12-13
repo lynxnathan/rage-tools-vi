@@ -107,6 +107,41 @@ impl Skeleton {
 }
 
 /// Reads the skeleton a drawable points at, if any.
+/// Whether a segment's first bytes read as a skeleton header: a bone count in range whose record
+/// table and inverse binds fit inside the segment. Used where a resource has to be recognised
+/// before it can be split from its neighbours — a fragment (`.#ft`) is not a dictionary.
+pub fn looks_like(system: &[u8]) -> bool {
+    if system.len() < 0x80 {
+        return false;
+    }
+    let count = usize::from(u16::from_le_bytes([system[0x6C], system[0x6D]]));
+    if count == 0 || count > 4096 {
+        return false;
+    }
+    let decode = |offset: usize| -> Option<u64> {
+        let bytes = system.get(offset..offset + 8)?;
+        Some(u64::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]))
+    };
+    let fits = |raw: u64, length: usize| -> bool {
+        (raw >> 32) == 0 && (raw >> 28) == 0x5 && (raw as usize & 0x0FFF_FFFF) + length <= system.len()
+    };
+    let (Some(records), Some(inverse)) = (decode(0x28), decode(0x30)) else {
+        return false;
+    };
+    fits(records, count * 0x50) && fits(inverse, count * 64)
+}
+
+/// Where a skeleton header sits inside a segment, if one does.
+///
+/// A fragment keeps its skeleton at an offset the resource does not name — the drawable's own
+/// `0x18` is zero on these characters — so the header is found by what it must be: a bone count in
+/// range whose record table and inverse binds both sit inside the segment.
+pub fn find(system: &[u8]) -> Option<usize> {
+    (0..system.len().saturating_sub(0x80))
+        .step_by(8)
+        .find(|&at| looks_like(&system[at..]))
+}
+
 pub fn skeleton_at(resource: &Resource, pointer: Pointer) -> Option<Skeleton> {
     let count = usize::from(resource.u16_at(pointer, 0x6C)?);
     if count == 0 || count > 4096 {

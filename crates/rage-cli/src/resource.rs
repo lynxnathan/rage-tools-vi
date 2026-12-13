@@ -56,7 +56,12 @@ pub fn open(archive: &std::path::Path, ranges: &str, start: u64) -> std::io::Res
     if decoded.is_empty() {
         return Err(std::io::Error::other("the first stream did not inflate"));
     }
-    let probe = |r: &rage_formats::Resource| rage_formats::identify(r) != rage_formats::Container::Unknown;
+    // A dictionary parses as one; a fragment does not, so the skeleton header is the second way a
+    // resource recognises itself — without it a fragment is never cut out of its neighbours.
+    let probe = |r: &rage_formats::Resource| {
+        rage_formats::identify(r) != rage_formats::Container::Unknown
+            || rage_formats::skeleton::looks_like(r.system)
+    };
     let needs_more = |r: &rage_formats::Resource| {
         rage_formats::graphics_reach(r).is_some_and(|reach| reach > r.graphics.len())
     };

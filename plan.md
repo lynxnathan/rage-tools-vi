@@ -24,6 +24,20 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 | glTF writer | done, tested; waiting for vertices |
 | **viewer** | `apps/rage-view`: software rasterizer (no deps, no window), orbit camera, textured — draws the hoodie from our own store + mesh |
 
+## Next: the right skeleton for a garment
+
+**Step.** Scan `packs.rpf` for skeleton headers whose bone set holds most of a model's palette (the
+palette is the probe). Bounded first by region, then widened if needed.
+
+**Gate.** One fragment matches a high share of a 210-bone palette, and its bones' parents name the
+body chain (Pelvis → spine → arms).
+
+**Falsifier.** If no fragment in the archive matches, the palette is not a bone-name list and the
+association is made another way — that is the finding, and it gets written down.
+
+**Evidence so far.** The female head fragment matches 62.9 % (132 of 210) and the fragments around the
+hoodie's dictionary are 32-bone rigs matching 31.
+
 ## Done: normal maps in the shading
 
 **Step.** The rasterizer takes a tangent-space normal map: a tangent frame per triangle from its own
