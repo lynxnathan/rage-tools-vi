@@ -7,25 +7,25 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 
 | what | state |
 |---|---|
-| archives, streams, pages | done: `rage scan` over any archive, leftovers named by offset |
-| resource assembly | done: parse-as-check (`open_run_checked`), multi-stream graphics (`graphics_reach`) |
-| drawable dictionaries | done: 14 found in `data.rpf`, trees read (LODs → models → geometries → `grcFvf`) |
-| texture dictionaries | done: 1,341 = 97 % of `textures.rpf`; fields, formats, sizes verified |
-| block decode (BC1/3/4/5, RGBA8) | done, tested; **pixels are console-tiled**, so no picture yet |
+| archives, streams, pages | `rage scan` over any archive, memory bounded (4 MB resident, one stream at a time) |
+| resource assembly | parse-as-check (`open_run_checked`), multi-stream graphics (`graphics_reach`) |
+| drawable dictionaries | `data.rpf` 14, `textures.rpf` 0, **`story000.rpf` 890** — the characters are there |
+| texture dictionaries | 1,341 = 97 % of `textures.rpf`; fields, formats, sizes verified |
+| block decode (BC1/3/4/5, RGBA8) | done, tested; pixels are console-tiled, so no picture yet |
+| drawable → model → geometry | geometries real (53 in `data.rpf`); model geometry array is a plain pointer array with its count at `0x10` |
+| bone tags / skinned flag | **wrong offsets**: RDR2's `0x30`/`0x31` give "9216 bone tags" on 4,156 character models |
+| mesh vertex data | not located in a dictionary; world meshes at runtime are stride 48 or 12 |
+| runtime capture (VIctory) | live: `VICTORY_GEOMETRY_ARM` dumps distinct buffers on demand, no relaunch; `VICTORY_KEYS_FILE` drives the title |
 | glTF writer | done, tested; waiting for vertices |
-| **mesh vertex data** | **not located**: no vertex buffer exists anywhere in the dictionary's system page (whole-segment scan: 0 candidates), and the declared arrays are not in the graphics segment |
-| runtime capture (VIctory) | **works**: `VICTORY_GEOMETRY_BYTES` reads title memory via the kernel; stride-48 world meshes captured with `float3 pos, float3 pos, u32 normal, float2 uv` |
-| runtime, GPU-driven path | most world draws bind **no vertex buffer**, only a root view — the mesh is read by shaders |
-| skeleton, materials, viewer | untouched |
+| viewer | untouched |
 
 ## Todo, in order
 
-1. [x] **The model**: a plain geometry-pointer array at `0x08` with the count at `0x10` (u16 x3).
-       14 dictionaries hold 53 geometries; the previous "pointer table" reading was a bad header.
-2. [ ] **Characters live outside the repository's eight archives**: `data.rpf`'s 21,525 unread
-       resources hold no dictionary with a consistent declaration, and `common.rpf` identifies
-       none. `story000.rpf` (20 GB) is indexed and its scan is running; the target is a model with
-       the skinned byte set at `0x31` and bone tags.
+1. [x] **The model**: a plain geometry-pointer array at `0x08` with the count at `0x10`.
+2. [x] **The characters are in `story000.rpf`**: 890 drawable dictionaries, enumerated by the scan.
+3. [ ] **Find the bone-tag count and skinned flag** on a character model — dump a model from a
+       character dictionary whole, look for the array whose length is a bone count (~100–400), and
+       check it against the bone names the script tables already give (`handoff/script-bones*.tsv`).
 2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to
        collect a scene with props, not only street meshes.
 2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's
