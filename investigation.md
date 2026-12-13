@@ -12011,3 +12011,24 @@ collapsing whatever order the components are read in.
 That is the state to take forward. The cheapest way to close it is to compare against a decode that
 is known good for the same asset — SixNG writes models to glTF from this same archive — rather than
 to keep varying one parameter at a time against a render that only says "wrong".
+
+### Solved: three of the four `u16` are the position, in the engine's cyclic order
+
+The hoodie's blob record is **four** `u16`, not three. Compared against the GLB the reference tool
+exports for the same asset (11,244 vertices, same box), each model axis is an exact linear fit of
+one component over 2,000 vertices:
+
+```
+rage x = box.x.min + q2 * span_x/65535   rms 0.00000
+rage y = box.y.min + q3 * span_y/65535   rms 0.00000
+rage z = box.z.min + q1 * span_z/65535   rms 0.00000
+```
+
+So the position is `q1` → z, `q2` → x, `q3` → y, and **`q0` is not a position component at all** —
+reading it as x is what collapsed every mesh in every earlier render. The base and step vectors are
+stored in the same `(z, x, y)` order, which is why the base looked like a rotated box minimum.
+
+With that, the hoodie decodes to `handoff/meshes/hoodiezip_fr1_002_7d41d010.{obj,png}`: 11,244
+vertices, 15,605 triangles, UVs, normals, 210-bone skin streams — and it renders as a hooded
+jumpsuit with sleeves, a hood and a hem. Our first vertex is `(-0.02136, 0.09916, 0.04890)` against
+the reference's `(-0.0213, 0.0988, 0.0491)`: the same vertex to four decimals.

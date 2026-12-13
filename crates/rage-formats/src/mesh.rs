@@ -141,21 +141,12 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
     if count == 0 {
         return None;
     }
-    // The blob's base is the box's minimum corner in a *permuted* axis order: the encoder puts the
-    // flattest axis in the third slot and rotates the others cyclically (measured on the hoodie:
-    // base (-0.159, -0.543, -0.189) against a box minimum of (-0.54, -0.19, -0.16)). So each
-    // quantised component is matched to the model axis whose box minimum it reproduces.
-    let mut axis_of = [0usize, 1, 2];
-    for (component, slot) in axis_of.iter_mut().enumerate() {
-        let mut best = (f32::INFINITY, component);
-        for axis in 0..3 {
-            let distance = (parsed.base[component] - bbox.0[axis]).abs();
-            if distance < best.0 {
-                best = (distance, axis);
-            }
-        }
-        *slot = best.1;
-    }
+    // Three of the record's four `u16` are the position, in the engine's cyclic order: the second
+    // component is the model's z, the third its x and the fourth its y — measured against a GLB
+    // the reference tool exports for the same asset, where the fit is exact for each axis
+    // (`rage x = box.x.min + q2 * span_x/65535`, and likewise y from q3, z from q1). The first
+    // component is not a position component; reading it as one is what collapsed every mesh.
+    const AXIS_OF_COMPONENT: [usize; 3] = [2, 0, 1];
     let span = [
         (bbox.1[0] - bbox.0[0]) / 65_535.0,
         (bbox.1[1] - bbox.0[1]) / 65_535.0,
@@ -164,12 +155,12 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
     let mut positions = Vec::with_capacity(count);
     for index in 0..count {
         let at = 0x80 + index * 8;
-        let bytes = blob.get(at..at + 6)?;
-        let q = |o: usize| u16::from_le_bytes([bytes[o], bytes[o + 1]]) as f32;
+        let bytes = blob.get(at..at + 8)?;
         let mut position = [0.0f32; 3];
-        for component in 0..3 {
-            let axis = axis_of[component];
-            position[axis] = bbox.0[axis] + q(component * 2) * span[axis];
+        for (component, axis) in AXIS_OF_COMPONENT.iter().enumerate() {
+            let offset = (component + 1) * 2;
+            let q = u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as f32;
+            position[*axis] = bbox.0[*axis] + q * span[*axis];
         }
         positions.push(position);
     }
