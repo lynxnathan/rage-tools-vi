@@ -11953,3 +11953,21 @@ for the geometry that carries a blob: positions, UVs, normals and triangles, out
 What remains for a complete model is skinning (weights in slot 16, blend indices in slot 20, both
 already located) and the skeleton — which these character drawables do not store at `0x18`, so it is
 on the fragment resource that owns them.
+
+### Textures decode too: the tiles come apart and BC3 gives a picture
+
+Two missing pieces were the block *format* list and the tile swizzle, and the reference had both:
+
+- **format numbers** (the byte at texture `0x3F`): 70–72 BC1, 73–75 BC2, 76–78 BC3, 79–81 BC4,
+  82–84 BC5, 94/95 BC6 unsigned, 96 BC6 signed, 97–99 BC7;
+- **pixel layout** Gfx10 `SW_4KB_S`: 16×16-element tiles (an element is an 8- or 16-byte block) in
+  row-major order, with the elements inside a tile permuted by a fixed bit pattern — for 16-byte
+  blocks `[(false,0),(false,1),(true,0),(true,1),(false,2),(true,2),(false,3),(true,3)]`.
+
+`swizzle.rs` undoes the tiles and `rage-formats texbc …` runs untiled → block decode → raw RGBA. On
+`textures.rpf 0x228010`, a 2048×1024 BC3 texture (format 98) comes out as a **clean night-sky
+gradient with a horizon line**, not noise: `handoff/textures/textures-0x228010-sky-2048x1024.png`.
+
+Still to do for a complete picture: the mip chain's smallest-first order with its packed 4 KiB tail
+(only single-mip levels are handled by `swizzle::untiled`), and the uncompressed formats' own
+`SW_4KB_S` patterns.

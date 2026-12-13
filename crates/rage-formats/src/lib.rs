@@ -16,6 +16,7 @@ pub mod meshblob;
 pub mod meshlet;
 pub mod open;
 pub mod streams;
+pub mod swizzle;
 pub mod textures;
 pub mod rsc;
 

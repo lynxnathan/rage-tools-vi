@@ -12,7 +12,8 @@ const USAGE: &str = "Usage:
   rage-formats split <stream.bin>...                          find the segment split
   rage-formats textures <system.bin> <graphics.bin> <at-hex>   decode a texture dictionary
   rage-formats image <system.bin> <graphics.bin> <at-hex> <n> <out.raw>   decode one texture
-  rage-formats mesh <graphics.bin> <blob-at> <meshlets-at> <meshlets-len> <box-min,box-max> <out.obj>";
+  rage-formats mesh <graphics.bin> <blob-at> <meshlets-at> <meshlets-len> <box-min,box-max> <out.obj>
+  rage-formats texbc <graphics.bin> <data-at> <w> <h> <block-bytes> <format> <out.raw>   untiled + decoded";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -165,6 +166,34 @@ fn main() {
             println!(
                 "texture {which}: {}x{} format {} kind {:?} levels {} -> {} ({} bytes rgba)",
                 texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
+            );
+        }
+        Some("texbc") if args.len() == 8 => {
+            let graphics = std::fs::read(&args[1]).expect("graphics segment");
+            let at = usize::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("offset");
+            let width: u32 = args[3].parse().expect("width");
+            let height: u32 = args[4].parse().expect("height");
+            let block_bytes: u32 = args[5].parse().expect("block bytes");
+            let format: u8 = if args[6].starts_with("0x") {
+                u8::from_str_radix(args[6].trim_start_matches("0x"), 16).expect("format")
+            } else {
+                args[6].parse().expect("format")
+            };
+            let blocks_x = width.div_ceil(4);
+            let blocks_y = height.div_ceil(4);
+            let bytes = blocks_x as usize * blocks_y as usize * block_bytes as usize;
+            let tiled = graphics.get(at..at + bytes).expect("texture data");
+            let linear = rage_formats::swizzle::untiled(tiled, blocks_x, blocks_y, block_bytes);
+            let kind = rage_formats::block::Kind::of_format(format);
+            let image = rage_formats::block::decode(kind, &linear, width, height);
+            let mut out = Vec::with_capacity(8 + image.rgba.len());
+            out.extend_from_slice(&image.width.to_le_bytes());
+            out.extend_from_slice(&image.height.to_le_bytes());
+            out.extend_from_slice(&image.rgba);
+            std::fs::write(&args[7], &out).expect("the raw image");
+            println!(
+                "texbc: {width}x{height} format {format} kind {kind:?} blocks {blocks_x}x{blocks_y} -> {}",
+                args[7]
             );
         }
         Some("mesh") if args.len() == 7 => {
