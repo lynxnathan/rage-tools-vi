@@ -11993,3 +11993,21 @@ transforms and its inverse bind matrices are read correctly.
 `Model` now also carries the partial-skeleton palette: local bone count at `0x14`, `joaat32` name
 hashes at the pointer in `0x28`, ascending. A vertex's blend index indexes that list, and each hash
 names a bone in the skeleton — which is the last link between a mesh and its bones.
+
+### The base is permuted, and the collapse is not the permutation
+
+The hoodie's blob base is `(-0.159, -0.543, -0.189)` against a model box minimum of
+`(-0.54, -0.19, -0.16)`: the base is the box minimum **cyclically rotated** — the encoder's
+"flattest axis in the third slot, the others rotated". Per axis, `step × 65535` is the box span for
+the axis with the largest extent and 1/256 of it for the other two (0.3244 against 0.33; 0.0035
+against 1.08; 0.0042 against 0.33), which is the same factor of 256 seen on the character.
+
+`mesh::build` now derives the permutation by matching each stored base component to the box minimum
+it reproduces, and scales each component by its axis's own `span/65535`. The hoodie decodes to
+11,244 vertices, 15,605 triangles and 0 dropped — and still renders as streaks, now vertical where
+they were horizontal. So the remaining error is *not* the axis permutation: one of the three axes is
+collapsing whatever order the components are read in.
+
+That is the state to take forward. The cheapest way to close it is to compare against a decode that
+is known good for the same asset — SixNG writes models to glTF from this same archive — rather than
+to keep varying one parameter at a time against a render that only says "wrong".

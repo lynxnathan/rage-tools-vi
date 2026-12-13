@@ -141,6 +141,21 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
     if count == 0 {
         return None;
     }
+    // The blob's base is the box's minimum corner in a *permuted* axis order: the encoder puts the
+    // flattest axis in the third slot and rotates the others cyclically (measured on the hoodie:
+    // base (-0.159, -0.543, -0.189) against a box minimum of (-0.54, -0.19, -0.16)). So each
+    // quantised component is matched to the model axis whose box minimum it reproduces.
+    let mut axis_of = [0usize, 1, 2];
+    for (component, slot) in axis_of.iter_mut().enumerate() {
+        let mut best = (f32::INFINITY, component);
+        for axis in 0..3 {
+            let distance = (parsed.base[component] - bbox.0[axis]).abs();
+            if distance < best.0 {
+                best = (distance, axis);
+            }
+        }
+        *slot = best.1;
+    }
     let span = [
         (bbox.1[0] - bbox.0[0]) / 65_535.0,
         (bbox.1[1] - bbox.0[1]) / 65_535.0,
@@ -151,11 +166,12 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
         let at = 0x80 + index * 8;
         let bytes = blob.get(at..at + 6)?;
         let q = |o: usize| u16::from_le_bytes([bytes[o], bytes[o + 1]]) as f32;
-        positions.push([
-            bbox.0[0] + q(0) * span[0],
-            bbox.0[1] + q(2) * span[1],
-            bbox.0[2] + q(4) * span[2],
-        ]);
+        let mut position = [0.0f32; 3];
+        for component in 0..3 {
+            let axis = axis_of[component];
+            position[axis] = bbox.0[axis] + q(component * 2) * span[axis];
+        }
+        positions.push(position);
     }
     let decoded = meshlet::decode(meshlets, count)?;
     Some(Mesh {
