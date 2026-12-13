@@ -11814,3 +11814,37 @@ and the `0x1601` tag beside the offsets), or the stream is in another resource a
 
 The reference is worth keeping for what it settles: the geometry carries its own stream, the field
 set it reads, and the four-layout taxonomy. The compression question is this title's own.
+
+### The vertex stream: what was tried, and what it rules out
+
+Against the 15,038-vertex character (`levels.rpf` dict `0x735bb8010`, drawable `0x25d0`, geometry
+`0x3890`), the declaration says SOA, stride 32, seven slots:
+
+```
+slot 0  format 16  8 bytes  offset 128      slot 20 format 30 4 bytes offset 240736
+slot 4  format 41  4 bytes  offset 120432   slot 28 format 38 4 bytes offset 361040
+slot 16 format 28  4 bytes  offset 180584   slot 29 format 38 4 bytes offset 421192
+slot 24 format 28  4 bytes  offset 300888
+```
+
+and every gap is `15038 × size`, ending at 481,216 bytes inside a 1,155,552-byte page. The reference
+(`docs/reference/enhanced-drawable.md`) is what named the slots: 0-3 POSITION, 4-7 NORMAL, 16-19
+BLENDWEIGHT, 20-23 BLENDINDICES, 24-27 COLOR, 28+ TEXCOORD.
+
+**Ruled out by measurement**, all against the arrays' own offsets:
+
+- floats, as two or three components at any stride from 8 to 64 (at most 10 % of records plausible,
+  and those by chance), and as a scan of 1,024 base offsets on the page (no base gives 90 %);
+- half-floats: same;
+- the character's stored box applied to quantised `u16` triples: the cloud is uniform noise
+  (746 of 4,096 cells occupied, which is what uniform sampling predicts);
+- indices at the page start as `u16` or `u32`: 37 % below the vertex count, which is chance.
+
+What survives as a hypothesis: a compressed or re-ordered stream (the `0x1601` word beside the
+offsets, the eight-byte first slot, and the fact that the eight-byte slot's third and fourth `u16`
+move smoothly while the first does not).
+
+The next decisive step is the same one that has worked twice: **ground truth from the running
+title**. The live capture is already set up and a ped is drawn wherever the player looks at one; its
+draw line names the stride and its buffer gives the bytes, and the archive side can then be matched
+by index count.
