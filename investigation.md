@@ -11565,3 +11565,34 @@ The byte dump added for this (`VICTORY_GEOMETRY_BYTES`) came back unusable: one 
 another index-like noise, because the layer's host copy is refreshed per submission for the ranges
 a draw reads, and a dump taken at view-set time sees what came before or nothing. Noted in the
 VIctory branch's commit; the next attempt hooks the submission, not the view.
+
+### Block formats decode, but the pixels are tiled: what the images show
+
+`block.rs` decodes BC1, BC3, BC4, BC5 and uncompressed RGBA8, and `rage-formats image` writes a
+raw RGBA dump that `tools/raw2png.py` turns into a PNG. The formats' kinds come from bytes per
+pixel measured on the corpus (consecutive textures' data pointers ÷ the pixels their levels cover):
+
+```
+0.5 bpp  formats 71, 72, 80          (BC1 or BC4)
+1.0 bpp  formats 61, 77, 78, 83, 95, 98, 99   (BC3, BC5 or BC7)
+4.0 bpp  formats 28, 29, 74          (uncompressed RGBA8)
+```
+
+Decoding a real 1024×1024 texture (`textures.rpf 0x6e4010`, format 72, data at graphics `0xf80000`)
+as BC1 gives a **regular horizontal stripe pattern every 64 rows**, not an image; reassembling the
+pixels as 64×64 tiles turns the stripes into vertical structure, and 32×32 tiles give a different,
+also wrong, picture. So the block format is plausible (0.5 bpp fits BC1 exactly) and the **pixel
+order is not linear**: the title stores its textures tiled, which is what the reference tools call
+`TextureTileModeG9`, and the tile is 64 pixels with some order inside it that is not plain
+row-major.
+
+Two ways on, and they are not equal:
+
+1. Reverse the swizzle by hand from these images — the 64-pixel tile is established; what is left
+   is the order of the 16×16 blocks inside a tile (quadrants, 8-block sub-tiles, or a Morton walk),
+   which is a few experiments with the same picture as the oracle.
+2. Take the layout from the graphics side: the layer already sees the texture's upload and its
+   `D3D12_TEXTURE_COPY_LOCATION` layout (the `Footprint`, which states the tiling the driver was
+   given), so `VICTORY_TEXTURE_LOG` would name the layout rather than infer it.
+
+(1) is cheaper and does not need the game; (2) is authoritative if (1) stalls.

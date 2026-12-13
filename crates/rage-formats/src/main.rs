@@ -10,7 +10,8 @@ use std::env;
 const USAGE: &str = "Usage:
   rage-formats drawable <system.bin> <graphics.bin> <at-hex>   decode a drawable
   rage-formats split <stream.bin>...                          find the segment split
-  rage-formats textures <system.bin> <graphics.bin> <at-hex>   decode a texture dictionary";
+  rage-formats textures <system.bin> <graphics.bin> <at-hex>   decode a texture dictionary
+  rage-formats image <system.bin> <graphics.bin> <at-hex> <n> <out.raw>   decode one texture";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -127,6 +128,43 @@ fn main() {
                     std::process::exit(1);
                 }
             }
+        }
+        Some("image") if args.len() == 6 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            let graphics = std::fs::read(&args[2]).expect("graphics segment");
+            let at = usize::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let which: usize = args[4].parse().expect("texture index");
+            let resource = Resource { system: &system, graphics: &graphics };
+            let pointer = Pointer { segment: Segment::System, offset: at };
+            let found = rage_formats::textures::dictionary(&resource, pointer).expect("a dictionary");
+            let Some(texture) = found.textures.get(which) else {
+                eprintln!("rage-formats: dictionary has {} textures", found.textures.len());
+                std::process::exit(1);
+            };
+            let Some(data) = texture.data else {
+                eprintln!("rage-formats: texture {which} has no data pointer");
+                std::process::exit(1);
+            };
+            let kind = rage_formats::block::Kind::of_format(texture.format);
+            let bytes = match data.segment {
+                Segment::Graphics => graphics.get(data.offset..).unwrap_or(&[]),
+                Segment::System => system.get(data.offset..).unwrap_or(&[]),
+            };
+            let image = rage_formats::block::decode(
+                kind,
+                bytes,
+                u32::from(texture.width),
+                u32::from(texture.height),
+            );
+            let mut out = Vec::with_capacity(8 + image.rgba.len());
+            out.extend_from_slice(&image.width.to_le_bytes());
+            out.extend_from_slice(&image.height.to_le_bytes());
+            out.extend_from_slice(&image.rgba);
+            std::fs::write(&args[5], &out).expect("the image file");
+            println!(
+                "texture {which}: {}x{} format {} kind {:?} levels {} -> {} ({} bytes rgba)",
+                texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
+            );
         }
         Some("split") if args.len() >= 2 => {
             let streams: Vec<Vec<u8>> = args[1..]
