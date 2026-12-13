@@ -14,9 +14,10 @@ use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::{Window, WindowId};
 
 use crate::render::{self, Camera, Corner, Paint};
+use crate::tint::Tint;
 
 /// Opens a window showing this mesh, and keeps it open until it is closed.
-pub fn show(corners: Vec<Corner>, paint: Paint, camera: Camera, title: &str) -> Result<(), String> {
+pub fn show(corners: Vec<Corner>, paint: Paint, camera: Camera, title: &str, tint: Option<Tint>) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let mut app = App {
         corners,
@@ -28,6 +29,7 @@ pub fn show(corners: Vec<Corner>, paint: Paint, camera: Camera, title: &str) -> 
         dragging: None,
         size: (1280, 800),
         dirty: true,
+        tint,
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())
 }
@@ -43,6 +45,7 @@ struct App {
     dragging: Option<(f64, f64)>,
     size: (u32, u32),
     dirty: bool,
+    tint: Option<Tint>,
 }
 
 impl ApplicationHandler for App {
@@ -99,6 +102,27 @@ impl ApplicationHandler for App {
                             self.camera.pitch = (self.camera.pitch - 0.1).max(-1.5);
                             self.dirty = true;
                         }
+                        // The modifier: pick a layer, then walk the palette rows.
+                        Key::Character(c) => match c.as_str() {
+                            "1" | "2" | "3" => {
+                                if let Some(tint) = self.tint.as_mut() {
+                                    tint.layer = c.as_str().parse::<usize>().unwrap_or(1) - 1;
+                                    self.dirty = true;
+                                }
+                            }
+                            "]" | "+" | "=" => self.step_tint(1),
+                            "[" | "-" | "_" => self.step_tint(-1),
+                            "}" => self.step_tint(16),
+                            "{" => self.step_tint(-16),
+                            "r" | "R" => {
+                                if let Some(tint) = self.tint.as_mut() {
+                                    tint.rows = [255, 255, 255];
+                                    self.dirty = true;
+                                    self.rebake();
+                                }
+                            }
+                            _ => {}
+                        },
                         _ => {}
                     }
                 }
@@ -146,6 +170,25 @@ impl ApplicationHandler for App {
 }
 
 impl App {
+    /// Walks the edited layer's row, wrapping through the palette.
+    fn step_tint(&mut self, delta: i32) {
+        let Some(tint) = self.tint.as_mut() else {
+            return;
+        };
+        let layer = tint.layer.min(2);
+        let row = i32::from(tint.rows[layer]) + delta;
+        tint.rows[layer] = row.rem_euclid(256) as u8;
+        self.rebake();
+        self.dirty = true;
+    }
+
+    /// The texture the mesh is drawn with, re-baked when the tint changes.
+    fn rebake(&mut self) {
+        if let Some(tint) = self.tint.as_ref() {
+            self.paint.texture = Some(tint.baked());
+        }
+    }
+
     fn redraw(&mut self) {
         let (Some(window), Some(surface)) = (self.window.as_ref(), self.surface.as_mut()) else {
             return;
@@ -169,13 +212,28 @@ impl App {
         }
         let _ = buffer.present();
         let (triangles, pixels_covered) = (frame.triangles_drawn, frame.pixels_covered);
+        let tint_note = match &self.tint {
+            Some(tint) => {
+                let swatch = tint.swatch(tint.layer);
+                format!(
+                    "  |  rows {}  layer {}  #{:02x}{:02x}{:02x}   [1-3 layer, [ ] row, {{ }} ±16, R reset]",
+                    tint.rows_text(),
+                    tint.layer + 1,
+                    swatch[0],
+                    swatch[1],
+                    swatch[2]
+                )
+            }
+            None => String::new(),
+        };
         window.set_title(&format!(
-            "{} — {triangles} triangles, yaw {:.0}°, pitch {:.0}°, {} px",
+            "{} — {triangles} triangles, yaw {:.0}°, pitch {:.0}°{}",
             self.title,
             self.camera.yaw.to_degrees(),
             self.camera.pitch.to_degrees(),
-            pixels_covered
+            tint_note
         ));
+        let _ = pixels_covered;
         self.dirty = false;
     }
 }

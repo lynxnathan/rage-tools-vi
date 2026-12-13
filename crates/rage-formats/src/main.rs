@@ -300,6 +300,46 @@ fn main() {
             }
             eprintln!("list: {matched} of {total} textures matched");
         }
+        // The write side: patch one byte of a texture's level 0 and prove it by reading it back.
+        // It exercises the whole store path — chain, page, chunk inflate/re-inflate into the same
+        // stored room — with the smallest possible change.
+        Some("ttpdpatch") if args.len() == 5 => {
+            let key = u64::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("key");
+            let at: usize = args[3].parse().expect("byte offset");
+            let value = u8::from_str_radix(args[4].trim_start_matches("0x"), 16).expect("byte");
+            let mut store = rage_formats::ttdb::Store::open(std::path::Path::new(&args[1]))
+                .unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            let Some(texture) = store.texture(key) else {
+                eprintln!("rage-formats: no texture {key:#018x} in that store");
+                std::process::exit(1);
+            };
+            let Some(block_bytes) = rage_formats::ttdb::block_bytes(texture.dxgi_format) else {
+                eprintln!("rage-formats: format {} is not one this reader knows", texture.dxgi_format);
+                std::process::exit(1);
+            };
+            let block = if texture.tile_mode == 0 { 0x10000usize } else { 0x1000 };
+            let chain = rage_formats::swizzle::levels_blocked(texture.width, texture.height, texture.mips, block_bytes, block);
+            let Some(last) = chain.last() else { std::process::exit(1) };
+            let level_bytes = last.blocks_x as usize * last.blocks_y as usize * block_bytes as usize;
+            let total = last.offset + level_bytes;
+            let base = texture.page * 0x1000;
+            if at >= level_bytes {
+                eprintln!("rage-formats: offset {at} is past level 0 ({level_bytes} bytes)");
+                std::process::exit(1);
+            }
+            let mut bytes = store.read_virtual(base, total).unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            let before = bytes[last.offset + at];
+            bytes[last.offset + at] = value;
+            let written = store.write_virtual(base, &bytes).unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            let after = store.read_virtual(base, total).unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            println!(
+                "ttpdpatch: {key:#018x} byte {at} {before:#04x} -> {:#04x} in {written} chunk(s); read back {:#04x}",
+                value, after[last.offset + at]
+            );
+            if after[last.offset + at] != value {
+                std::process::exit(1);
+            }
+        }
         Some("ttdb") if args.len() == 4 => {
             let hash = u64::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("hash");
             // A key can sit in any store of the set: a hoodie's four slots are spread over four

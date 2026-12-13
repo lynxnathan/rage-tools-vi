@@ -14,6 +14,9 @@ path = "src/main.rs"
 
 [dependencies]
 flate2 = "1"
+# A stronger deflate than flate2's level 9. The stores' chunks are packed tightly, so re-encoding a
+# page in place only fits if the compressor is at least as good as the one that wrote it.
+libdeflater = "1"
 # BC7 and BC6 decode, which `block.rs` does not implement (MIT).
 texture2ddecoder = "0.1"
 rage-scene = { path = "../rage-scene" }

@@ -86,3 +86,30 @@ pub fn read_palette(path: &str) -> Option<Image> {
     }
     Some(Image { width, height, rgba })
 }
+
+/// A mask, the palette it samples and the rows in use: enough to re-bake on every change.
+#[derive(Clone)]
+pub struct Tint {
+    pub mask: Image,
+    pub palette: Image,
+    pub rows: [u8; 3],
+    /// Which of the three layers the keyboard is editing.
+    pub layer: usize,
+}
+
+impl Tint {
+    pub fn baked(&self) -> Image {
+        bake(&self.mask, &self.palette, self.rows)
+    }
+
+    /// The colour a layer currently resolves to, for the title bar.
+    pub fn swatch(&self, layer: usize) -> [u8; 3] {
+        let row = self.rows[layer.min(2)];
+        let colour = sample(&self.palette, row, 128);
+        [0, 1, 2].map(|k| (colour[k].clamp(0.0, 1.0) * 255.0).round() as u8)
+    }
+
+    pub fn rows_text(&self) -> String {
+        format!("{},{},{}", self.rows[0], self.rows[1], self.rows[2])
+    }
+}

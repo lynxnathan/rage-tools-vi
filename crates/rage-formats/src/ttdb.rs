@@ -26,7 +26,7 @@
 //! codec that nobody has decoded yet, and they are reported as such rather than guessed at.
 
 use std::collections::HashMap;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 /// What went wrong reading a store.
@@ -295,6 +295,128 @@ impl Store {
         // A whole chain can straddle the store's chunk padding; the bytes that no chunk covers are
         // left zero rather than refused, because a texture's own level can still be complete.
         Ok(out)
+    }
+
+    /// Writes `bytes` into the store's virtual space, re-encoding every chunk they touch.
+    ///
+    /// This is the write side of [`Store::read_virtual`]: each chunk is inflated, the covered slice
+    /// replaced, and the result deflated back into the room the chunk already occupies. A chunk whose
+    /// new stream does not fit that room fails the write rather than moving anything — an archive the
+    /// game can read is worth more than a write that succeeds.
+    ///
+    /// Returns how many chunks were rewritten.
+    pub fn write_virtual(&mut self, offset: u64, bytes: &[u8]) -> Result<usize, Error> {
+        // A store is opened for reading by default; writing reopens it, so a reader never needs
+        // write permission on a file it only inspects.
+        let mut handle = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&self.path)
+            .map_err(|e| Error::Io(e.to_string()))?;
+        let end = offset + bytes.len() as u64;
+        let chunks = self.chunks.clone();
+        let mut files: Vec<u64> = chunks.iter().map(|c| c.file_offset).collect();
+        files.sort_unstable();
+        let mut written = 0usize;
+        for chunk in chunks.iter() {
+            let position = files.partition_point(|&f| f <= chunk.file_offset);
+            let next_file = files.get(position).copied().unwrap_or(self.size);
+            // A write may use the chunk's padding as well: bytes past the stored stream are zeros
+            // the game ignores, so the room a chunk offers is everything up to the next chunk's file
+            // offset, not just the bytes the stream itself occupies.
+            let stored = next_file
+                .saturating_sub(chunk.file_offset)
+                .min(self.size.saturating_sub(chunk.file_offset))
+                .min(64 << 20);
+            if stored == 0 || chunk.file_offset >= self.size {
+                continue;
+            }
+            // The chunk's virtual extent runs to the next chunk's virtual offset.
+            let mut virtual_starts: Vec<u64> = chunks.iter().map(|c| c.virt_offset).collect();
+            virtual_starts.sort_unstable();
+            let next_virtual = virtual_starts
+                .iter()
+                .copied()
+                .find(|&v| v > chunk.virt_offset)
+                .unwrap_or(u64::MAX);
+            if chunk.virt_offset >= end || next_virtual <= offset {
+                continue;
+            }
+            handle
+                .seek(SeekFrom::Start(chunk.file_offset))
+                .map_err(|e| Error::Io(e.to_string()))?;
+            let mut raw = vec![0u8; stored as usize];
+            if handle.read_exact(&mut raw).is_err() {
+                continue;
+            }
+            let compressed = raw.len() > 1 && raw[0] == 0x78;
+            let mut page = if compressed {
+                let mut inflate = flate2::read::ZlibDecoder::new(&raw[..]);
+                let mut inflated = Vec::new();
+                inflate.read_to_end(&mut inflated).map_err(|e| Error::Io(e.to_string()))?;
+                inflated
+            } else {
+                raw.clone()
+            };
+            // The slice of this page that the write covers. A page can be shorter than its chunk's
+            // virtual span, and the bytes past it belong to the next chunk, so the intersection is
+            // with what this page actually holds.
+            let page_end = chunk.virt_offset + page.len() as u64;
+            let (from, to) = (offset.max(chunk.virt_offset), end.min(next_virtual).min(page_end));
+            if from >= to {
+                continue;
+            }
+            let (src_from, src_to) = (from - offset, to - offset);
+            let (dst_from, dst_to) = (from - chunk.virt_offset, to - chunk.virt_offset);
+            if dst_to > page.len() as u64 || src_to > bytes.len() as u64 {
+                return Err(Error::Short);
+            }
+            page[dst_from as usize..dst_to as usize].copy_from_slice(&bytes[src_from as usize..src_to as usize]);
+            let mut encoded = if compressed {
+                // libdeflate at maximum, because the room is what the original compressor left.
+                let mut compressor = libdeflater::Compressor::new(libdeflater::CompressionLvl::new(12).unwrap_or_default());
+                let mut buffer = Vec::new();
+                buffer.resize(compressor.zlib_compress_bound(page.len()), 0);
+                let written_bytes = compressor
+                    .zlib_compress(&page, &mut buffer)
+                    .map_err(|e| Error::Io(format!("{e:?}")))?;
+                buffer.truncate(written_bytes);
+                buffer
+            } else {
+                page.clone()
+            };
+            if encoded.len() > stored as usize {
+                if std::env::var("TTDB_WRITE_DEBUG").is_ok() {
+                    eprintln!(
+                        "  chunk at {:#x}: stored {stored}, page {}, encoded {}, compressed {compressed}",
+                        chunk.file_offset,
+                        page.len(),
+                        encoded.len()
+                    );
+                }
+                return Err(Error::Short);
+            }
+            encoded.resize(stored as usize, 0);
+            handle
+                .seek(SeekFrom::Start(chunk.file_offset))
+                .map_err(|e| Error::Io(e.to_string()))?;
+            handle.write_all(&encoded).map_err(|e| Error::Io(e.to_string()))?;
+            written += 1;
+        }
+        handle.flush().map_err(|e| Error::Io(e.to_string()))?;
+        // Prove it: read the range back and say exactly where it did not take. A virtual space with
+        // holes is normal — a byte that no chunk holds cannot be written, and that is worth an error
+        // rather than a quiet success.
+        let check = self.read_virtual(offset, bytes.len())?;
+        if let Some(index) = check.iter().zip(bytes.iter()).position(|(a, b)| a != b) {
+            return Err(Error::Io(format!(
+                "write did not take at virtual {:#x} ({} of {} bytes differ)",
+                offset + index as u64,
+                check.iter().zip(bytes.iter()).filter(|(a, b)| a != b).count(),
+                bytes.len()
+            )));
+        }
+        Ok(written)
     }
 }
 

@@ -254,3 +254,99 @@ pub fn untiled_64k(src: &[u8], width: u32, height: u32, bytes_per_element: u32) 
     }
     out
 }
+
+/// The inverse of [`untiled`]: a linear level back into the `SW_4KB_S` tiles the console stores.
+///
+/// This is the write side of the same permutation — the same LUT, the two ends swapped — and it is
+/// what makes a texture editable at all: a patched pixel has to go back where the game will read it.
+pub fn tiled(src: &[u8], width: u32, height: u32, bytes_per_element: u32) -> Vec<u8> {
+    let bpe = bytes_per_element as usize;
+    let pattern = pattern(bytes_per_element);
+    let mut lut = [(0u32, 0u32); 256];
+    for (element, slot) in lut.iter_mut().enumerate() {
+        let (mut x, mut y) = (0u32, 0u32);
+        for (bit, &(is_x, target)) in pattern.iter().enumerate() {
+            if (element >> bit) & 1 == 1 {
+                if is_x {
+                    x |= 1 << target;
+                } else {
+                    y |= 1 << target;
+                }
+            }
+        }
+        *slot = (x, y);
+    }
+    let tiles_x = width.div_ceil(16);
+    let tiles_y = height.div_ceil(16);
+    let mut out = vec![0u8; width as usize * height as usize * bpe];
+    for ty in 0..tiles_y {
+        for tx in 0..tiles_x {
+            let tile = ((ty * tiles_x + tx) * 256) as usize * bpe;
+            for (element, &(lx, ly)) in lut.iter().enumerate() {
+                let (x, y) = (tx * 16 + lx, ty * 16 + ly);
+                if x >= width || y >= height {
+                    continue;
+                }
+                let from = (y * width + x) as usize * bpe;
+                let to = tile + element * bpe;
+                if from + bpe <= src.len() && to + bpe <= out.len() {
+                    out[to..to + bpe].copy_from_slice(&src[from..from + bpe]);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The inverse of [`untiled_64k`], for the stores' swizzle.
+pub fn tiled_64k(src: &[u8], width: u32, height: u32, bytes_per_element: u32) -> Vec<u8> {
+    let bpe = bytes_per_element as usize;
+    let Some(equation) = equation_64k(bytes_per_element) else {
+        return vec![0u8; width as usize * height as usize * bpe];
+    };
+    let mut block_w = 0u32;
+    let mut block_h = 0u32;
+    for &(axis, bit) in equation {
+        let extent = 1u32 << bit;
+        if axis == 0 {
+            block_w = block_w.max(extent * 2);
+        } else {
+            block_h = block_h.max(extent * 2);
+        }
+    }
+    let elements = block_w * block_h;
+    let mut lut = vec![(0u32, 0u32); elements as usize];
+    for (element, slot) in lut.iter_mut().enumerate() {
+        let (mut x, mut y) = (0u32, 0u32);
+        for (index, &(axis, bit)) in equation.iter().enumerate() {
+            if (element >> index) & 1 == 1 {
+                if axis == 0 {
+                    x |= 1 << bit;
+                } else {
+                    y |= 1 << bit;
+                }
+            }
+        }
+        *slot = (x, y);
+    }
+    let tiles_x = width.div_ceil(block_w);
+    let tiles_y = height.div_ceil(block_h);
+    let mut out = vec![0u8; width as usize * height as usize * bpe];
+    for ty in 0..tiles_y {
+        for tx in 0..tiles_x {
+            let tile = (ty * tiles_x + tx) as usize * elements as usize * bpe;
+            for (element, &(lx, ly)) in lut.iter().enumerate() {
+                let (x, y) = (tx * block_w + lx, ty * block_h + ly);
+                if x >= width || y >= height {
+                    continue;
+                }
+                let from = (y * width + x) as usize * bpe;
+                let to = tile + element * bpe;
+                if from + bpe <= src.len() && to + bpe <= out.len() {
+                    out[to..to + bpe].copy_from_slice(&src[from..from + bpe]);
+                }
+            }
+        }
+    }
+    out
+}

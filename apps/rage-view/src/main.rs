@@ -8,16 +8,31 @@ use rage_view::render::{render, Corner, Paint};
 use rage_view::{frame, obj, read_raw, write_png, Look};
 
 /// Colours a mask with a tint palette when both are given; otherwise the texture stands as it is.
-fn baked(texture: Option<rage_view::render::Image>, palette: &Option<String>, rows: Option<[u8; 3]>) -> Option<rage_view::render::Image> {
-    let texture = texture?;
+fn tint_of(
+    texture: Option<rage_view::render::Image>,
+    palette: &Option<String>,
+    rows: Option<[u8; 3]>,
+) -> Option<rage_view::tint::Tint> {
+    let mask = texture?;
     let (Some(path), Some(rows)) = (palette.as_deref(), rows) else {
-        return Some(texture);
+        return None;
     };
     let Some(palette) = rage_view::tint::read_palette(path) else {
         eprintln!("rage-view: {path}: not a palette this reader understands");
-        return Some(texture);
+        return None;
     };
-    Some(rage_view::tint::bake(&texture, &palette, rows))
+    Some(rage_view::tint::Tint { mask, palette, rows, layer: 0 })
+}
+
+fn baked(
+    texture: Option<rage_view::render::Image>,
+    palette: &Option<String>,
+    rows: Option<[u8; 3]>,
+) -> Option<rage_view::render::Image> {
+    match tint_of(texture.clone(), palette, rows) {
+        Some(tint) => Some(tint.baked()),
+        None => texture,
+    }
 }
 
 fn main() {
@@ -346,7 +361,8 @@ fn main() {
         let pitch = look.pitch.unwrap_or(0.22);
         let mut camera = frame(&corners, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);
-        if let Err(error) = rage_view::window::show(corners.clone(), paint.clone(), camera, &model) {
+        let tint = tint_of(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows);
+        if let Err(error) = rage_view::window::show(corners.clone(), paint.clone(), camera, &model, tint) {
             eprintln!("rage-view: window: {error}");
             std::process::exit(1);
         }

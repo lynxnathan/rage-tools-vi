@@ -12634,3 +12634,26 @@ offsets and encodings are documented (MIT/Apache-2.0 clean-room spec); the decod
 failure modes are ours to write. The first gate on that side is arithmetic rather than visual: a
 class-10 curve must integrate to its own next superblock anchor with zero error, and a decoded
 quaternion must be unit length.
+
+### Writing back into a store: the primitive works, and it needed a better compressor
+
+`Store::write_virtual` is the write side of `read_virtual`: each chunk the range touches is inflated,
+the covered slice replaced, and the page deflated back into the room the chunk already occupies. Two
+things had to be true before it worked.
+
+**The compressor has to be at least as good as the one that packed the store.** `flate2` at its best
+level re-encoded a 64 KiB page to **40,197** bytes where the store had it in **39,936** — 261 bytes
+over, and the write refused. `libdeflater` at level 12 fits, and the same patch then rewrote **4
+chunks** and read back exactly what was written. That is a general constraint on in-place edits here,
+not a one-off: the stores are packed tightly.
+
+**The write has to prove itself.** `write_virtual` now re-reads the range it wrote and returns the
+first virtual offset that did not take. A store's virtual space has holes — a byte no chunk holds
+cannot be written — and a quiet success there would be worse than a failure.
+
+```
+ttpdpatch: 0x110e498ed19e894d byte 100 0x00 -> 0xff in 4 chunk(s); read back 0xff
+```
+
+`rage-formats ttpdpatch <store.ttpf> <key> <offset> <value>` is the instrument. It patches a texture's
+level 0 and prints what it read back, so the primitive is checked by every use rather than trusted.
