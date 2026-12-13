@@ -108,3 +108,22 @@ rage bind packs.rpf cache/index/packs.rpf.ranges.tsv 0x45417010 hood-sys.bin hoo
 
 `rage bind` prints, per part: the palette size, how many entries bind to the body skeleton, to the
 drawable's own, how many become extras, and the rest-pose error over every vertex.
+
+## The albedo's colour is not in the albedo — and that closes a question
+
+An earlier note here asked which channel order the albedo uses (ours as stored, or the reference
+extractor's red↔blue-swapped PNG). **That question was ill-posed**, and the material says why:
+
+* the hoodie's shader carries a parameter named **`tintpaletteselector`** (constant buffer 0, 8 bytes) —
+  garments are recoloured through a *tint palette*, so the base texture is a pattern, not a colour;
+* the character's **body shape deforms the garment**, so the same texture is sampled through UVs that
+  move with the wearer.
+
+So neither a still picture nor a reference PNG can settle the channel order: the shipped colour is a
+runtime product of pattern × tint palette × shape. Settling it means reading the **runner**: the tint
+palette table, and the shader's sample-and-tint path. In this material the constant-buffer array holds
+**one buffer whose first word is null** — i.e. no palette is selected on the asset itself; selection
+happens in the appearance/ped data at draw time.
+
+That is the next reversing target, and it is the same kind of work as everything else here: find the
+table, check it against the bytes, then render with it.
