@@ -87,6 +87,13 @@ impl Blob {
 }
 
 /// Reads a blob's header, if `bytes` starts with one.
+impl Blob {
+    /// Reads a blob's header, if `bytes` starts with one.
+    pub fn parse(bytes: &[u8]) -> Option<Blob> {
+        parse(bytes)
+    }
+}
+
 pub fn parse(bytes: &[u8]) -> Option<Blob> {
     if bytes.len() < POSITIONS {
         return None;

@@ -11,7 +11,8 @@ const USAGE: &str = "Usage:
   rage-formats drawable <system.bin> <graphics.bin> <at-hex>   decode a drawable
   rage-formats split <stream.bin>...                          find the segment split
   rage-formats textures <system.bin> <graphics.bin> <at-hex>   decode a texture dictionary
-  rage-formats image <system.bin> <graphics.bin> <at-hex> <n> <out.raw>   decode one texture";
+  rage-formats image <system.bin> <graphics.bin> <at-hex> <n> <out.raw>   decode one texture
+  rage-formats mesh <graphics.bin> <blob-at> <meshlets-at> <meshlets-len> <box-min,box-max> <out.obj>";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -165,6 +166,43 @@ fn main() {
                 "texture {which}: {}x{} format {} kind {:?} levels {} -> {} ({} bytes rgba)",
                 texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
             );
+        }
+        Some("mesh") if args.len() == 7 => {
+            let graphics = std::fs::read(&args[1]).expect("graphics segment");
+            let parse = |v: &str| usize::from_str_radix(v.trim_start_matches("0x"), 16).expect("offset");
+            let (blob_at, meshlets_at, meshlets_len) = (parse(&args[2]), parse(&args[3]), parse(&args[4]));
+            let floats: Vec<f32> = args[5].split(',').map(|v| v.trim().parse().expect("a float")).collect();
+            let bbox = (
+                [floats[0], floats[1], floats[2]],
+                [floats[3], floats[4], floats[5]],
+            );
+            let blob = graphics.get(blob_at..).expect("blob inside the graphics segment");
+            let meshlets = graphics
+                .get(meshlets_at..meshlets_at + meshlets_len)
+                .expect("meshlet buffer inside the graphics segment");
+            match rage_formats::mesh::build(blob, meshlets, bbox) {
+                Some(mesh) => {
+                    let mut obj = String::new();
+                    for p in &mesh.positions {
+                        obj.push_str(&format!("v {} {} {}\n", p[0], p[1], p[2]));
+                    }
+                    for t in &mesh.triangles {
+                        obj.push_str(&format!("f {} {} {}\n", t[0] + 1, t[1] + 1, t[2] + 1));
+                    }
+                    std::fs::write(&args[6], obj).expect("the obj file");
+                    println!(
+                        "mesh: {} vertices, {} triangles written to {} ({} dropped)",
+                        mesh.positions.len(),
+                        mesh.triangles.len(),
+                        args[6],
+                        mesh.dropped
+                    );
+                }
+                None => {
+                    eprintln!("rage-formats: that blob and meshlet buffer make no mesh");
+                    std::process::exit(1);
+                }
+            }
         }
         Some("split") if args.len() >= 2 => {
             let streams: Vec<Vec<u8>> = args[1..]
