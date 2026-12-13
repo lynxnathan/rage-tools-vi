@@ -25,12 +25,18 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 
 1. [x] **The model**: a plain geometry-pointer array at `0x08` with the count at `0x10`.
 2. [x] **The characters are in `story000.rpf`**: 890 drawable dictionaries, enumerated by the scan.
-3. [ ] **Identify the position slot** on the 8,120-vertex character: none of the ten slots reads as
-       floats, and the triangle test (indices must make non-degenerate, consistently sized triples)
-       is what decides between the candidates.
-4. [ ] **Find the index data**: 97,472 indices cannot share the 458,752-byte page with 389,888 bytes
-       of attributes. The dictionary's other graphics streams are the candidates.
-5. [ ] **Find the skeleton**: the bone array (names/hashes, parents, bind pose) beside these models.
+3. [x] **The reference layouts** are written down in `docs/reference/enhanced-drawable.md`: the
+       52-slot declaration (POSITION0-3, NORMAL0-3, TANGENT0-3, BINORMAL0-3, BLENDWEIGHT0-3,
+       BLENDINDICES0-3, COLOR0-3, TEXCOORD0-23), drawable/model/geometry/vertex-buffer/index-buffer
+       offsets, and the skeleton (0x70: bones 0x20 with tags at 0x44, transforms 0x30, parents 0x38,
+       count 0x5E). Where this title's fields move is tabulated there.
+4. [ ] **Crack the vertex stream.** The declaration describes a structure-of-arrays layout whose bytes
+       are not floats, half-floats or integers under any stride tried; `0x1601` beside the offsets and
+       an eight-byte first slot point at compression. The triangle test (indices must make
+       non-degenerate triples) is the check a candidate decode has to pass.
+5. [ ] **The skeleton**: the reference puts it at drawable `0x18`, but character drawables here have
+       zero there — it is likely on the fragment (yft), so look for fragment resources among the
+       level's dictionaries.
 2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to
        collect a scene with props, not only street meshes.
 2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's
