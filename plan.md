@@ -9,11 +9,13 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 |---|---|
 | archives, streams, pages | `rage scan` over any archive, memory bounded (4 MB resident, one stream at a time) |
 | resource assembly | parse-as-check (`open_run_checked`), multi-stream graphics (`graphics_reach`) |
-| drawable dictionaries | `data.rpf` 14, `textures.rpf` 0, **`story000.rpf` 890** — the characters are there |
+| drawable dictionaries | `data.rpf` 14, `story000.rpf` 890 (props), **`levels.rpf` 20,585** |
+| **characters** | **found**: 92 skinned geometries in `levels.rpf`; biggest 15,038 / 10,075 / 8,120 vertices |
 | texture dictionaries | 1,341 = 97 % of `textures.rpf`; fields, formats, sizes verified |
 | block decode (BC1/3/4/5, RGBA8) | done, tested; pixels are console-tiled, so no picture yet |
 | drawable → model → geometry | geometries real (53 in `data.rpf`); model geometry array is a plain pointer array with its count at `0x10` |
-| bone tags / skinned flag | **wrong offsets**: RDR2's `0x30`/`0x31` give "9216 bone tags" on 4,156 character models |
+| bone weights / indices | **declaration**: slots 16 (R8G8B8A8_UNORM weights) and 20 (R8G8B8A8_UINT indices); the 8,120-vertex mesh is rigid (255,0,0,0) |
+| bone tags / skeleton | not located: RDR2's `0x30`/`0x31` read as 9216 on these models |
 | mesh vertex data | not located in a dictionary; world meshes at runtime are stride 48 or 12 |
 | runtime capture (VIctory) | live: `VICTORY_GEOMETRY_ARM` dumps distinct buffers on demand, no relaunch; `VICTORY_KEYS_FILE` drives the title |
 | glTF writer | done, tested; waiting for vertices |
@@ -23,9 +25,12 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 
 1. [x] **The model**: a plain geometry-pointer array at `0x08` with the count at `0x10`.
 2. [x] **The characters are in `story000.rpf`**: 890 drawable dictionaries, enumerated by the scan.
-3. [ ] **Find the bone-tag count and skinned flag** on a character model — dump a model from a
-       character dictionary whole, look for the array whose length is a bone count (~100–400), and
-       check it against the bone names the script tables already give (`handoff/script-bones*.tsv`).
+3. [ ] **Identify the position slot** on the 8,120-vertex character: none of the ten slots reads as
+       floats, and the triangle test (indices must make non-degenerate, consistently sized triples)
+       is what decides between the candidates.
+4. [ ] **Find the index data**: 97,472 indices cannot share the 458,752-byte page with 389,888 bytes
+       of attributes. The dictionary's other graphics streams are the candidates.
+5. [ ] **Find the skeleton**: the bone array (names/hashes, parents, bind pose) beside these models.
 2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to
        collect a scene with props, not only street meshes.
 2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's
