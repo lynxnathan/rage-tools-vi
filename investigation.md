@@ -12032,3 +12032,14 @@ With that, the hoodie decodes to `handoff/meshes/hoodiezip_fr1_002_7d41d010.{obj
 vertices, 15,605 triangles, UVs, normals, 210-bone skin streams — and it renders as a hooded
 jumpsuit with sleeves, a hood and a hem. Our first vertex is `(-0.02136, 0.09916, 0.04890)` against
 the reference's `(-0.0213, 0.0988, 0.0491)`: the same vertex to four decimals.
+
+### A texture you can look at: 512×512 BC3 with alpha
+
+`textures.rpf 0x492010` (a dictionary of 512×512 single-mip BC3 textures named `ffx_armor*`) decodes
+to `handoff/textures/textures-0x492010-ffx_armor03_heavy03-512.png`: a blue shield-shaped gradient
+with a clean alpha edge — a real RGBA asset, from the archive's own bytes, through
+`swizzle::untiled` and `block::decode`.
+
+So the texture path is: format byte → DXGI format family (70–72 BC1, 76–78 BC3, …, 97–99 BC7),
+Gfx10 `SW_4KB_S` tile undo, block decode. Still open: the mip chain's smallest-first order and its
+packed 4 KiB tail (these samples are single-mip), and the uncompressed formats' own patterns.

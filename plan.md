@@ -52,7 +52,8 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 4. [ ] **Materials** (shader group at `0x10`, parameter blocks) — enough to bind a diffuse.
 5. [ ] **Texture tiling**: the console swizzle, or take the layout from the layer's copy
        footprint. Needed for any picture to appear.
-6. [ ] **glTF with one mesh + one texture** out of an archive, viewed in Blender.
+6. [ ] **The viewer draws it** (`apps/rage-view`), not Blender: glTF stays a debugging export, the
+       target is our own window reading the archives directly.
 7. [ ] **Viewer** (`apps/rage-view`): archive → model → screen; the M1 milestone.
 
 ## Pillar 1 (parallel, lower priority now)
