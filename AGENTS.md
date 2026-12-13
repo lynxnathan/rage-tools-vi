@@ -225,6 +225,28 @@ Each workstream also keeps `handoff/<stream>-status.md` with four sections:
 - A confirmed archive entry requires a decoded record that independently
   predicts a verified payload byte range.
 
+## Autonomy: keep working, stop only at a fork
+
+The default is to take the next step, not to ask whether to take it. Stopping to report or
+to ask permission between steps is a defect the owner has corrected more than once.
+
+Stop only when one of these is true:
+
+1. **The decision belongs to the owner**: destructive or irreversible actions, anything that
+   spends money or needs their machine's play time, or a change of direction in the plan.
+2. **Two paths, incompatible outcomes, and the evidence does not pick one.** Say what would
+   decide it.
+3. **The answer only exists in their head or on their screen** ("what do you see", "what did
+   you mean by X").
+
+Otherwise: write the step, do it, check it, commit it, and go on to the next. Report at
+**milestones with numbers** — not each step, and not with a question attached when the next
+step is obvious. A turn that ends with "want me to start on X?" when X is the top of the plan
+is a wrong turn.
+
+Corrections go in `investigation.md` when they change how the work is done, and in
+`~/code/VIctory-xmem/.claude/memory/corrections.tsv` when they come from the owner.
+
 ## Current leads
 
 - Object tree: JOAAT names, 306 of 483 roots named, 136 struct groups over 81
