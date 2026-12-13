@@ -5,7 +5,7 @@
 
 mod scan;
 
-use rage_cli::{resource, skelscan};
+use rage_cli::{hashscan, resource, skelscan};
 
 use std::env;
 
@@ -43,6 +43,22 @@ fn main() {
                 std::path::Path::new(&args[5]),
             ) {
                 eprintln!("rage resource: {error}");
+                std::process::exit(1);
+            }
+        }
+        Some("hashscan") if args.len() >= 4 => {
+            let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
+            let hashes: Vec<u32> = std::fs::read_to_string(&args[3])
+                .expect("a hash list")
+                .lines()
+                .filter_map(|line| u32::from_str_radix(line.trim().trim_start_matches("0x"), 16).ok())
+                .collect();
+            let minimum: usize = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(5);
+            let context: usize = args.get(5).and_then(|v| v.parse().ok()).unwrap_or(0);
+            let window: usize = args.get(6).and_then(|v| v.parse().ok()).unwrap_or(256);
+            let clustered: usize = args.get(7).and_then(|v| v.parse().ok()).unwrap_or(4);
+            if let Err(error) = hashscan::scan(std::path::Path::new(&args[1]), &ranges, &hashes, minimum, context, window, clustered) {
+                eprintln!("rage hashscan: {error}");
                 std::process::exit(1);
             }
         }

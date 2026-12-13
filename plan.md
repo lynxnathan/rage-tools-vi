@@ -24,6 +24,20 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 | glTF writer | done, tested; waiting for vertices |
 | **viewer** | `apps/rage-view`: software rasterizer (no deps, no window), orbit camera, textured — draws the hoodie from our own store + mesh |
 
+## Next: the fragment's bone record table
+
+**Step.** Read the record run in a fragment stream (`packs.rpf 0xB9879010`, first record at `0x7c`,
+gaps of 0x50 and 0x40) as a bone table: find the array header, walk the entries, and collect every
+hash — base bones first, equipment bones after.
+
+**Gate.** The table holds all 210 of the hoodie's palette hashes, not 132.
+
+**Falsifier.** If the run is not an array but several sections, the section header is what has to be
+found first; the mixed gaps are the clue either way.
+
+**Evidence.** 120 occurrences of the 78 unmatched hashes in each of 240 `packs.rpf` streams, on 4-byte
+boundaries, in the same record shape as known bone hashes 0x3800 bytes earlier in the same stream.
+
 ## Next: the right skeleton for a garment
 
 **Step.** Scan `packs.rpf` for skeleton headers whose bone set holds most of a model's palette (the

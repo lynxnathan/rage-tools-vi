@@ -12496,3 +12496,27 @@ not in these two archives. Next probes, in order of cheapness: the same scan ove
 so it needs a bounded region first); a check of whether the unknown hashes are the halves of 64-bit
 names rather than `joaat32`s; and whether they recur across garments, which would say they are the
 garment's own bones rather than a body's.
+
+### The 78 hashes are bone records — found in a fragment stream, in a table we do not parse yet
+
+A hash list alone is weak evidence (dense float data matches a 4-byte search often), so `rage
+hashscan` now demands a **cluster**: several wanted hashes within a window. With `>= 8 within 512
+bytes` over `packs.rpf`, the 78 unmatched palette hashes are not scattered — they sit in a family of
+240 streams, **120 occurrences** each, and the records are bone-shaped:
+
+```
+stream 0xb9879010, 44,560 bytes: 120 unknown-hash hits, 182 known-bone hits
+  known bone hashes at 0x7c, 0xcc, 0x11c, 0x16c, …     (gaps of 0x50)
+  unknown hashes    at 0x388c, 0x38dc, 0x392c, …       (gaps of 0x50 and 0x40)
+  most common gaps between unknowns: 0x50 (38), 0x40 (37), 0x08 (15)
+```
+
+So the unknowns live in the **same kind of record run** as the known bone hashes, deeper into the
+stream — the base skeleton's records first, then the ones we do not have. And they are not in the
+skeleton struct `skeleton.rs` reads: that header says 596 bones and covers 132 of the palette, while
+this stream's records cover the other 78 as well.
+
+Reading that table is the next step, and it is bounded: dump the run from `0x7c`, walk it at 0x50,
+and find where the walk breaks (the mixed 0x40/0x50 gaps say the records are not one uniform array, or
+there is a second section header between them). With both halves in hand the join should be 210 of
+210, and the equipment bones the operator asked about are exactly the ones we have been missing.
