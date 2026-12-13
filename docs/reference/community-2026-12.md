@@ -61,3 +61,40 @@ padding) makes it much worse (1,454), so the padding rule is not the problem.
    writing a resource the wrong way makes the game refuse it, which is the Pitfall our M3 will hit.
 3. **Shader classifications** (SixNG's 75+ PBR kinds): what our `material.rs` would grow into for
    knowing which texture slot is albedo, normal, or mask — the open question our own decode left.
+
+## The fragment's name table, and what the armour slots are
+
+The Leonida documentation (`leonida.atomgit.com/character_skeleton.html`, 2026-12) describes the piece
+we were one step from, and our install confirms it to the byte:
+
+| their measurement | ours, `packs.rpf 0x45449F70` |
+|---|---|
+| stored 17,434 bytes, 42,384 decompressed | **17,434 / 42,384** |
+| `0x0008..0x7FF8` a 4,095-slot table of `u32 joaat32(name)`, `u32 boneIndex` | 3,788 non-zero slots |
+| `0x8088..0xA57E` NUL-separated bone names, `skel` at `0xA57E` | 792 fields, of which **596 verify** by `joaat32` |
+| 597 names, 596 hash entries | 596 names whose hash is in the table |
+
+So a **separate stream**, next to the skeleton fragment (`0x45417010`), is the skeleton's *name
+dictionary* — and it is where real bone names live. `handoff/bone-names-fragments.tsv` now holds the
+596 verified ones (`SKEL_*`, `BM_*`, `MH_*`, `FB_*`, `PH_*`, `HH_*`, `OH_*`, `RB_*`, `SEC_*`), and
+497 of them were new to the registry (the other 99 corroborated names we had recovered another way).
+
+**And the 78 unmatched palette hashes are in that table zero times.** Their document says the same
+thing in its own words: parts whose palette does not resolve are "mostly clothing with its own cloth
+bones"; the humanoid table names 151 `MH_*` clothing/jewellery *anchors* (`MH_BraStrap`,
+`MH_BeltLoop`, `MH_Necklace_*`) but not the garments' own cloth chains, and its exporter's answer is
+`extend_joints` — every weighted bone the skeleton does not name becomes an **extra joint under the
+skeleton root that keeps the rest pose**. Its own coverage table shows the same shape as our finding:
+head 51/51, body 28/28, hands 198/199, feet 35/35, **jacket 107 → 0 resolved**, T-shirt 137 → 80.
+
+Two more facts worth having, both consistent with our notes:
+
+* the model palette is at `grmModel + 0x28` (they correct an earlier `+0x20`; ours has read `0x28`
+  from the start), `local bone count` at `+0x14`, ascending;
+* bind space puts the feet at `Z = −1.0 m` under `SKEL_ROOT`, while modular drawable bounds are in
+  **stand space** with `SKEL_ROOT = (0, 0, +1.0 m)` — so aligning parts needs one `+1.0 m` shift, not a
+  per-slot table, which is exactly what our plan already carries.
+
+**The rule that follows, and that we adopt:** a palette hash that resolves to no skeleton bone is
+**not** given an invented name and **not** bound to a guessed bone — it becomes an extra joint that
+keeps the rest pose. `bone_0x…` is the name it gets.

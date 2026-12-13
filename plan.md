@@ -24,7 +24,24 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 | glTF writer | done, tested; waiting for vertices |
 | **viewer** | `apps/rage-view`: software rasterizer (no deps, no window), orbit camera, textured — draws the hoodie from our own store + mesh |
 
-## Next: the fragment's bone record table
+## Next: bind with extra joints
+
+**Step.** `scene` resolves each part's palette hashes against a skeleton (hash → bone index); the ones
+that resolve bind normally, and the ones that do not — the garment's own cloth/accessory bones —
+become **extra joints under the skeleton root at rest pose**, named `bone_0x…`, never invented and
+never bound to a guess.
+
+**Gate.** On the hoodie: 132 of 210 bind to the female body skeleton, 78 become extras, every vertex's
+joints resolve, and the rest-pose extras leave the bind shape unchanged (a skinned vertex with only
+extra influences stands where the mesh says).
+
+**Falsifier.** If a garment rigs *most* of its vertices to extras, the extras are the wrong model and
+the palette is being read wrong — that would send us back to the palette, not forward to the viewer.
+
+**Confirmed by the community's own numbers** (`docs/reference/community-2026-12.md`): jacket 107 → 0
+resolved, T-shirt 137 → 80, and their exporter's `extend_joints` does exactly this.
+
+## Superseded: the fragment's bone record table
 
 **Step.** Read the record run in a fragment stream (`packs.rpf 0xB9879010`, first record at `0x7c`,
 gaps of 0x50 and 0x40) as a bone table: find the array header, walk the entries, and collect every
