@@ -9,6 +9,7 @@
 //! Nothing here reads archives: `rage-rpf` gives bytes, this turns them into a
 //! scene, `rage-scene` carries it, and the viewer draws it.
 
+pub mod anim;
 pub mod block;
 pub mod drawable;
 pub mod material;

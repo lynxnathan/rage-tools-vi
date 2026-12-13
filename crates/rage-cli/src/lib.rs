@@ -4,6 +4,7 @@
 //! `rage` is the binary; this is the same work reachable from a viewer, which needs the two
 //! segments in memory rather than in two files.
 
+pub mod clips;
 pub mod hashscan;
 pub mod resource;
 pub mod skelscan;

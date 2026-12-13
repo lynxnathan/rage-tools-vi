@@ -5,7 +5,7 @@
 
 mod scan;
 
-use rage_cli::{hashscan, resource, skelscan};
+use rage_cli::{clips, hashscan, resource, skelscan};
 
 use std::env;
 
@@ -43,6 +43,14 @@ fn main() {
                 std::path::Path::new(&args[5]),
             ) {
                 eprintln!("rage resource: {error}");
+                std::process::exit(1);
+            }
+        }
+        Some("clips") if args.len() >= 3 => {
+            let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
+            let limit: usize = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(20);
+            if let Err(error) = clips::read(std::path::Path::new(&args[1]), &ranges, limit) {
+                eprintln!("rage clips: {error}");
                 std::process::exit(1);
             }
         }

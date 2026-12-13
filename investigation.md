@@ -12604,3 +12604,33 @@ sequences → channels** is not. That is the next pass, and it is a real decoder
 community's channel set is 0–5, 7, 8 and GTA VI's type 10 (second-order delta coding), with
 `0x98E1750C` = `joaat32("bonerotation")`, a clip entry mapping `t → (t − start) / rate`, track bone
 hashes naming joints, and hash 0 driving a `mover` node for root motion.
+
+### Clip dictionaries read, and every slice reproduces its clip's duration
+
+`rage clips <archive> <ranges> [n]` walks `anim.rpf`'s `crClipDictionary` resources:
+dictionary → buckets → 24-byte `atMap` nodes → `crClip` → its slice array. A dictionary's pages are
+joined until every header pointer fits — the page-map byte states a page count, but the name and the
+bucket array sit past it, which is what the first attempt tripped on.
+
+```
+400 dictionaries, 2,786 clips, 7,824 slices
+  7,824 reproduce their clip's duration, 0 do not, 0 clips carry no slice
+```
+
+That is the check the community uses as its own consistency test (`(end − start) / rate` equals the
+stored duration, their error 2.2e-4 over 785,174 entries), and here it holds exactly. Sample:
+
+```
+0x1ad94010  5 clip(s) in 11 bucket(s):
+  ambient@ai_react@breakouts@active_look@gen_female@armchair@feettogether@generic@quick
+    e1b57199  2.333s  3 slices  pack:/breakout_quick_backleft.clip
+    8408fe1a  2.767s  3 slices  pack:/breakout_quick_right.clip
+```
+
+Three slices per clip: the high-, medium- and low-rate `.anim` files, as the specification describes.
+
+**Next:** `crAnimation` → `crAnimSequence` blocks → the eleven channel classes, and then a pose. The
+offsets and encodings are documented (MIT/Apache-2.0 clean-room spec); the decoder, its checks and its
+failure modes are ours to write. The first gate on that side is arithmetic rather than visual: a
+class-10 curve must integrate to its own next superblock anchor with zero error, and a decoded
+quaternion must be unit length.
