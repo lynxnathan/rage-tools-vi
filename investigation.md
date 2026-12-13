@@ -12133,3 +12133,19 @@ shader → parameter (hash, recovered name) → texture reference → 64-bit key
 
 The `.ttpf` reader itself is the one piece still done outside this project (the community's extractor
 decodes them); implementing it here is what the viewer needs next.
+
+### The stores are `RDS5`, keyed by sorted 64-bit ids
+
+Every `.ttpf` under `data/ttdb/` starts with **`RDS5`**, a 16-byte header (`u32` at `+0x04` = 21,986
+for the 966 MB `peds_1_3` store, `u32` at `+0x08`, `u16` at `+0x0E` = 5,632), and holds a **sorted
+array of 64-bit texture ids**: the hoodie's `bumptex` key `0x110E498ED19E894D` sits at `0x44E70`
+among neighbours that share its high byte (`…0x11`), which is what a sorted little-endian key array
+looks like.
+
+```
+data/ttdb/peds/ttdb_peds_1_3.ttpf   966 MB   RDS5   key at 0x44E70
+```
+
+So the store is addressable: id → entry. What it needs is the entry layout (the record an id leads
+to: dimensions, DXGI format, mip count, data offset), which is the next reversal — the community's
+extractor decodes it, ours does not yet.
