@@ -387,14 +387,15 @@ fn main() {
                     faces.push_str(&vertex_line(t, total.0));
                 }
                 println!(
-                    "  {}: {} vertices, {} triangles, shader {}, albedo {}, normal {}, diffuse [{}], {} textures {:?}, box {:?}..{:?}, {} dropped",
+                    "  {}: {} vertices, {} triangles, palette {} (local {}), shader {}, albedo {}, normal {}, {} textures {:?}, box {:?}..{:?}, {} dropped",
                     part.name,
                     mesh.positions.len(),
                     mesh.triangles.len(),
+                    part.palette.len(),
+                    part.local_bones.len(),
                     part.shader.map_or("none".to_string(), |name| format!("{name:#010x}")),
                     part.albedo.map_or("none".to_string(), |key| format!("{key:016x}")),
                     part.normal.map_or("none".to_string(), |key| format!("{key:016x}")),
-                    part.diffuse.iter().map(|key| format!("{key:016x}")).collect::<Vec<_>>().join(","),
                     part.textures.len(),
                     part.textures.iter().map(|key| format!("{key:016x}")).collect::<Vec<_>>(),
                     part.bounds.0,

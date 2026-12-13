@@ -12553,3 +12553,30 @@ palette read is demonstrably right: 141 entries resolve exactly, the list is asc
 is 1.2e-6 m, and half a hoodie being driven by cloth bones is what a simulated garment looks like. What
 the falsifier caught is the *next* question: whether those 69 are shared across garments (a shared cloth
 rig) or per garment (each its own).
+
+### The extras are cloth rigs, and they are per garment — measured over eleven palettes
+
+Binding each of the eleven drawables found near the hoodie in `packs.rpf` to the female body
+skeleton (596 bones), with the drawable's own `+0x18` skeleton as the second table:
+
+| drawable | palette | to the body | to its own | extras | LOD |
+|---|---|---|---|---|---|
+| hoodie `0x6850` | 210 | 132 | 9 | 69 | 0 |
+| `0xd180` | 128 | 3 | 0 | 125 | 0 |
+| `0xd180` | 84 | 84 | 0 | **0** | 1 |
+| `0xe500` | 117 | 11 | 0 | 106 | 0 |
+| `0x8a50` | 174 | 109 | 8 | 57 | 0 |
+| `0x8a50` | 81 | 81 | 0 | **0** | 1 |
+| `0x63f0`, `0xb120`, `0x83f0` | 32-34 | all | 0 | **0** | 0 |
+
+Two things fall out:
+
+* **the extras are a cloth rig, and they are per garment.** The hoodie's 78 share only **16** with a
+  second garment's 125 — a small common core, not one rig reused;
+* **the LOD decides it.** Every LOD 1 palette binds completely to the body (84 of 84, 81 of 81, 32-34 of
+  32-34); the same asset's LOD 0 carries the cloth bones. So the extras are the simulation rig of the
+  high-detail garment, which is exactly what a shipping exporter resolves by giving them rest-pose
+  joints.
+
+Rest checks over all of them stay at `1e-6` m and better, including the palettes that are 98 % extras,
+which is the sign the binding is arithmetic-clean even where the names are missing.

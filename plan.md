@@ -38,6 +38,11 @@ extra influences stands where the mesh says).
 **Falsifier.** If a garment rigs *most* of its vertices to extras, the extras are the wrong model and
 the palette is being read wrong — that would send us back to the palette, not forward to the viewer.
 
+**Measured over eleven palettes.** LOD 1 always binds completely to the body (84/84, 81/81, 32-34);
+LOD 0 of the same assets carries the cloth rig, and garments share only a small core (the hoodie's 78
+share 16 with another's 125). So extras are per-garment cloth bones, and rest-pose joints are the right
+answer for them.
+
 **Outcome.** 132 bind to the female body, **9 to the drawable's own `+0x18` skeleton** (a pointer that
 is zero on characters and names a 9-bone rig on this garment), 69 become extras; rest check 1.22e-6 m
 over 11,244 vertices. The falsifier fired — 5,632 vertices are entirely on extras — and cleared: the
