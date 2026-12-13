@@ -11933,3 +11933,23 @@ say the vertex decode is consistent rather than plausible. The shape itself is a
 with rows of vertices — a cloth/canvas asset, not a body, which is what the box always said
 (5.2 × 4.6 m). The next mesh to decode is one whose box is person-shaped; the pipeline should not
 care, and if it does, that is the finding.
+
+### A person-shaped mesh decodes: 389 vertices, 644 triangles, and it looks like a body
+
+Following the sheet, the same dictionary's person-sized model (`levels.rpf 0x735bb8010`, model
+`0x46d0`, box `(-0.303, -0.382, -0.959) .. (0.303, 0.383, 0.959)` — 0.61 × 0.77 × 1.92 m, which is a
+person) decodes with the same three pieces:
+
+```
+blob at graphics 0x115FA0: 389 vertices (positions at 0x80, sections 128/3240/4796/6352)
+meshlets at graphics 0x10E4C0: 6 meshlets, 644 triangles, 495 remap entries, 0 dropped
+rage-formats mesh … -> handoff/meshes/levels-char3-person-389v.obj   (389 v, 644 f, uvs, normals)
+```
+
+Rendered from the OBJ, the silhouette is a tall, narrow body: shoulders, a torso that narrows at
+the waist, and legs — a low-LOD character, not noise and not a sheet. **The mesh pipeline is done**
+for the geometry that carries a blob: positions, UVs, normals and triangles, out to glTF/OBJ.
+
+What remains for a complete model is skinning (weights in slot 16, blend indices in slot 20, both
+already located) and the skeleton — which these character drawables do not store at `0x18`, so it is
+on the fragment resource that owns them.

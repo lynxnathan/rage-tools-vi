@@ -34,13 +34,16 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
        `0x60`, quantisation step at `0x70`, quantised positions at `0x80`; triangles are **meshlets**
        (descriptor table, 7-bit local indices, u16 remap). Decoded: 88,158 indices, all valid, max
        15,037 against 15,038 vertices.
-5. [ ] **The two non-global axes.** The third axis is a global quantisation (its `step × 65535` is the
-       drawable box's own span, exactly); the other two span 1/256 of the box, which is a per-meshlet
-       origin — the meshlet descriptor's remaining fields are where it most plausibly lives. A render
-       confirms: with the right per-axis base the silhouette stops streaking.
-6. [ ] **The skeleton**: the reference puts it at drawable `0x18`, but character drawables here have
-       zero there — it is likely on the fragment (yft), so look for fragment resources among the
-       level's dictionaries.
+5. [x] **Meshes decode end to end**: positions quantised against the model's own box, UVs, octahedral
+       normals and meshlet triangles. Verified on a 5.2 m sheet (29,386 triangles, no degenerate
+       triangle) and on a person-sized model (389 v, 644 f, a body in the render). Samples in
+       `handoff/meshes/`.
+6. [ ] **Skinning**: weights in slot 16 and blend indices in slot 20 (already located in the
+       declarations) into the mesh, then the bone palette the geometry names.
+7. [ ] **The skeleton**: drawable `0x18` is zero on these characters, so it is on the fragment that
+       owns them — find fragment resources among the level's dictionaries.
+8. [ ] **Materials and textures**: the shader group at drawable `0x10` and the texture tiling that
+       still blocks a picture.
 2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to
        collect a scene with props, not only street meshes.
 2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's
