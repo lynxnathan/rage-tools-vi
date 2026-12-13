@@ -22,9 +22,8 @@ fn main() {
             std::process::exit(2);
         }
         Some("scan") if args.len() == 3 => {
-            let archive = std::fs::read(&args[1]).expect("an archive");
             let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
-            if let Err(error) = scan::scan(&archive, &ranges) {
+            if let Err(error) = scan::scan(std::path::Path::new(&args[1]), &ranges) {
                 eprintln!("rage scan: {error}");
                 std::process::exit(1);
             }

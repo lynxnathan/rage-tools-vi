@@ -47,6 +47,27 @@ pub fn decode_stream(data: &[u8], start: usize, end: usize) -> Result<Vec<u8>, S
     range_extract::decode_chain(input, start).map(|(decoded, _)| decoded)
 }
 
+/// Decodes one stored stream by reading only its own bytes from a file.
+///
+/// The archive-as-bytes entry point reads the whole file, which is fine for the 0.5 GB
+/// archives in the repository and fatal for a 20 GB one: the scan tried to hold `story000`
+/// in memory and the machine ran out. This reads the range and nothing else.
+pub fn decode_stream_in(
+    file: &mut std::fs::File,
+    start: u64,
+    end: u64,
+) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    if end <= start {
+        return Err("empty stream range".into());
+    }
+    let length = usize::try_from(end - start).map_err(|_| "stream range too large")?;
+    file.seek(SeekFrom::Start(start)).map_err(|e| e.to_string())?;
+    let mut stored = vec![0u8; length];
+    file.read_exact(&mut stored).map_err(|e| e.to_string())?;
+    range_extract::decode_chain(&stored, start as usize).map(|(decoded, _)| decoded)
+}
+
 pub fn run(args: Vec<std::ffi::OsString>) -> Result<(), Box<dyn Error>> {
     if matches!(args.as_slice(), [help] if help == "--help" || help == "-h") {
         println!("{USAGE}");

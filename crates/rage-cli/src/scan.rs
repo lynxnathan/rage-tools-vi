@@ -20,7 +20,10 @@ struct Stored {
 /// The longest run of streams one resource is expected to take.
 const LONGEST: usize = 12;
 
-pub fn scan(archive: &[u8], ranges: &str) -> std::io::Result<()> {
+pub fn scan(archive: &std::path::Path, ranges: &str) -> std::io::Result<()> {
+    // The archive is read one stream at a time: a 20 GB archive does not fit in memory,
+    // and the whole-file read is what took the machine down on the first `story000` scan.
+    let mut file = std::fs::File::open(archive)?;
     let mut stored: Vec<Stored> = Vec::new();
     for (index, line) in ranges.lines().enumerate() {
         if index == 0 || !line.starts_with("zlib\t") {
@@ -49,20 +52,20 @@ pub fn scan(archive: &[u8], ranges: &str) -> std::io::Result<()> {
     let mut unexplained_bytes = 0usize;
     let mut pos = 0usize;
 
-    let decode = |archive: &[u8], at: usize| -> Option<Vec<u8>> {
+    let mut decode = |file: &mut std::fs::File, at: usize| -> Option<Vec<u8>> {
         let s = stored[at];
-        rage_rpf::decode_stream(archive, s.start, s.end).ok()
+        rage_rpf::decode_stream_in(file, s.start as u64, s.end as u64).ok()
     };
     let looks_like_system = rage_formats::open::starts_resource;
 
     while pos < stored.len() {
         let mut decoded: Vec<Vec<u8>> = Vec::new();
         let mut opened = None;
-        match decode(archive, pos) {
+        match decode(&mut file, pos) {
             Some(first) if looks_like_system(&first) => {
                 decoded.push(first);
                 for len in 2..=LONGEST.min(stored.len() - pos) {
-                    let Some(bytes) = decode(archive, pos + len - 1) else {
+                    let Some(bytes) = decode(&mut file, pos + len - 1) else {
                         break;
                     };
                     decoded.push(bytes);
