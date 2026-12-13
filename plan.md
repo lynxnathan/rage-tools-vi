@@ -30,11 +30,15 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
        BLENDINDICES0-3, COLOR0-3, TEXCOORD0-23), drawable/model/geometry/vertex-buffer/index-buffer
        offsets, and the skeleton (0x70: bones 0x20 with tags at 0x44, transforms 0x30, parents 0x38,
        count 0x5E). Where this title's fields move is tabulated there.
-4. [ ] **Crack the vertex stream.** The declaration describes a structure-of-arrays layout whose bytes
-       are not floats, half-floats or integers under any stride tried; `0x1601` beside the offsets and
-       an eight-byte first slot point at compression. The triangle test (indices must make
-       non-degenerate triples) is the check a candidate decode has to pass.
-5. [ ] **The skeleton**: the reference puts it at drawable `0x18`, but character drawables here have
+4. [x] **The vertex stream is a mesh blob**: `0x4042` + a 23-entry stream table, position base at
+       `0x60`, quantisation step at `0x70`, quantised positions at `0x80`; triangles are **meshlets**
+       (descriptor table, 7-bit local indices, u16 remap). Decoded: 88,158 indices, all valid, max
+       15,037 against 15,038 vertices.
+5. [ ] **The two non-global axes.** The third axis is a global quantisation (its `step × 65535` is the
+       drawable box's own span, exactly); the other two span 1/256 of the box, which is a per-meshlet
+       origin — the meshlet descriptor's remaining fields are where it most plausibly lives. A render
+       confirms: with the right per-axis base the silhouette stops streaking.
+6. [ ] **The skeleton**: the reference puts it at drawable `0x18`, but character drawables here have
        zero there — it is likely on the fragment (yft), so look for fragment resources among the
        level's dictionaries.
 2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to

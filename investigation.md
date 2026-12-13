@@ -11882,3 +11882,34 @@ magnitude smaller than any metre-scale mesh can use, so only the third is applie
 
 **Open:** the other streams' formats (`0x26, 0x21, 0x28, 0x25, 0x27`) and the meshlet triangle
 decode. SixNG has both; the next pass reads its tables and writes our own.
+
+### The position quantisation, measured: one axis is global, two are not
+
+The blob header's base and step are real, and the third axis is exact. Three blobs of the same
+character dictionary, with their per-axis `step × 65535` beside the drawable's own box span
+`(5.247, 4.570, 2.519)`:
+
+```
+blob 0   15,038 vertices   base (-2.664, -2.271, -1.205)   step x 65535: (0.0205, 0.0179, 2.5195)
+blob 1   10,582 vertices   base (-16.783, -12.372, -4.289) step x 65535: (0.1492, 0.0959, 10.3364)
+blob 2      389 vertices   base (-0.959, -0.382, -0.303)   step x 65535: (0.0075, 0.0030, 0.6064)
+```
+
+`blob 0`'s third axis reproduces the drawable box's own z span exactly (**2.5195**), and the stored
+base is the box's minimum corner. So the third component is a **global** quantisation of the axis
+with the largest extent — SixNG's "the encoder puts the flattest axis in the 16-bit z slot and
+rotates the others cyclically" in action.
+
+The other two axes span **1/256 of the box** (0.0205 × 256 = 5.25 = the box's x span; 0.0179 × 256 =
+4.58 = its y span). That is not a precision a per-vertex quantiser would choose: it is the signature
+of a **per-meshlet origin** — the vertex stores a fine offset inside a cell 1/256 of the box wide,
+and the cell is named somewhere else, most plausibly in the meshlet descriptor (16 bytes: `u32` at
++0, `u16` remap start at +4, `u16` triangle start at +6, eight more bytes).
+
+The triangles themselves are fully solved: decoding the meshlet buffer at `0xa9380` of that
+dictionary gives 88,158 indices, **every one valid**, with a maximum of **15,037** against the
+blob's 15,038 vertices — an exact match, which is the strongest confirmation the format has had.
+
+**Next**: the meshlet descriptor's other fields as the per-meshlet origin (or a second quantisation
+table beside the blob). Rendering will confirm it: with the per-meshlet base the silhouette stops
+being horizontal streaks.
