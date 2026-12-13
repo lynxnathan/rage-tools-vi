@@ -7,6 +7,7 @@
 pub mod obj;
 pub mod window;
 pub mod render;
+pub mod tint;
 
 use render::{Camera, Image};
 

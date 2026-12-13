@@ -147,3 +147,31 @@ tint        (none — this item sets no rows, so its colour comes from its layer
 Two useful facts: the item's own **colour tag is `olive`**, and an item may legitimately carry *no*
 tint — so a correct reader reports "no stored colour" rather than inventing one, exactly as SixNG's
 notes say (only 39 % of tagged items resolve a tint at all).
+
+## Baked, on screen, in the window
+
+`apps/rage-view` bakes the mask against a palette and shows the result live:
+
+```
+rage-view hoodiezip_fr1_002_7d41d010.obj --albedo hood-albedo.raw \
+          --tint-palette handoff/tint/palettes/ped_tint_vstation_generic.png \
+          --tint-rows 69,69,69 --window
+```
+
+One mask, three palette rows, three garments — `handoff/tint/tint-rows-olive-red-blue.png`:
+
+| rows | palette colour | garment |
+|---|---|---|
+| `69,69,69` | `(94,123,58)` | olive |
+| `120,120,120` | `(162,62,53)` | red |
+| `180,180,180` | `(31,160,202)` | blue |
+| `22,22,18` | `(236,216,194)` cream | the cream try (a different item's rows) |
+
+The mask never changed: only which row of the palette each texel samples. That is the whole
+customisation model in one picture, and it is now the viewer's default path when a palette and rows are
+given.
+
+Two notes on what the viewer is and is not: it is a **rasterizer preview**, so lighting is a
+placeholder (real-time ray tracing is a later stage that will reuse the same scene), and its
+**supersampling is not the game's anti-aliasing** — the title resolves in shaders (temporal and
+upscalers), which is why it carries no MSAA setting at all.

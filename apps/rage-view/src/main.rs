@@ -7,6 +7,19 @@
 use rage_view::render::{render, Corner, Paint};
 use rage_view::{frame, obj, read_raw, write_png, Look};
 
+/// Colours a mask with a tint palette when both are given; otherwise the texture stands as it is.
+fn baked(texture: Option<rage_view::render::Image>, palette: &Option<String>, rows: Option<[u8; 3]>) -> Option<rage_view::render::Image> {
+    let texture = texture?;
+    let (Some(path), Some(rows)) = (palette.as_deref(), rows) else {
+        return Some(texture);
+    };
+    let Some(palette) = rage_view::tint::read_palette(path) else {
+        eprintln!("rage-view: {path}: not a palette this reader understands");
+        return Some(texture);
+    };
+    Some(rage_view::tint::bake(&texture, &palette, rows))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The model is optional: `--archive` supplies the triangles instead.
@@ -28,6 +41,8 @@ fn main() {
     let mut store_dirs: Vec<std::path::PathBuf> = Vec::new();
     let mut slot: Option<usize> = None;
     let mut show_window = false;
+    let mut tint_palette: Option<String> = None;
+    let mut tint_rows: Option<[u8; 3]> = None;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
     while index < args.len() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
@@ -61,6 +76,13 @@ fn main() {
             "--window" => {
                 show_window = true;
                 index -= 1; // a flag with no value
+            }
+            "--tint-palette" => tint_palette = Some(value),
+            "--tint-rows" => {
+                let rows: Vec<u8> = value.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+                if rows.len() == 3 {
+                    tint_rows = Some([rows[0], rows[1], rows[2]]);
+                }
             }
             "--slot" => slot = value.parse().ok(),
             "--stores" => {
@@ -225,7 +247,7 @@ fn main() {
             }
             let paint = Paint {
                 tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
-                texture: chosen_texture,
+                texture: baked(chosen_texture, &tint_palette, tint_rows),
                 normal: normal_map,
             };
             let yaw = look.yaw.unwrap_or(0.6);
@@ -275,7 +297,7 @@ fn main() {
 
     let paint = Paint {
         tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
-        texture: look.albedo.as_deref().and_then(read_raw),
+        texture: baked(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows),
         normal: look.normal.as_deref().and_then(read_raw),
     };
     if look.albedo.is_some() && paint.texture.is_none() {
