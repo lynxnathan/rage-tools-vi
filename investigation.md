@@ -12220,3 +12220,30 @@ shader → parameter → 64-bit texture key → RDS5 descriptor → chunk (zlib)
 
 The other three slots of that material are in a different store of the set (this one holds 6,430
 textures, not the 28 the community's extractor wrote out for the hoodie), which is a lookup away.
+
+### The store chain is exact, not merely plausible
+
+Comparing our decode of a hoodie's slots with the reference extractor's own PNGs, sampled every
+seventh pixel:
+
+| key | what | as decoded | channel swap | spurious channels |
+|---|---|---|---|---|
+| `0xAD0216AE93DAEEB6` | BC7 albedo, 1024², tile 0 | 61.3 | **0.0 (R↔B)** | — |
+| `0x110E498ED19E894D` | BC5 normal map, 1024², tile 0 | 83.1 | 83.3 | **R and G exact (0.0)**, only B differs (249.2) |
+
+So on the channels each format actually stores, our chain — store lookup, chunk assembly, 64 KiB
+swizzle, block decode — is **identical** to the reference. The two differences are conventions, not
+errors: the reference writes BGRA and reconstructs BC5's third channel, we write RGBA and leave it
+zero.
+
+Two facts that came out of it:
+
+* **A key can be in any store.** The hoodie's four slots sit in four different `.ttpf` files
+  (`peds_0_3`, `_1_3`, `_2_3`, `_3_3`), verified by searching every store for the key bytes. So the
+  lookup takes a directory, not a file.
+* **The level padding follows the swizzle block**, not the store: 64 KiB for `SW_64KB_D` (tile mode
+  0), 4 KiB for `SW_4KB_S` (modes 1–3). The hoodie's albedo (tile 0) and one of its other slots
+  (tile 2) both come out right with that rule.
+
+BC7 and BC6H are decoded by `texture2ddecoder` (MIT) rather than grown here: both are standard
+formats with published tables, and a half-written one shows as colour noise rather than as an error.

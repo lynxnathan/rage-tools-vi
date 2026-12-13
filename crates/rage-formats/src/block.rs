@@ -19,6 +19,10 @@ pub enum Kind {
     Bc4,
     /// BC5: 16 bytes a block, two BC4 channels (red and green).
     Bc5,
+    /// BC6H: 16 bytes a block of half-float colour, unsigned endpoints.
+    Bc6,
+    /// BC7: 16 bytes a block, eight modes with partitions and index sets.
+    Bc7,
     /// Uncompressed RGBA8, a pixel at a time.
     Rgba8,
     /// A kind this decoder does not write.
@@ -36,6 +40,8 @@ impl Kind {
             76..=78 => Kind::Bc3,
             79..=81 => Kind::Bc4,
             82..=84 => Kind::Bc5,
+            94 | 95 => Kind::Bc6,
+            97..=99 => Kind::Bc7,
             28 | 29 | 74 => Kind::Rgba8,
             _ => Kind::Unnamed,
         }
@@ -45,7 +51,7 @@ impl Kind {
     pub fn block_bytes(self) -> usize {
         match self {
             Kind::Bc1 | Kind::Bc4 => 8,
-            Kind::Bc3 | Kind::Bc5 => 16,
+            Kind::Bc3 | Kind::Bc5 | Kind::Bc6 | Kind::Bc7 => 16,
             Kind::Rgba8 => 16,
             Kind::Unnamed => 0,
         }
@@ -110,6 +116,23 @@ pub fn decode(kind: Kind, data: &[u8], width: u32, height: u32) -> Decoded {
                             image.rgba[out..out + 4].copy_from_slice(&pixels[y * 4 + x]);
                         }
                     }
+                }
+            }
+        }
+        // BC6H and BC7 are handed to a written decoder rather than grown here: both are
+        // standard block formats with published tables, and a half-written one shows as colour
+        // noise rather than as an error.
+        Kind::Bc6 | Kind::Bc7 => {
+            let mut pixels = vec![0u32; width as usize * height as usize];
+            let decoded = if kind == Kind::Bc7 {
+                texture2ddecoder::decode_bc7(data, width as usize, height as usize, &mut pixels)
+            } else {
+                texture2ddecoder::decode_bc6(data, width as usize, height as usize, &mut pixels, false)
+            };
+            if decoded.is_ok() {
+                for (at, pixel) in pixels.iter().enumerate() {
+                    let rgba = pixel.to_le_bytes();
+                    image.rgba[at * 4..at * 4 + 4].copy_from_slice(&rgba);
                 }
             }
         }

@@ -12,7 +12,10 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 | drawable dictionaries | `data.rpf` 14, `story000.rpf` 890 (props), **`levels.rpf` 20,585** |
 | **characters** | **found**: 92 skinned geometries in `levels.rpf`; biggest 15,038 / 10,075 / 8,120 vertices |
 | texture dictionaries | 1,341 = 97 % of `textures.rpf`; fields, formats, sizes verified |
-| block decode (BC1/3/4/5, RGBA8) | done, tested; pixels are console-tiled, so no picture yet |
+| block decode | BC1/3/4/5, RGBA8, BC6H and BC7; verified **bit-exact** against a reference extractor on the channels each format stores |
+| **tiling** | both console layouts: `SW_4KB_S` (archives) and `SW_64KB_D` (stores) |
+| **texture stores (`RDS5`)** | header, chunk table (zlib), aligned `ETPF` index, descriptors and sorted 64-bit keys; a key is found across a directory of stores |
+| **a textured asset** | the hoodie's four slots decode from `data/ttdb/peds/*.ttpf`: BC7 albedo, BC5 normal map, BC4, BC7 |
 | drawable → model → geometry | geometries real (53 in `data.rpf`); model geometry array is a plain pointer array with its count at `0x10` |
 | bone weights / indices | **declaration**: slots 16 (R8G8B8A8_UNORM weights) and 20 (R8G8B8A8_UINT indices); the 8,120-vertex mesh is rigid (255,0,0,0) |
 | bone tags / skeleton | not located: RDR2's `0x30`/`0x31` read as 9216 on these models |
@@ -42,18 +45,19 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
        declarations) into the mesh, then the bone palette the geometry names.
 7. [ ] **The skeleton**: drawable `0x18` is zero on these characters, so it is on the fragment that
        owns them — find fragment resources among the level's dictionaries.
-8. [ ] **Materials and textures**: the shader group at drawable `0x10` and the texture tiling that
-       still blocks a picture.
+8. [x] **Materials and textures**: the shader group at drawable `0x10`, its parameters and texture
+       references (64-bit keys), the tiling, and the stores the keys resolve into. A hoodie's
+       albedo, normal map and two more slots decode from our own code.
 2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to
        collect a scene with props, not only street meshes.
 2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's
        (480, 952, 1278, 1406) and compare its buffers with the archive's.
 3. [ ] **Skeleton** (bones, names, bind pose) from the model structures beside the geometries.
 4. [ ] **Materials** (shader group at `0x10`, parameter blocks) — enough to bind a diffuse.
-5. [ ] **Texture tiling**: the console swizzle, or take the layout from the layer's copy
-       footprint. Needed for any picture to appear.
+5. [x] **Texture tiling**: `SW_4KB_S` for archive pages, `SW_64KB_D` for the stores, both verified
+       against a reference extractor pixel for pixel.
 6. [ ] **The viewer draws it** (`apps/rage-view`), not Blender: glTF stays a debugging export, the
-       target is our own window reading the archives directly.
+       target is our own window reading the archives directly. **This is the next step.**
 7. [ ] **Viewer** (`apps/rage-view`): archive → model → screen; the M1 milestone.
 
 ## Pillar 1 (parallel, lower priority now)

@@ -173,22 +173,47 @@ fn main() {
         }
         Some("ttdb") if args.len() == 4 => {
             let hash = u64::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("hash");
-            let mut store = rage_formats::ttdb::Store::open(std::path::Path::new(&args[1]))
-                .unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
-            let texture = store.texture(hash).unwrap_or_else(|| {
-                eprintln!("rage-formats: store holds {} textures, none {hash:#018x}", store.len());
+            // A key can sit in any store of the set: a hoodie's four slots are spread over four
+            // different `.ttpf` files. Give a directory and the store is found.
+            let path = std::path::Path::new(&args[1]);
+            let mut paths: Vec<std::path::PathBuf> = if path.is_dir() {
+                let mut found: Vec<std::path::PathBuf> = std::fs::read_dir(path)
+                    .expect("that directory")
+                    .filter_map(|e| e.ok().map(|e| e.path()))
+                    .filter(|p| p.extension().is_some_and(|e| e == "ttpf"))
+                    .collect();
+                found.sort();
+                found
+            } else {
+                vec![path.to_path_buf()]
+            };
+            let mut opened = None;
+            for candidate in paths.drain(..) {
+                let Ok(mut store) = rage_formats::ttdb::Store::open(&candidate) else {
+                    continue;
+                };
+                if let Some(texture) = store.texture(hash) {
+                    opened = Some((store, texture, candidate));
+                    break;
+                }
+            }
+            let Some((mut store, texture, from)) = opened else {
+                eprintln!("rage-formats: none of those stores holds {hash:#018x}");
                 std::process::exit(1);
-            });
+            };
             let block_bytes = match texture.dxgi_format {
-                71 | 72 | 80 | 81 => 8u32,
+                70..=72 | 79..=81 => 8u32,
                 _ => 16,
             };
+            // The store pads levels to its swizzle block: 64 KiB for `SW_64KB_D` (tile mode 0),
+            // 4 KiB for the `SW_4KB_S` modes.
+            let block = if texture.tile_mode == 0 { 0x10000usize } else { 0x1000 };
             let chain = rage_formats::swizzle::levels_blocked(
                 texture.width,
                 texture.height,
                 texture.mips,
                 block_bytes,
-                0x10000,
+                block,
             );
             let level = *chain.last().expect("a level");
             let level_bytes = level.blocks_x as usize * level.blocks_y as usize * block_bytes as usize;
@@ -212,8 +237,15 @@ fn main() {
             out.extend_from_slice(&image.rgba);
             std::fs::write(&args[3], &out).expect("the raw image");
             println!(
-                "ttdb: {hash:#018x} {}x{} format {} kind {kind:?} mips {} tile {} page {} -> {}",
-                texture.width, texture.height, texture.dxgi_format, texture.mips, texture.tile_mode, texture.page, args[3]
+                "ttdb: {hash:#018x} {}x{} format {} kind {kind:?} mips {} tile {} page {} {}{}",
+                texture.width,
+                texture.height,
+                texture.dxgi_format,
+                texture.mips,
+                texture.tile_mode,
+                texture.page,
+                from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                format!(" -> {}", args[3])
             );
         }
         Some("materials") if args.len() >= 4 => {
