@@ -153,6 +153,41 @@ take, and it is what the community's PBR classifications are for.
 
 - [ ] coverage command is written (`rage scan`); extend it to packs and content types with a
       one-word reason per gap.
+## The product: load → modify → save → in game
+
+Everything format-side that this project needs is largely present in the community's tools (SixNG
+reads models, textures, tint palettes, clothskins, animations; the Leonida docs specify them; openrage
+writes RPF9 under MIT). Re-deriving each reader is not the product. **The product is the loop the
+others do not have:**
+
+```
+load a resource      decode it our way (or take a community tool's output as the fact)
+modify it            a texture's mask, a tint palette row, a mesh, a material constant
+save it              re-encode to the same layout and write it back
+boom, in game        the title draws the change
+```
+
+What is already in place for it:
+
+| piece | state |
+|---|---|
+| in-place stream replacement | **works**: `tools/rage.py mod` re-zlibs a new payload into the room a stored stream already occupies, and re-inflating proves it (`tests/test_mod_roundtrip.py`, `rage e2e`) |
+| resource → streams | `rage resource` (the split the parse chose) |
+| stores | `ttdb` reads them; writes are not implemented |
+| textures | read (BC1/3/4/5/6/7, swizzles, tilt) — **no encoder** yet |
+| tint palettes | law known (`docs/reference/ped-tinting.md`), table not found yet |
+| archive write | none; openrage (MIT) and vicerpf both do it, and vicerpf documents that a badly placed resource makes the game refuse the asset |
+
+So the first honest loop is the **tint palette**, because it needs no block encoder: a palette is plain
+colours, editing one is a few bytes, and re-encoding a stream is the piece we already have. Order:
+
+1. **find the tint palette table** (wardrobe / appearance data) and verify it against a garment we can
+   also render;
+2. **patch one palette entry** and re-encode the stream — written to a *copy* of the archive first;
+3. **swap the copy in** for one launch and look at the garment; that is the loop, proven;
+4. only then the harder ones: texture re-encoding (needs a BCn encoder) and mesh edits (needs the
+   stream layout written back).
+
 ## The two goals
 
 1. **Extraction we can defend.** Prove that everything we said was encrypted really is
