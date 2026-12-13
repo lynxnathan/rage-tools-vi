@@ -206,9 +206,14 @@ pub fn classify(r: &Resource, pointer: Pointer) -> Option<Buffer> {
     let word = r.u16_at(pointer, 0x0C)?;
     let data = Pointer::decode(r.u64_at(pointer, 0x18)?)?;
     // A vertex buffer declares itself: its layout repeats its count and stride.
-    let declaration = Pointer::decode(r.u64_at(pointer, 0x38).unwrap_or(0))
-        .and_then(|at| layout_at(r, at).ok())
-        .filter(|layout| {
+    // The declaration can sit at any of the buffer's pointer words: gen9 puts it at 0x38,
+    // this title has already moved such fields once. A declaration that agrees with the
+    // buffer's own count and stride is the evidence, wherever its pointer is.
+    let declaration = (0x20..=0x48)
+        .step_by(8)
+        .filter_map(|offset| Pointer::decode(r.u64_at(pointer, offset).unwrap_or(0)))
+        .filter_map(|at| layout_at(r, at).ok())
+        .find(|layout| {
             layout.consistent() && layout.vertex_count == count && layout.stride == word && count > 0
         });
     if let Some(layout) = declaration {

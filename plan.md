@@ -3,10 +3,39 @@
 Live check/todo list. Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
 
-Rewritten 2026-12-12. The previous list (format archaeology, boot thread) is not thrown away:
-the checks that still supply this plan are carried at the bottom, and the rest lives on in the
-journal.
+## Where we stand (2026-12-13)
 
+| what | state |
+|---|---|
+| archives, streams, pages | done: `rage scan` over any archive, leftovers named by offset |
+| resource assembly | done: parse-as-check (`open_run_checked`), multi-stream graphics (`graphics_reach`) |
+| drawable dictionaries | done: 14 found in `data.rpf`, trees read (LODs → models → geometries → `grcFvf`) |
+| texture dictionaries | done: 1,341 = 97 % of `textures.rpf`; fields, formats, sizes verified |
+| block decode (BC1/3/4/5, RGBA8) | done, tested; **pixels are console-tiled**, so no picture yet |
+| glTF writer | done, tested; waiting for vertices |
+| **mesh vertex data** | **not located**: no vertex buffer exists anywhere in the dictionary's system page (whole-segment scan: 0 candidates), and the declared arrays are not in the graphics segment |
+| runtime capture (VIctory) | **works**: `VICTORY_GEOMETRY_BYTES` reads title memory via the kernel; stride-48 world meshes captured with `float3 pos, float3 pos, u32 normal, float2 uv` |
+| runtime, GPU-driven path | most world draws bind **no vertex buffer**, only a root view — the mesh is read by shaders |
+| skeleton, materials, viewer | untouched |
+
+## Todo, in order
+
+1. [ ] **Dump a GPU-driven draw's view buffer** and find a mesh in it (the capture now writes
+       `draw-<n>-view0.bin`; one was taken on the last run). If a 229×24 or 64×28 mesh appears,
+       the archive declaration is confirmed and the vertex question closes.
+2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's
+       (480, 952, 1278, 1406) and compare its buffers with the archive's.
+3. [ ] **Skeleton** (bones, names, bind pose) from the model structures beside the geometries.
+4. [ ] **Materials** (shader group at `0x10`, parameter blocks) — enough to bind a diffuse.
+5. [ ] **Texture tiling**: the console swizzle, or take the layout from the layer's copy
+       footprint. Needed for any picture to appear.
+6. [ ] **glTF with one mesh + one texture** out of an archive, viewed in Blender.
+7. [ ] **Viewer** (`apps/rage-view`): archive → model → screen; the M1 milestone.
+
+## Pillar 1 (parallel, lower priority now)
+
+- [ ] coverage command is written (`rage scan`); extend it to packs and content types with a
+      one-word reason per gap.
 ## The two goals
 
 1. **Extraction we can defend.** Prove that everything we said was encrypted really is
