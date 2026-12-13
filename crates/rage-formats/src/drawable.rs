@@ -108,7 +108,10 @@ pub struct VertexBuffer {
     pub count: u32,
     pub stride: u16,
     pub data: Pointer,
-    pub layout: Layout,
+    /// The declaration this buffer points at, when it carries one. A **mesh blob** carries its
+    /// own section table instead, so it has none — and saying so is what keeps the reader from
+    /// reading the nearest structure as a declaration.
+    pub layout: Option<Layout>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,8 +122,23 @@ pub struct IndexBuffer {
     pub data: Pointer,
 }
 
+/// The meshlet stream a geometry draws its triangles from.
+///
+/// It is two hops from the geometry: a descriptor at `+0x40` states the meshlet count and the
+/// triangle count, and points at the buffer structure that holds the bytes. The head of those
+/// bytes repeats both numbers, which is the check that keeps this from being a guess.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Meshlets {
+    pub count: u16,
+    pub triangles: u32,
+    pub remap: u32,
+    pub data: Pointer,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Geometry {
+    /// Where the structure starts in the system segment, so a diagnostic can point at it.
+    pub at: usize,
     /// The buffer that declares itself one. `None` is a real answer here: a mesh whose
     /// vertex bytes are streamed in another resource has no vertex buffer to find, and
     /// saying so is better than reading the nearest structure as if it were one.
@@ -131,6 +149,8 @@ pub struct Geometry {
     pub layout: Option<Layout>,
     /// What the geometry states about the two, to check them against.
     pub declared: Declared,
+    /// The meshlet stream its triangles come from.
+    pub meshlets: Option<Meshlets>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -211,6 +231,18 @@ pub fn classify(r: &Resource, pointer: Pointer) -> Option<Buffer> {
     let count = r.u32_at(pointer, 0x08)?;
     let word = r.u16_at(pointer, 0x0C)?;
     let data = Pointer::decode(r.u64_at(pointer, 0x18)?)?;
+    // What the buffer's own bytes say beats what its counts say. A vertex stream written as a
+    // mesh blob starts with `0x4042` and carries its section table inside itself; that magic is
+    // the one thing about these buffers that does not move between containers.
+    let magic = r.at(data, 4).map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+    if magic == Some(0x4042) {
+        let layout = (0x20..=0x48)
+            .step_by(8)
+            .filter_map(|offset| Pointer::decode(r.u64_at(pointer, offset).unwrap_or(0)))
+            .filter_map(|at| layout_at(r, at).ok())
+            .find(|layout| layout.consistent());
+        return Some(Buffer::Vertex(VertexBuffer { count, stride: word, data, layout }));
+    }
     // A vertex buffer declares itself: its layout repeats its count and stride.
     // The declaration can sit at any of the buffer's pointer words: gen9 puts it at 0x38,
     // this title has already moved such fields once. A declaration that agrees with the
@@ -227,7 +259,7 @@ pub fn classify(r: &Resource, pointer: Pointer) -> Option<Buffer> {
             count,
             stride: word,
             data,
-            layout,
+            layout: Some(layout),
         }));
     }
     // An index buffer needs an index width and bytes it can hold.
@@ -253,9 +285,31 @@ pub fn classify(r: &Resource, pointer: Pointer) -> Option<Buffer> {
 /// buffer to agree with its own declaration or to hold indices that fit. The counts the
 /// geometry itself declares are kept beside the buffers, as evidence to check the pair
 /// against rather than to trust.
+fn meshlets(r: &Resource, descriptor: Pointer) -> Option<Meshlets> {
+    // The descriptor states the meshlet and triangle counts as `u16`s at 0x08 and 0x0A; the
+    // stream's own head repeats them, and states the remap count the descriptor does not.
+    let count = r.u16_at(descriptor, 0x08)?;
+    let triangles = u32::from(r.u16_at(descriptor, 0x0A)?);
+    if count == 0 || triangles == 0 || count > 8192 {
+        return None;
+    }
+    let buffer = Pointer::decode(r.u64_at(descriptor, 0x00)?)?;
+    let data = Pointer::decode(r.u64_at(buffer, 0x18)?)?;
+    // The bytes state the same two numbers; a descriptor pointing anywhere else is not this.
+    let head = r.at(data, 12)?;
+    let stored_count = u16::from_le_bytes([head[0], head[1]]);
+    let stored_triangles = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
+    if stored_count != count || stored_triangles != triangles {
+        return None;
+    }
+    let remap = u32::from_le_bytes([head[8], head[9], head[10], head[11]]);
+    Some(Meshlets { count, triangles, remap, data })
+}
+
 fn geometry(r: &Resource, pointer: Pointer) -> Result<Geometry> {
     let mut vertex = None;
     let mut index = None;
+    let mut meshlet_stream = None;
     for offset in (0x08..0x98).step_by(8) {
         let Some(at) = Pointer::decode(r.u64_at(pointer, offset).unwrap_or(0)) else {
             continue;
@@ -265,6 +319,9 @@ fn geometry(r: &Resource, pointer: Pointer) -> Result<Geometry> {
             Some(Buffer::Index(buffer)) if index.is_none() => index = Some(buffer),
             _ => {}
         }
+        if meshlet_stream.is_none() {
+            meshlet_stream = meshlets(r, at);
+        }
     }
     let declared = Declared {
         indices: r.u32_at(pointer, 0x58),
@@ -273,7 +330,7 @@ fn geometry(r: &Resource, pointer: Pointer) -> Result<Geometry> {
         stride: r.u16_at(pointer, 0x70),
     };
     let layout = match &vertex {
-        Some(buffer) => Some(buffer.layout.clone()),
+        Some(buffer) => buffer.layout.clone(),
         None => (0x08..0x98)
             .step_by(8)
             .filter_map(|offset| Pointer::decode(r.u64_at(pointer, offset).unwrap_or(0)))
@@ -286,7 +343,7 @@ fn geometry(r: &Resource, pointer: Pointer) -> Result<Geometry> {
             what: "geometry names no buffer and no declaration".into(),
         });
     }
-    Ok(Geometry { vertex, index, layout, declared })
+    Ok(Geometry { at: pointer.offset, vertex, index, layout, declared, meshlets: meshlet_stream })
 }
 
 /// The counts a geometry states, for checking the buffers it points at.
@@ -384,16 +441,21 @@ fn models(r: &Resource, pointer: Pointer) -> Result<Vec<Model>> {
                     geometry(r, at)
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let bounds = {
-                let minimum = (0..3).map(|axis| r.f32_at(model, 0x18 + axis * 4)).collect::<Option<Vec<f32>>>();
-                let maximum = (0..3).map(|axis| r.f32_at(model, 0x24 + axis * 4)).collect::<Option<Vec<f32>>>();
-                match (minimum, maximum) {
-                    (Some(minimum), Some(maximum)) if minimum.iter().chain(maximum.iter()).all(|v| v.is_finite()) => {
-                        Some(([minimum[0], minimum[1], minimum[2]], [maximum[0], maximum[1], maximum[2]]))
-                    }
-                    _ => None,
-                }
-            };
+            // The model's box is a *pointer* at 0x18, not inline: the block it names opens with
+            // the minimum corner in three floats, the maximum corner in three more at 0x10, and
+            // goes on with the meshlet descriptor at 0x20. Reading the box at 0x18 in place gave
+            // pointer-shaped numbers, and a quantiser scaled against those lands nowhere.
+            let bounds = Pointer::decode(r.u64_at(model, 0x18).unwrap_or(0)).and_then(|box_at| {
+                let corner = |offset: usize| -> Option<[f32; 3]> {
+                    Some([
+                        r.f32_at(box_at, offset)?,
+                        r.f32_at(box_at, offset + 4)?,
+                        r.f32_at(box_at, offset + 8)?,
+                    ])
+                };
+                let (minimum, maximum) = (corner(0x00)?, corner(0x10)?);
+                minimum.iter().chain(maximum.iter()).all(|v| v.is_finite()).then_some((minimum, maximum))
+            });
             Ok(Model { geometries, shaders, bone_tags, skinned, bone_hashes, bounds })
         })
         .collect()

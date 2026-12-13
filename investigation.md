@@ -12286,3 +12286,46 @@ checks that already exist elsewhere in the crate:
 
 The journal's meshes were decoded from offsets taken by hand; this pass is what turns that into the
 path the viewer needs.
+
+### Archive to picture, with no offsets typed by hand
+
+Three findings closed the walk from an archive offset to a drawn model.
+
+**1. The split is the resource's, not the extractor's.** `rage resource <archive> <ranges> <start>
+<sys> <gfx>` inflates the streams at `start` and lets `open_run_checked` decide where the system
+segment ends, growing the run while `graphics_reach` says the resource names bytes it does not hold.
+On `levels.rpf 0x735bb8010` that is **3 streams** (system `0x5910`, graphics `0x119900`) — the
+hand-extracted pair was `0x110000` of graphics, `8,192` bytes short, which is why every geometry's
+index pointer looked out of range.
+
+**2. A buffer is what its bytes say.** On this dictionary the geometry's "index" pointer names a
+**mesh blob** (`0x4042`) exactly as its vertex pointer does; the earlier rule ("u16@0x0C is 2 or 4 and
+the bytes fit") called both of them index buffers. `classify` now looks at the data first: `0x4042`
+means a mesh blob, and such a buffer carries **no declaration of its own** (`VertexBuffer.layout` is
+now an `Option`) because the blob's section table is the declaration.
+
+**3. Triangles come from a meshlet descriptor two hops away.** The geometry's pointer at `+0x40`
+names a block that opens with the meshlet buffer's structure pointer, and states the counts as `u16`s:
+meshlets at `+0x08` and triangles at `+0x0A`. The stream's head repeats both (`u16` count, `u16`
+`0x8000`, `u32` triangles, `u32` remap) — that repetition is the check that keeps this from being a
+guess, and it holds on all eight geometries of the test dictionary.
+
+**4. The model's box is a pointer, not a field.** `model + 0x18` names a block whose first three
+floats are the minimum corner and the next three (at `+0x10`) the maximum; reading the box in place at
+`0x18` produced pointer-shaped numbers, and a quantiser scaled against those puts every vertex
+nowhere. With it fixed, the 389-vertex person's box reads back as `(-0.303, -0.382, -0.959) ..
+(0.303, 0.383, 0.959)` — the same figures the journal recorded by hand.
+
+The eight geometries of `levels.rpf 0x735bb8010`, all built by `rage-formats scene` with nothing typed
+by hand:
+
+```
+    49 v     67 tri    blob 0x1184e0  meshlets 0x119600   box 1.70 x 3.95 x 0.99
+15,038 v 29,386 tri   blob 0x0       meshlets 0xa9380    box 5.25 x 4.57 x 2.52   (the cloth)
+   389 v    644 tri   blob 0x115fa0  meshlets 0x10e4c0   box 0.61 x 0.77 x 1.92   (the person)
+ 3,327 v  1,941 tri   ...  394 v 564 tri   ...  5,354 v   ...  10,582 v 6,874 tri   ...   74 v 104 tri
+35,207 vertices, 42,745 triangles, 0 dropped
+```
+
+Rendered by `apps/rage-view`: `handoff/meshes/scene-389v-person.png` (a body, 644 triangles) and
+`handoff/meshes/scene-15038v-cloth.png` (a garment, 29,386 triangles).

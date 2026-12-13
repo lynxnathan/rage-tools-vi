@@ -57,7 +57,19 @@ fn main() {
                                     println!("      declared {:?}", geometry.declared);
                                     continue;
                                 };
-                                let elements = vertex.layout.elements();
+                                let layout = vertex.layout.clone().unwrap_or_else(|| {
+                                    // A mesh blob has no separate declaration; the drawable's
+                                    // listing still prints what the buffer states about itself.
+                                    rage_formats::Layout {
+                                        offsets: [0; 52],
+                                        sizes: [0; 52],
+                                        formats: [0; 52],
+                                        soa: true,
+                                        stride: vertex.stride,
+                                        vertex_count: vertex.count,
+                                    }
+                                });
+                                let elements = layout.elements();
                                 println!(
                                     "    geometry {g}: {}{} vertices stride {}, declared {:?} agree {}, \
                                      {} elements {}, data {:#x}, indices {}",
@@ -73,7 +85,7 @@ fn main() {
                                             "{}:{}/{}@{}",
                                             e.slot,
                                             e.format,
-                                            vertex.layout.sizes[e.slot],
+                                            layout.sizes[e.slot],
                                             e.offset
                                         ))
                                         .collect::<Vec<_>>()
@@ -265,6 +277,7 @@ fn main() {
                 None => vec![start],
             };
             let mut obj = String::new();
+            let mut parts: Vec<String> = Vec::new();
             let mut total = (0usize, 0usize);
             for (object, pointer) in objects.iter().enumerate() {
                 let Ok(drawable) = rage_formats::drawable::drawable(&resource, *pointer) else {
@@ -279,32 +292,67 @@ fn main() {
                         };
                         for (index, geometry) in model.geometries.iter().enumerate() {
                             let Some(vertex) = &geometry.vertex else {
-                                println!("    lod {lod} model {model_index} geometry {index}: no vertex buffer (index {:?}, declared {:?})", geometry.index.as_ref().map(|i| (i.count, i.size, i.data.offset)), geometry.declared);
+                                println!("    lod {lod} model {model_index} geometry {index} at {:#x}: no vertex buffer (index {:?}, declared {:?})", geometry.at, geometry.index.as_ref().map(|i| (i.count, i.size, i.data.offset)), geometry.declared);
                                 continue;
                             };
                             let Some(blob) = graphics.get(vertex.data.offset..) else {
-                                println!("    lod {lod} model {model_index} geometry {index}: vertex data {:#x} is past the graphics segment ({:#x})", vertex.data.offset, graphics.len());
+                                println!("    lod {lod} model {model_index} geometry {index} at {:#x}: vertex data {:#x} is past the graphics segment ({:#x})", geometry.at, vertex.data.offset, graphics.len());
                                 continue;
                             };
                             if blob.len() < 4 || u32::from_le_bytes([blob[0], blob[1], blob[2], blob[3]]) != 0x4042 {
                                 continue;
                             }
-                            // The meshlet buffer is what the index buffer names when it has no
-                            // vertex bytes of its own; when that fails, say so.
-                            let mut built = None;
-                            for candidate in [&geometry.index] {
-                                let Some(candidate) = candidate else { continue };
-                                let Some(meshlets) = graphics.get(candidate.data.offset..) else { continue };
-                                if let Some(mesh) = rage_formats::mesh::build(blob, meshlets, bounds) {
-                                    built = Some((mesh, candidate.data.offset));
-                                    break;
-                                }
-                            }
-                            let Some((mesh, meshlets_at)) = built else {
-                                println!("    lod {lod} model {model_index} geometry {index}: blob at {:#x} has no meshlet buffer beside it", vertex.data.offset);
+                            // Triangles come from the meshlet stream the geometry's descriptor
+                            // names, and from nowhere else: an index buffer would not state the
+                            // meshlet and triangle counts the way this one does.
+                            let Some(stream) = &geometry.meshlets else {
+                                println!(
+                                    "    lod {lod} model {model_index} geometry {index} at {:#x}: blob at {:#x} has no meshlet descriptor",
+                                    geometry.at,
+                                    vertex.data.offset
+                                );
                                 continue;
                             };
+                            let Some(meshlets) = graphics.get(stream.data.offset..) else {
+                                println!(
+                                    "    lod {lod} model {model_index} geometry {index}: meshlets at {:#x} are past the graphics segment",
+                                    stream.data.offset
+                                );
+                                continue;
+                            };
+                            let Some(mesh) = rage_formats::mesh::build(blob, meshlets, bounds) else {
+                                println!(
+                                    "    lod {lod} model {model_index} geometry {index}: blob at {:#x} and meshlets at {:#x} make no mesh",
+                                    vertex.data.offset,
+                                    stream.data.offset
+                                );
+                                continue;
+                            };
+                            let meshlets_at = stream.data.offset;
                             let base = total.0 as i64;
+                            let mut part = String::new();
+                            part.push_str(&format!("g lod{lod}_model{model_index}_geometry{index}\n"));
+                            for p in &mesh.positions {
+                                part.push_str(&format!("v {} {} {}\n", p[0], p[1], p[2]));
+                            }
+                            for uv in &mesh.uvs {
+                                part.push_str(&format!("vt {} {}\n", uv[0], uv[1]));
+                            }
+                            for n in &mesh.normals {
+                                part.push_str(&format!("vn {} {} {}\n", n[0], n[1], n[2]));
+                            }
+                            let part_textured = !mesh.uvs.is_empty();
+                            let part_shaded = !mesh.normals.is_empty();
+                            for t in &mesh.triangles {
+                                let (a, b, c) = (t[0] + 1, t[1] + 1, t[2] + 1);
+                                part.push_str(&match (part_textured, part_shaded) {
+                                    (true, true) => format!("f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}\n"),
+                                    (true, false) => format!("f {a}/{a} {b}/{b} {c}/{c}\n"),
+                                    (false, true) => format!("f {a}//{a} {b}//{b} {c}//{c}\n"),
+                                    (false, false) => format!("f {a} {b} {c}\n"),
+                                });
+                            }
+                            parts.push(part);
                             obj.push_str(&format!("g lod{lod}_model{model_index}_geometry{index}\n"));
                             for p in &mesh.positions {
                                 obj.push_str(&format!("v {} {} {}\n", p[0], p[1], p[2]));
@@ -348,6 +396,17 @@ fn main() {
             }
             std::fs::write(&args[4], &obj).expect("the obj file");
             println!("scene: {} vertices, {} triangles -> {}", total.0, total.1, args[4]);
+            // `each` writes one model per file, which is what a viewer wants: parts of a character
+            // share an origin but not a size, so drawn together they frame each other to nothing.
+            if args.get(5).map(String::as_str) == Some("each") {
+                let stem = args[4].trim_end_matches(".obj");
+                for (index, part) in parts.iter().enumerate() {
+                    let path = format!("{stem}-{index}.obj");
+                    if std::fs::write(&path, part).is_ok() {
+                        println!("  part {index} -> {path}");
+                    }
+                }
+            }
         }
         Some("materials") if args.len() >= 4 => {
             let system = std::fs::read(&args[1]).expect("system segment");
