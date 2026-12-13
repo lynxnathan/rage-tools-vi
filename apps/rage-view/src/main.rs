@@ -4,7 +4,7 @@
 //!   rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg]
 //!             [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4]
 
-use rage_view::render::{render, Corner, Paint};
+use rage_view::render::{render, render_many, Corner, Paint};
 use rage_view::{frame, obj, read_raw, write_png, Look};
 
 /// Colours a mask with a tint palette when both are given; otherwise the texture stands as it is.
@@ -39,7 +39,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The model is optional: `--archive` supplies the triangles instead.
     let model = args.first().filter(|arg| !arg.starts_with("--")).cloned();
-    let Some(model) = model.clone().or_else(|| if args.iter().any(|a| a == "--archive") { Some(String::from("--archive")) } else { None }) else {
+    let placeholder = args.iter().any(|a| a == "--archive" || a == "--scene");
+    let Some(model) = model.clone().or_else(|| if placeholder { Some(String::from("--")) } else { None }) else {
         eprintln!("usage: rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg] [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4]");
         std::process::exit(2);
     };
@@ -58,6 +59,7 @@ fn main() {
     let mut show_window = false;
     let mut tint_palette: Option<String> = None;
     let mut tint_rows: Option<[u8; 3]> = None;
+    let mut scene: Option<String> = None;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
     while index < args.len() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
@@ -93,6 +95,7 @@ fn main() {
                 index -= 1; // a flag with no value
             }
             "--tint-palette" => tint_palette = Some(value),
+            "--scene" => scene = Some(value),
             "--tint-rows" => {
                 let rows: Vec<u8> = value.split(',').filter_map(|v| v.trim().parse().ok()).collect();
                 if rows.len() == 3 {
@@ -293,10 +296,93 @@ fn main() {
         return;
     }
 
-    if model.starts_with("--") {
+    if model == "--archive" {
         eprintln!("rage-view: --archive needs an archive, a range table and an offset");
         std::process::exit(2);
     }
+    // A scene is several parts, each with its own paint, composed by depth: a character is a body,
+    // a head, hair and several clothing layers, not one drawable.
+    if let Some(path) = &scene {
+        let listing = match std::fs::read_to_string(path) {
+            Ok(listing) => listing,
+            Err(error) => {
+                eprintln!("rage-view: {path}: {error}");
+                std::process::exit(1);
+            }
+        };
+        let mut parts: Vec<(Vec<Corner>, Paint)> = Vec::new();
+        for (number, line) in listing.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let fields: Vec<&str> = line.split('\t').collect();
+            let Ok(text) = std::fs::read_to_string(fields[0]) else {
+                eprintln!("rage-view: line {}: cannot read {}", number + 1, fields[0]);
+                continue;
+            };
+            let mut corners = obj::parse(&text);
+            // Stand space: the title authors modular parts with the skeleton root a metre up.
+            let lift: f32 = fields.get(5).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0);
+            if lift != 0.0 {
+                for corner in corners.iter_mut() {
+                    corner.position[2] += lift;
+                }
+            }
+            let albedo = fields.get(1).map(|v| v.trim()).filter(|v| !v.is_empty()).and_then(read_raw);
+            let normal = fields.get(2).map(|v| v.trim()).filter(|v| !v.is_empty()).and_then(read_raw);
+            let palette = fields.get(3).map(|v| v.trim()).filter(|v| !v.is_empty());
+            let rows = fields.get(4).and_then(|v| {
+                let rows: Vec<u8> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+                (rows.len() == 3).then(|| [rows[0], rows[1], rows[2]])
+            });
+            let texture = match (palette, rows) {
+                (Some(palette), Some(rows)) => albedo.and_then(|mask| {
+                    rage_view::tint::read_palette(palette)
+                        .map(|palette| rage_view::tint::bake(&mask, &palette, rows))
+                }),
+                _ => albedo,
+            };
+            parts.push((corners, Paint { tint: [0.72, 0.72, 0.74], texture, normal }));
+        }
+        if parts.is_empty() {
+            eprintln!("rage-view: {path} lists no parts");
+            std::process::exit(1);
+        }
+        let all: Vec<Corner> = parts.iter().flat_map(|(corners, _)| corners.iter().copied()).collect();
+        let yaw = look.yaw.unwrap_or(0.6);
+        let pitch = look.pitch.unwrap_or(0.22);
+        let mut camera = frame(&all, yaw, pitch, 0.62);
+        camera.distance /= look.zoom.max(0.05);
+        let (width, height) = look.size;
+        let composed = render_many(&parts, camera, width, height, 2);
+        match write_png(&look.out, &composed.image) {
+            Ok(()) => println!(
+                "rage-view: {} parts -> {} ({} triangles, {} pixels)",
+                parts.len(),
+                look.out,
+                composed.triangles_drawn,
+                composed.pixels_covered
+            ),
+            Err(error) => eprintln!("rage-view: {}: {error}", look.out),
+        }
+        if show_window {
+            // The window shows the same parts, re-composed on every orbit.
+            let window_parts: Vec<rage_view::window::Part> = parts
+                .iter()
+                .map(|(corners, paint)| rage_view::window::Part {
+                    corners: corners.clone(),
+                    paint: paint.clone(),
+                    tint: None,
+                })
+                .collect();
+            if let Err(error) = rage_view::window::show_parts(window_parts, camera, "scene") {
+                eprintln!("rage-view: window: {error}");
+            }
+        }
+        return;
+    }
+
     let text = match std::fs::read_to_string(&model) {
         Ok(text) => text,
         Err(error) => {
@@ -362,7 +448,8 @@ fn main() {
         let mut camera = frame(&corners, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);
         let tint = tint_of(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows);
-        if let Err(error) = rage_view::window::show(corners.clone(), paint.clone(), camera, &model, tint) {
+        let window_parts = vec![rage_view::window::Part { corners: corners.clone(), paint: paint.clone(), tint }];
+        if let Err(error) = rage_view::window::show_parts(window_parts, camera, &model) {
             eprintln!("rage-view: window: {error}");
             std::process::exit(1);
         }

@@ -29,7 +29,36 @@ Full walkthrough: **[From first principles](docs/explained.md)**.
 Libraries first, command lines second, UIs as consumers — see
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). `crates/rage-rpf` (archives),
 `crates/rage-formats` (the title's containers), `crates/rage-scene` (neutral meshes and
-glTF), `crates/rage-cli` (`rage`), and `apps/rage-view` (the makepad viewer).
+glTF), `crates/rage-cli` (`rage`), and `apps/rage-view` (the viewer: a software rasterizer that
+writes PNGs and opens a window, on `winit` + `softbuffer`).
+
+## The loop this project is for
+
+Readers are a means; the product is **load → modify → save → in game**:
+
+| step | state | what does it |
+|---|---|---|
+| load | working | `rage resource`, `rage-formats scene`, `ttdb`, `rage clips` |
+| modify | working | tint palettes baked in the viewer; `rage-formats ttpdpatch` |
+| save | working | `Store::write_virtual` (in-place, self-verifying), `rage patchstream` |
+| in game | next | patch a palette row on a copy of the archive and launch |
+
+Licences are not a constraint on this work; the people whose research it builds on are credited in
+[CREDITS.md](CREDITS.md).
+
+## Look at something
+
+```sh
+# one archive model, with its own textures and palette rows, in a window
+README=apps/rage-view/target/release/rage-view
+$README handoff/meshes/hoodiezip_fr1_002_7d41d010.obj \
+        --albedo /tmp/hood-albedo.raw --normal /tmp/hood-normal.raw \
+        --tint-palette handoff/tint/palettes/ped_tint_vstation_generic.png \
+        --tint-rows 69,69,69 --window
+```
+
+`--tint-rows` walks the palette live: `1`-`3` pick a layer, `[`/`]` step the row, `{`/`}` step 16,
+`R` clears. Drag orbits, the wheel zooms.
 
 ## Results
 
@@ -180,3 +209,20 @@ records the correction instead of quietly changing the number.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## A character is several parts
+
+A ped is a body, a head, hair, several clothing layers and accessories — each its own drawable with its
+own palette, materials and textures — placed on one skeleton in **stand space** (`SKEL_ROOT` at
+`z = +1.0 m`). The viewer composes parts in one frame with one depth buffer, so a body and the trousers
+over it resolve by depth rather than by the order they were read:
+
+```sh
+# one line per part: model, albedo, normal, tint palette, rows, stand-space lift
+printf 'body.obj\tbody.raw\t\ttint.png\t69,69,69\t1.0\n' > parts.tsv
+printf 'hoodie.obj\thoodie.raw\thoodie_n.raw\ttint.png\t69,69,69\t1.0\n' >> parts.tsv
+apps/rage-view/target/release/rage-view --scene parts.tsv --window
+```
+
+`handoff/meshes/scene-two-parts-composed.png` is the first composition: two parts, one of them tinted,
+occluding each other correctly.

@@ -153,6 +153,29 @@ take, and it is what the community's PBR classifications are for.
 
 - [ ] coverage command is written (`rage scan`); extend it to packs and content types with a
       one-word reason per gap.
+## Now: the whole character, not one garment
+
+A character is not a hoodie. It is a body, a head, hair, several clothing layers and accessories — each
+its own drawable with its own palette, materials and textures — placed on one skeleton in **stand
+space** (`SKEL_ROOT` at `z = +1.0 m`, feet on the ground). What the viewer draws today is one part.
+
+**Step.** The viewer takes several parts at once, each with its own paint (albedo, normal, tint), and
+draws them into one frame with one depth buffer; parts are placed as authored and the scene is shifted
+`+1.0 m` into stand space. The part list comes from the wardrobe (SixNG's `ped-parts`/`outfit` already
+resolves it) and the offsets from its index.
+
+**Gate.** A named character assembles from ≥ 6 parts — body, head, hair, top, bottom, shoes — standing,
+in their own textures and palettes, and its overall height is within a centimetre of the skeleton's.
+
+**Falsifier.** If parts overlap or float, the placement assumption is wrong (bind vs stand space, or a
+per-part offset the wardrobe carries), and that is the next thing to read rather than to nudge by eye.
+
+**Progress.** Composition works: `rage-view --scene <parts.tsv>` loads several parts, each with its own
+albedo, normal and tint, and composes them into one frame by depth (`handoff/meshes/scene-two-parts-composed.png`,
+two parts, one tinted). The window draws the same composition and re-bakes every tinted part as rows
+change. What is missing is the *part list for a character* — which drawables make up a ped, and where
+each sits — and that is wardrobe data SixNG already resolves (`ped-parts` lists 302 parts with slots).
+
 ## The product: load → modify → save → in game
 
 Everything format-side that this project needs is largely present in the community's tools (SixNG

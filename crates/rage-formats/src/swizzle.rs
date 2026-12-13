@@ -11,6 +11,13 @@
 //! order and its packed 4 KiB tail are the next step.
 
 /// The element bit pattern for a given bytes-per-element.
+fn pattern4() -> [(bool, u32); 10] {
+    // 4-byte elements (RGBA8, and the tint palettes): the same `SW_4KB_S` idea with 1,024 elements
+    // per 4 KiB tile, so the pattern is ten bits wide — the tint layouts this project reads are
+    // exactly this case.
+    [(true, 0), (true, 1), (false, 0), (false, 1), (false, 2), (true, 2), (false, 3), (true, 3), (false, 4), (true, 4)]
+}
+
 fn pattern(bytes_per_element: u32) -> [(bool, u32); 8] {
     match bytes_per_element {
         8 => [(true, 0), (false, 0), (false, 1), (true, 1), (true, 2), (false, 2), (true, 3), (false, 3)],
@@ -21,6 +28,9 @@ fn pattern(bytes_per_element: u32) -> [(bool, u32); 8] {
 
 /// Turns a tiled level of `width`×`height` elements into a linear one.
 pub fn untiled(src: &[u8], width: u32, height: u32, bytes_per_element: u32) -> Vec<u8> {
+    if bytes_per_element == 4 {
+        return swizzle4(src, width, height, false);
+    }
     let bpe = bytes_per_element as usize;
     let pat = pattern(bytes_per_element);
     let mut lut = [(0u32, 0u32); 256];
@@ -260,6 +270,9 @@ pub fn untiled_64k(src: &[u8], width: u32, height: u32, bytes_per_element: u32) 
 /// This is the write side of the same permutation — the same LUT, the two ends swapped — and it is
 /// what makes a texture editable at all: a patched pixel has to go back where the game will read it.
 pub fn tiled(src: &[u8], width: u32, height: u32, bytes_per_element: u32) -> Vec<u8> {
+    if bytes_per_element == 4 {
+        return swizzle4(src, width, height, true);
+    }
     let bpe = bytes_per_element as usize;
     let pattern = pattern(bytes_per_element);
     let mut lut = [(0u32, 0u32); 256];
@@ -344,6 +357,46 @@ pub fn tiled_64k(src: &[u8], width: u32, height: u32, bytes_per_element: u32) ->
                 let to = tile + element * bpe;
                 if from + bpe <= src.len() && to + bpe <= out.len() {
                     out[to..to + bpe].copy_from_slice(&src[from..from + bpe]);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The 4-byte element case: 32 × 32 texels per 4 KiB tile, permuted by the ten-bit pattern.
+fn swizzle4(src: &[u8], width: u32, height: u32, to_tiles: bool) -> Vec<u8> {
+    let pattern = pattern4();
+    let mut lut = [(0u32, 0u32); 1024];
+    for (element, slot) in lut.iter_mut().enumerate() {
+        let (mut x, mut y) = (0u32, 0u32);
+        for (bit, &(is_x, target)) in pattern.iter().enumerate() {
+            if (element >> bit) & 1 == 1 {
+                if is_x {
+                    x |= 1 << target;
+                } else {
+                    y |= 1 << target;
+                }
+            }
+        }
+        *slot = (x, y);
+    }
+    let tiles_x = width.div_ceil(32);
+    let tiles_y = height.div_ceil(32);
+    let mut out = vec![0u8; width as usize * height as usize * 4];
+    for ty in 0..tiles_y {
+        for tx in 0..tiles_x {
+            let tile = ((ty * tiles_x + tx) * 1024) as usize * 4;
+            for (element, &(lx, ly)) in lut.iter().enumerate() {
+                let (x, y) = (tx * 32 + lx, ty * 32 + ly);
+                if x >= width || y >= height {
+                    continue;
+                }
+                let linear = (y * width + x) as usize * 4;
+                let tiled_at = tile + element * 4;
+                let (from, to) = if to_tiles { (linear, tiled_at) } else { (tiled_at, linear) };
+                if from + 4 <= src.len() && to + 4 <= out.len() {
+                    out[to..to + 4].copy_from_slice(&src[from..from + 4]);
                 }
             }
         }

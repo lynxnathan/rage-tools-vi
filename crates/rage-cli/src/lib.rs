@@ -6,5 +6,6 @@
 
 pub mod clips;
 pub mod hashscan;
+pub mod patchstream;
 pub mod resource;
 pub mod skelscan;

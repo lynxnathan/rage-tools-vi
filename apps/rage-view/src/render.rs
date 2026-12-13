@@ -83,6 +83,9 @@ pub struct Frame {
     pub pixels_covered: usize,
     /// Pixels whose normal came from the normal map rather than the mesh.
     pub normal_mapped: usize,
+    /// Per pixel, the depth of whatever was drawn there (`INFINITY` where nothing was) — what lets
+    /// several parts share one picture without guessing an order.
+    pub depth: Vec<f32>,
 }
 
 /// A vertex after the camera: screen position, depth and the values to interpolate.
@@ -93,6 +96,36 @@ struct Projected {
     depth: f32,
     inverse_depth: f32,
     corner: Corner,
+}
+
+/// Several parts into one frame: one image and one depth buffer, so parts occlude each other the way
+/// they do in the game rather than being composited per part.
+pub fn render_many(parts: &[(Vec<Corner>, Paint)], camera: Camera, width: u32, height: u32, supersample: u32) -> Frame {
+    let mut composed = Frame {
+        image: Image::new(width, height),
+        triangles_drawn: 0,
+        pixels_covered: 0,
+        normal_mapped: 0,
+        depth: vec![f32::INFINITY; (width * height) as usize],
+    };
+    for pixel in composed.image.rgba.chunks_mut(4) {
+        pixel.copy_from_slice(&[18, 20, 24, 255]);
+    }
+    for (corners, paint) in parts {
+        let part = render(corners, paint, camera, width, height, supersample);
+        composed.triangles_drawn += part.triangles_drawn;
+        composed.normal_mapped += part.normal_mapped;
+        // The nearer sample keeps the pixel: a body and the trousers over it resolve by depth, not
+        // by the order the parts were read.
+        for index in 0..composed.depth.len() {
+            if part.depth[index] < composed.depth[index] {
+                composed.depth[index] = part.depth[index];
+                composed.image.rgba[index * 4..index * 4 + 4].copy_from_slice(&part.image.rgba[index * 4..index * 4 + 4]);
+            }
+        }
+    }
+    composed.pixels_covered = composed.depth.iter().filter(|d| d.is_finite()).count();
+    composed
 }
 
 pub fn render(corners: &[Corner], paint: &Paint, camera: Camera, width: u32, height: u32, supersample: u32) -> Frame {
@@ -264,6 +297,29 @@ pub fn render(corners: &[Corner], paint: &Paint, camera: Camera, width: u32, hei
         }
     }
 
+    // Depth at the final resolution: the nearest supersampled sample wins, which is what decides
+    // which part is in front.
+    let depth_out = if scale == 1 {
+        depth_buffer.clone()
+    } else {
+        let mut out = vec![f32::INFINITY; (width * height) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let mut nearest = f32::INFINITY;
+                for sy in 0..scale {
+                    for sx in 0..scale {
+                        let sample = depth_buffer[(((y * scale + sy) * w) + x * scale + sx) as usize];
+                        if sample < nearest {
+                            nearest = sample;
+                        }
+                    }
+                }
+                out[(y * width + x) as usize] = nearest;
+            }
+        }
+        out
+    };
+
     // Downsample by averaging, which is the cheapest antialiasing there is.
     let image = if scale == 1 {
         image
@@ -291,7 +347,7 @@ pub fn render(corners: &[Corner], paint: &Paint, camera: Camera, width: u32, hei
         out
     };
 
-    Frame { image, triangles_drawn, pixels_covered, normal_mapped }
+    Frame { image, triangles_drawn, pixels_covered, normal_mapped, depth: depth_out }
 }
 
 /// The triangle's tangent and bitangent, from its positions and UVs.

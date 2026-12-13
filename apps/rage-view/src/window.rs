@@ -17,11 +17,18 @@ use crate::render::{self, Camera, Corner, Paint};
 use crate::tint::Tint;
 
 /// Opens a window showing this mesh, and keeps it open until it is closed.
-pub fn show(corners: Vec<Corner>, paint: Paint, camera: Camera, title: &str, tint: Option<Tint>) -> Result<(), String> {
+/// One part of what the window draws: its mesh, how it is painted, and — when it is a tinted
+/// garment — the mask and palette behind that paint.
+pub struct Part {
+    pub corners: Vec<Corner>,
+    pub paint: Paint,
+    pub tint: Option<Tint>,
+}
+
+pub fn show_parts(parts: Vec<Part>, camera: Camera, title: &str) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let mut app = App {
-        corners,
-        paint,
+        parts,
         camera,
         title: title.to_string(),
         window: None,
@@ -29,14 +36,12 @@ pub fn show(corners: Vec<Corner>, paint: Paint, camera: Camera, title: &str, tin
         dragging: None,
         size: (1280, 800),
         dirty: true,
-        tint,
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())
 }
 
 struct App {
-    corners: Vec<Corner>,
-    paint: Paint,
+    parts: Vec<Part>,
     camera: Camera,
     title: String,
     window: Option<Rc<Window>>,
@@ -45,7 +50,6 @@ struct App {
     dragging: Option<(f64, f64)>,
     size: (u32, u32),
     dirty: bool,
-    tint: Option<Tint>,
 }
 
 impl ApplicationHandler for App {
@@ -105,21 +109,26 @@ impl ApplicationHandler for App {
                         // The modifier: pick a layer, then walk the palette rows.
                         Key::Character(c) => match c.as_str() {
                             "1" | "2" | "3" => {
-                                if let Some(tint) = self.tint.as_mut() {
-                                    tint.layer = c.as_str().parse::<usize>().unwrap_or(1) - 1;
-                                    self.dirty = true;
+                                let layer = c.as_str().parse::<usize>().unwrap_or(1) - 1;
+                                for part in self.parts.iter_mut() {
+                                    if let Some(tint) = part.tint.as_mut() {
+                                        tint.layer = layer;
+                                    }
                                 }
+                                self.dirty = true;
                             }
                             "]" | "+" | "=" => self.step_tint(1),
                             "[" | "-" | "_" => self.step_tint(-1),
                             "}" => self.step_tint(16),
                             "{" => self.step_tint(-16),
                             "r" | "R" => {
-                                if let Some(tint) = self.tint.as_mut() {
-                                    tint.rows = [255, 255, 255];
-                                    self.dirty = true;
-                                    self.rebake();
+                                for part in self.parts.iter_mut() {
+                                    if let Some(tint) = part.tint.as_mut() {
+                                        tint.rows = [255, 255, 255];
+                                    }
                                 }
+                                self.rebake();
+                                self.dirty = true;
                             }
                             _ => {}
                         },
@@ -170,22 +179,30 @@ impl ApplicationHandler for App {
 }
 
 impl App {
-    /// Walks the edited layer's row, wrapping through the palette.
+    /// Walks the edited layer's row on every tinted part, wrapping through the palette.
     fn step_tint(&mut self, delta: i32) {
-        let Some(tint) = self.tint.as_mut() else {
-            return;
-        };
-        let layer = tint.layer.min(2);
-        let row = i32::from(tint.rows[layer]) + delta;
-        tint.rows[layer] = row.rem_euclid(256) as u8;
-        self.rebake();
-        self.dirty = true;
+        let mut changed = false;
+        for part in self.parts.iter_mut() {
+            let Some(tint) = part.tint.as_mut() else {
+                continue;
+            };
+            let layer = tint.layer.min(2);
+            let row = i32::from(tint.rows[layer]) + delta;
+            tint.rows[layer] = row.rem_euclid(256) as u8;
+            changed = true;
+        }
+        if changed {
+            self.rebake();
+            self.dirty = true;
+        }
     }
 
-    /// The texture the mesh is drawn with, re-baked when the tint changes.
+    /// Re-bakes every tinted part's texture from its own mask and palette.
     fn rebake(&mut self) {
-        if let Some(tint) = self.tint.as_ref() {
-            self.paint.texture = Some(tint.baked());
+        for part in self.parts.iter_mut() {
+            if let Some(tint) = part.tint.as_ref() {
+                part.paint.texture = Some(tint.baked());
+            }
         }
     }
 
@@ -195,7 +212,8 @@ impl App {
         };
         let size = window.inner_size();
         let (width, height) = (size.width.max(1), size.height.max(1));
-        let frame = render::render(&self.corners, &self.paint, self.camera, width, height, 1);
+        let parts: Vec<(Vec<Corner>, Paint)> = self.parts.iter().map(|part| (part.corners.clone(), part.paint.clone())).collect();
+        let frame = render::render_many(&parts, self.camera, width, height, 1);
         let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
             return;
         };
@@ -212,7 +230,8 @@ impl App {
         }
         let _ = buffer.present();
         let (triangles, pixels_covered) = (frame.triangles_drawn, frame.pixels_covered);
-        let tint_note = match &self.tint {
+        let active = self.parts.iter().find_map(|part| part.tint.as_ref());
+        let tint_note = match active {
             Some(tint) => {
                 let swatch = tint.swatch(tint.layer);
                 format!(

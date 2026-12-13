@@ -12,6 +12,9 @@ path = "src/main.rs"
 rage-formats = { path = "../rage-formats" }
 rage-rpf = { path = "../rage-rpf" }
 rage-scene = { path = "../rage-scene" }
+# A stronger deflate than flate2's: an in-place stream write only fits if the compressor at least
+# matches the one that packed the archive.
+libdeflater = "1"
 
 [lib]
 name = "rage_cli"

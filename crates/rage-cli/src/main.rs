@@ -5,7 +5,7 @@
 
 mod scan;
 
-use rage_cli::{clips, hashscan, resource, skelscan};
+use rage_cli::{clips, hashscan, patchstream, resource, skelscan};
 
 use std::env;
 
@@ -43,6 +43,15 @@ fn main() {
                 std::path::Path::new(&args[5]),
             ) {
                 eprintln!("rage resource: {error}");
+                std::process::exit(1);
+            }
+        }
+        Some("patchstream") if args.len() >= 5 => {
+            let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
+            let start = u64::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let payload = std::fs::read(&args[4]).expect("a payload file");
+            if let Err(error) = patchstream::patch(std::path::Path::new(&args[1]), &ranges, start, &payload) {
+                eprintln!("rage patchstream: {error}");
                 std::process::exit(1);
             }
         }
