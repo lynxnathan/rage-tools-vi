@@ -11781,3 +11781,36 @@ What is not yet identified: which slot carries position (none of the ten reads a
 floats), and where the index data is (120,336 indices cannot share that page with 389,888 bytes of
 attributes — it is a second graphics stream). The triangle test is the tool for both: a position
 candidate that is real makes the index buffer's triples non-degenerate and consistently sized.
+
+### The reference implementation says the geometry carries its own stream — and where
+
+A web search on the vocabulary this project had already collected found it: `rage_formats::vertex`
+(Unlicense) documents **four vertex-buffer layouts**, one of which is exactly this corpus' case:
+
+```
+Legacy        stream in DataPointer1 (0x10)
+LegacyData2   stream in DataPointer2 (0x20)
+Gen9          count 0x08, stride 0x0C, pointer 0x18, no declaration stored
+GeometryInline  no vertex buffer struct at all: the geometry carries the stream itself
+```
+
+and `parse_geometry_at` gives the geometry's own fields for it:
+
+```
+0x18 vertex buffer pointer   0x38 index buffer pointer
+0x58 indices count           0x5C triangles count
+0x60 vertices count (u16)    0x70 vertex stride (u16)   0x78 inline data pointer
+```
+
+Against the 8,120-vertex character here, the fields sit elsewhere again — the inline data pointer is
+at **0x68** (`0x60000000`, graphics `0x0`), `0x60` holds `0x1601` and `0x70` is zero, so count and
+stride come from the declaration instead (`8120` and `48`). That is consistent: with SOA and stride
+48 the ten arrays end at 389,888 bytes, which the 458,752-byte graphics page can hold.
+
+What does **not** hold: the stream at graphics `0x0` is not float3 vertices under any stride from 8
+to 64 (at most 10 % of records look like positions, and those by chance). So either this title
+stores the vertex stream compressed (a 4×u16 quantised position would explain the eight-byte slot 0
+and the `0x1601` tag beside the offsets), or the stream is in another resource after all.
+
+The reference is worth keeping for what it settles: the geometry carries its own stream, the field
+set it reads, and the four-layout taxonomy. The compression question is this title's own.
