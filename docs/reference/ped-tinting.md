@@ -59,3 +59,48 @@ data**. Three steps from here:
 
 The body-shape deformation the operator pointed at is separate and comes after: the same UVs move with
 the wearer, so a garment's fit is a function of the character, not of the texture.
+
+## The palette, named and located — from SixNG's own output
+
+Running SixNG's CLI against this install (`index packs`, `texture-users`, `ped-parts`) hands us the
+tint data per wardrobe item, and it verifies our hash function on the way:
+
+```
+{"default_palette": true, "from_item": "9d37f3ef",
+ "palette": "05317603", "palette_name": "ped_tint_vstation_generic",
+ "rows": [8, 47, 6], "spec": "05317603:8.47.6"}
+```
+
+`joaat("ped_tint_vstation_generic") = 0x05317603` — **exactly** the stored palette hash, so our
+`joaat` and their name recovery agree, and the palette naming is now known to us:
+`ped_tint_<tone>_<variant>_generic`.
+
+Why our earlier guess list found nothing: we had tried `ped_tint_generic_clean`, `ped_tint`,
+`tint_palette` and friends — none exist in these stores. The real names are these.
+
+`handoff/tint/ped-parts-player_story000_00.json` is the evidence for one character (157 items with a
+tint):
+
+| palette | items |
+|---|---|
+| `ped_tint_vstation_generic` (`0x05317603`) | 101 |
+| `0xfcef23e3` (unnamed) | 23 |
+| `ped_tint_generic_clean` | 13 |
+| `ped_tint_vstation_special` | 7 |
+| `ped_tint_vstation_generic_desat` | 6 |
+| `ped_tint_generic_desaturated` / `_vibrant` / `ped_tint_garment_clean` | 1 each |
+
+97 distinct `[r0, r1, r2]` row triples across those 157 items — i.e. **the rows are the per-item
+colour, and the palette is shared**. That is the customisation axis exactly as the operator described:
+one palette texture per tone family, and an item picks three rows out of it.
+
+## Where the palette pixels are (and are not)
+
+The palettes are **not in the stores**: a census of all 356,461 textures across the eleven `.ttpf`
+directories finds **zero** one-row textures, and the small ones are 4×4 block icons, not ramps. So the
+palette images are **embedded in the wardrobe resources themselves** — which matches SixNG's reader,
+whose palette sampling (`Palette { w, h, rgba }`, `sample_direct(row, u)`) takes pixels decoded from an
+embedded texture, and whose notes say one-row textures are stored **linear** (no swizzle).
+
+Next: read one embedded palette (start from the wardrobe item that names `0x05317603`), and the bake
+becomes ours: `col = palette[G][r0]`, then lerp toward `[r1]` by `R`, then toward `[r2]` by `B`.

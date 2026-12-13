@@ -263,6 +263,43 @@ fn main() {
                 println!("   tile {tile} mips {mips}: {hit} ok, {miss} miss");
             }
         }
+        // Every texture a store holds matching a filter, one line each: the palettes are the
+        // one-row textures, which the game stores linear rather than swizzled.
+        Some("list") if args.len() >= 2 => {
+            let directory = std::path::Path::new(&args[1]);
+            let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(directory)
+                .expect("a directory of stores")
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "ttpf"))
+                .collect();
+            paths.sort();
+            let wanted_height: Option<u32> = args.get(2).and_then(|v| v.parse().ok());
+            let (mut total, mut matched) = (0usize, 0usize);
+            for path in &paths {
+                let Ok(store) = rage_formats::ttdb::Store::open(path) else {
+                    continue;
+                };
+                for texture in store.textures() {
+                    total += 1;
+                    if let Some(height) = wanted_height {
+                        if texture.height != height {
+                            continue;
+                        }
+                    }
+                    matched += 1;
+                    println!(
+                        "{:016x}\t{}x{}\tfmt {}\ttile {}\t{}",
+                        texture.hash,
+                        texture.width,
+                        texture.height,
+                        texture.dxgi_format,
+                        texture.tile_mode,
+                        path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+                    );
+                }
+            }
+            eprintln!("list: {matched} of {total} textures matched");
+        }
         Some("ttdb") if args.len() == 4 => {
             let hash = u64::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("hash");
             // A key can sit in any store of the set: a hoodie's four slots are spread over four
