@@ -12059,3 +12059,25 @@ do not tile the level exactly, so the *start* of level 0 is right and its *exten
 
 `texbc` takes the mip count as an optional last argument, so a texture is one command:
 `rage-formats texbc <graphics> <data-at> <w> <h> <block-bytes> <format> <out.raw> <mips>`.
+
+### Names are joaat — four recovered, and the pool is the whole problem
+
+`tools/name_recover.py` searches a candidate pool for a hash, and on the hoodie's shader
+(`packs.rpf 0x7d41d010`) it read back:
+
+```
+0xD5ED50F4  ped_standard_muv.sps    (the shader; from the community's .sps preset table)
+0xC6F46E79  speculartex
+0x1E77BF4C  bumptex
+0xB5FE3ACB  Fresnel
+0xA98E2243  specularcolor
+```
+
+The convention is `<stem>tex` for texture parameters and a plain word for constants, which is what
+makes a stem list plus a small suffix set worth running. Pools tried: 144,426 stems
+(`names.tsv` + the system word list + their tokens) named three; adding every ASCII string in
+`shaders.rpf` (1.5 M stems) named nothing more; a curated RAGE vocabulary named `specularcolor`.
+
+So the unnamed ones are not English words — they are game-specific names whose strings sit
+somewhere unmined: the `.sps` preset table's parameters, meta field names, script strings, the
+executable's string table. Recorded in `docs/reference/names.md`.

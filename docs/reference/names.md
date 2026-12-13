@@ -1,69 +1,44 @@
-# Hash names
+# Giving the hashes their names back
 
-Every identifier in the object graph, in bone tables and in weight arrays is
-`JOAAT(lowercase(name))` — a 32-bit hash with no inverse. Names are recovered by
-*vocabulary*: hash candidate strings and keep the ones that collide with a value the
-game actually stores.
+Names in this game are the case-insensitive **joaat** of the string — confirmed three ways: our
+`handoff/names.tsv` (36,953 names), the community's shader preset table (`normal` → `0x4F485502`,
+`standard` → `0xBCF03FC1`), and matches we found ourselves. So a hash is "unnamed" only while its
+string is missing from the candidate pool, and `tools/name_recover.py` is the instrument that
+searches a pool for it.
 
-This is **not** the archive's entry-name hash. That one is Murmur3 x64-128 over a
-lower-cased name, and the 16-bit id it resolves to comes from a runtime dictionary —
-see [the executable as a source](executable.md). JOAAT names content; the other names
-files.
+## Recovered so far (a hoodie's shader, `packs.rpf 0x7d41d010`)
 
-## The registry
+| hash | name |
+|---|---|
+| `0xD5ED50F4` | the shader itself: `ped_standard_muv.sps` |
+| `0xC6F46E79` | `speculartex` |
+| `0x1E77BF4C` | `bumptex` |
+| `0xB5FE3ACB` | `Fresnel` |
+| `0xA98E2243` | `specularcolor` |
 
-`handoff/names.tsv` merges every recovered name:
+The texture parameters follow a `<stem>tex` convention (`speculartex`, `bumptex`), and the constant
+ones are plain words (`Fresnel`, `specularcolor`). That convention is what makes brute force
+tractable: a stem list plus a small suffix set names most of them.
 
-| Column | Meaning |
-| --- | --- |
-| `hash` | `0x` + eight hex digits |
-| `name` | the spelling the source gives |
-| `kind` | `bone`, `weight`, `property/key`, `rig`, `meta` |
-| `confidence` | `curated` > `meta` > `grammar` > `corpus` > `candidate` |
-| `source` | the table the name came from |
-| `also_known_as` | other spellings seen for the same hash |
-| `ambiguous` | 1 when two *different real strings* share the hash |
+## The pool, and what it takes to grow it
 
-36,952 names today: 36,305 from the engine's metadata table, 543 from corpus
-sweeps, 64 curated, 39 from naming grammar, 1 candidate.
+`name_recover.py` builds stems from `handoff/names.tsv`, the system word list and any extra lists
+(`--add`), then tries each with `""`, `tex`, `sampler`, `map`, `texture`, `2`, `3`, `0`, `1`.
 
-## Three commands
+Pools tried and where they stand:
 
-```bash
-# what is this hash?
-python3 tools/name_registry.py --lookup 0x01166164
+| pool | size | what it named |
+|---|---|---|
+| `names.tsv` + `/usr/share/dict/words` + tokens | 144,426 stems | `bumptex`, `Fresnel`, `speculartex` |
+| the above + every ASCII string in `shaders.rpf` | 1,544,322 stems | nothing more |
+| a curated RAGE vocabulary | +30 | `specularcolor` |
 
-# add name columns to any TSV with a hash column
-python3 tools/name_registry.py --annotate handoff/script-bones.tsv \
-    --column bone_hash --out handoff/script-bones-named.tsv
+So the remaining hashes are not rare *English* words: they are game-specific names whose strings
+live somewhere we have not mined yet. The next sources, in order of promise: the `.sps` preset
+table's own parameter names (`common.rpf`), the meta field names, the script strings, and the
+executable's string table.
 
-# read a script's schema instead of hex
-python3 tools/psin_dump.py --record 110
-```
+## A rule to keep
 
-`tools/annotate_handoff.py` does the second step for the whole handoff directory
-and writes `handoff/name-coverage.tsv`, which records how many values each table
-gained a name for.
-
-## Why confidence matters
-
-A hash can be named by more than one source, and the sources disagree in two
-different ways:
-
-- **case only** — `Position` (engine metadata) against `position` (corpus). Same
-  name, so the higher-confidence spelling wins and nothing is lost.
-- **two real strings** — `ABON_YEA` and `CVA_WHEEL_REAR_LEFT` really do share
-  `0xbbb029a6`. That is a JOAAT collision, not an error, and the registry marks
-  the row `ambiguous` instead of pretending one is right.
-
-Across the 267 hashes named by both the engine table and the corpus sweeps, 261
-agree (98 %); the remaining 6 are collisions.
-
-## What is still unnamed
-
-- **Type hashes** (`root_type`, `type_tag`): 0 hits from the 174k corpus, 4
-  doubtful hits out of 234,720 `id1` values from the metadata table, and 0 from
-  40 engine class names. This namespace is neither model strings nor metadata
-  names, so it is most likely stored as text inside the `LSNS` tables.
-- **14,138 PSIN object keys** and 276 properties, with the corpus vocabulary
-  exhausted.
+A name is only "recovered" when `joaat(name) == hash`. The tool reports nothing else, and no name is
+ever assigned by guessing at the meaning of a hash.
