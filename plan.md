@@ -224,6 +224,33 @@ game that already exists**. What it produces is somebody's creation — a recolo
 character, an animation reference — and the standards that follow from that are the ones above:
 honest numbers, verifiable writes, and nothing invented where the bytes can be read.
 
+## Editing what the inventory shows
+
+`rage-formats inventory <sys> <gfx> <at>` is the first half of an editor: per shader, the meshes,
+vertices, triangles and bound texture slots it costs, plus its parameter and slot counts. On the test
+dictionary:
+
+```
+8 meshes, 35207 vertices, 42745 triangles, 37 bound texture slots
+meshes  vertices triangles textures  shader
+    1     15038     29386       6  0x512937b5
+    7     20169     13359      31  0xbcf03fc1
+```
+
+The second half is *editing those numbers' causes*, in ascending order of difficulty:
+
+1. **texture slots** — swap the 64-bit key a slot binds (a value in the material, written back through
+   `patchstream`), which is how a creator re-skins a part without touching geometry;
+2. **constants** — a shader's constant buffer is a few dozen bytes: colours, factors, flags. Editing one
+   is `write_virtual`-scale work, and it is where the tint selector and most "look" knobs live;
+3. **which shader a geometry draws with** — the model's shader index array; swapping it changes a part
+   from one family to another, and the gate is that the parameters the new shader expects still exist;
+4. **the geometry itself** — vertices through the mesh blob's quantised streams, the hardest and last,
+   because it needs the quantiser's base/step rewritten with the data.
+
+Every one of those is a write of a few bytes into a structure we already parse, into a stream we can
+already replace, verified by reading it back. That is why the loop was worth building first.
+
 ## The product: load → modify → save → in game
 
 Everything format-side that this project needs is largely present in the community's tools (SixNG

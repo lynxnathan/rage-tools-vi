@@ -385,6 +385,16 @@ fn main() {
         let mut camera = frame(&all, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);
         let (width, height) = look.size;
+        let vertices: usize = parts.iter().map(|(corners, _)| corners.len()).sum();
+        let textured = parts.iter().filter(|(_, paint)| paint.texture.is_some()).count();
+        let shaded = parts.iter().filter(|(_, paint)| paint.normal.is_some()).count();
+        println!(
+            "rage-view: {} parts, {} vertices, {} with albedo, {} with a normal map",
+            parts.len(),
+            vertices,
+            textured,
+            shaded
+        );
         let composed = render_many(&parts, camera, width, height, 2);
         match write_png(&look.out, &composed.image) {
             Ok(()) => println!(

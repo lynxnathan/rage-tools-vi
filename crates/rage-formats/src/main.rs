@@ -627,6 +627,53 @@ fn main() {
         // and the skeleton is the answer. Streams are inflated one at a time; a header whose record
         // table spills into the next stream is checked by appending it, because fragments keep their
         // system segment in more than one stream.
+        // What a resource is made of, and what it will cost: meshes, vertices, triangles, and the
+        // shaders with the geometry and texture slots behind them. This is the inventory an editor
+        // starts from — you cannot edit what you cannot see, and "cost" here is geometry and texture
+        // work, not a frame time.
+        Some("inventory") if args.len() >= 4 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            let graphics = std::fs::read(&args[2]).expect("graphics segment");
+            let at = usize::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let resource = Resource { system: &system, graphics: &graphics };
+            let walk = rage_formats::scene::walk(&resource, Pointer { segment: Segment::System, offset: at });
+            let mut by_shader: std::collections::BTreeMap<String, (usize, usize, usize, usize)> = std::collections::BTreeMap::new();
+            let (mut vertices, mut triangles, mut parts, mut slots_total) = (0usize, 0usize, 0usize, 0usize);
+            for part in &walk.parts {
+                let shader = part.shader.map_or("none".to_string(), |name| format!("{name:#010x}"));
+                let entry = by_shader.entry(shader).or_default();
+                entry.0 += 1;
+                entry.1 += part.mesh.positions.len();
+                entry.2 += part.mesh.triangles.len();
+                entry.3 += part.slots.iter().filter(|slot| slot.key != 0).count();
+                vertices += part.mesh.positions.len();
+                triangles += part.mesh.triangles.len();
+                parts += 1;
+                slots_total += part.slots.iter().filter(|slot| slot.key != 0).count();
+            }
+            println!("{parts} meshes, {vertices} vertices, {triangles} triangles, {slots_total} bound texture slots");
+            println!();
+            println!("{:>5} {:>9} {:>9} {:>7}  shader", "meshes", "vertices", "triangles", "textures");
+            for (shader, (meshes, verts, tris, slots)) in &by_shader {
+                println!("{meshes:>5} {verts:>9} {tris:>9} {slots:>7}  {shader}");
+            }
+            // What an edit would touch: the parameters of each distinct shader, with their kinds.
+            let group = Pointer::decode(resource.u64_at(Pointer { segment: Segment::System, offset: at }, 0x10).unwrap_or(0))
+                .and_then(|group| rage_formats::material::materials_at(&resource, group));
+            if let Some(materials) = group {
+                println!();
+                for shader in &materials.shaders {
+                    println!(
+                        "shader {:#010x}: bucket {}, {} parameters, {} slots, {} textures bound",
+                        shader.name,
+                        shader.render_bucket,
+                        shader.parameters.len(),
+                        shader.textures.len(),
+                        shader.textures.iter().filter(|&&key| key != 0).count()
+                    );
+                }
+            }
+        }
         Some("materials") if args.len() >= 4 => {
             let system = std::fs::read(&args[1]).expect("system segment");
             let graphics = std::fs::read(&args[2]).expect("graphics segment");
