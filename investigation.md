@@ -12247,3 +12247,20 @@ Two facts that came out of it:
 
 BC7 and BC6H are decoded by `texture2ddecoder` (MIT) rather than grown here: both are standard
 formats with published tables, and a half-written one shows as colour noise rather than as an error.
+
+### `apps/rage-view` draws: a hooded garment, textured, from our own data
+
+Replaced makepad with a **software rasterizer** (`src/render.rs`): orbit camera, z-buffer,
+perspective-correct interpolation, headlight plus a light from above, nearest texture sampling,
+2×2 supersampling to average down. No driver, no window, no git checkout — it builds offline and
+writes a PNG, which is what a project checking its own data needs. `rage-view <model.obj>` takes the
+OBJs our decoders already write; `--albedo tex.raw` takes the images the store reader writes.
+
+The first picture: `handoff/meshes/viewer-hoodie-textured.png` — 15,605 triangles of
+`hoodiezip_fr1_002_7d41d010`, UVs sampling the store's BC7 albedo. The texture's seams land on the
+garment's seams, the hood on the hood, the wrist bands on the wrists.
+
+**Open, and not guessed at:** the albedo's channel order. Our decode is *exactly* the reference
+extractor's output with red and blue swapped (0.0 mean difference), while the BC5 normal map matches
+the reference channel for channel. So one of the two writes BGRA for the albedo, and only the
+shader's own sample swizzle can settle which. Until it does, the view shows the texture as stored.

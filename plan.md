@@ -22,7 +22,7 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 | mesh vertex data | not located in a dictionary; world meshes at runtime are stride 48 or 12 |
 | runtime capture (VIctory) | live: `VICTORY_GEOMETRY_ARM` dumps distinct buffers on demand, no relaunch; `VICTORY_KEYS_FILE` drives the title |
 | glTF writer | done, tested; waiting for vertices |
-| viewer | untouched |
+| **viewer** | `apps/rage-view`: software rasterizer (no deps, no window), orbit camera, textured — draws the hoodie from our own store + mesh |
 
 ## Todo, in order
 
@@ -56,8 +56,8 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 4. [ ] **Materials** (shader group at `0x10`, parameter blocks) — enough to bind a diffuse.
 5. [x] **Texture tiling**: `SW_4KB_S` for archive pages, `SW_64KB_D` for the stores, both verified
        against a reference extractor pixel for pixel.
-6. [ ] **The viewer draws it** (`apps/rage-view`), not Blender: glTF stays a debugging export, the
-       target is our own window reading the archives directly. **This is the next step.**
+6. [x] **The viewer draws it** (`apps/rage-view`): a software rasterizer writing a PNG, textured.
+       Next: feed it from the archive directly (`rage view <archive> <offset>`), then a window.
 7. [ ] **Viewer** (`apps/rage-view`): archive → model → screen; the M1 milestone.
 
 ## Pillar 1 (parallel, lower priority now)
