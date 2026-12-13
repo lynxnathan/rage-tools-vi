@@ -12106,3 +12106,30 @@ sizes. What is not yet resolved: the texture references themselves point at 0x40
 a `0x980` flag word and a name pointer that reads as binary rather than a C string, so the actual
 pixel data for these four slots sits somewhere this resource does not name — the texture stores, per
 the community's notes (`ttdb` / `.ttpf` stores beside the archives).
+
+### The texture slots resolve: a 64-bit key into a `.ttpf` store
+
+The four texture references of the hoodie's material are not texture structs but **references carrying
+a 64-bit key** (at `+0x08` of the block their `+0x30` points at):
+
+```
+speculartex  0xAD0216AE93DAEEB6
+bumptex      0x110E498ED19E894D
+slot 2       0x8223D45137B449C4
+slot 3       0xE9CA0D6464B6068B
+```
+
+and the install's texture stores are 57 `.ttpf` files under `data/ttdb/` (`graphics`, `maps`,
+`interiors`, `lighting`, …), keyed by exactly those ids. The `bumptex` key resolves to a
+**1024×1024 seven-mip normal map** (mean RGBA 126/127/249, normal-like), which is the role the
+parameter's recovered name predicted. The other three resolve too; samples in
+`handoff/textures/hoodie/`.
+
+So the material chain is complete in data terms:
+
+```
+shader → parameter (hash, recovered name) → texture reference → 64-bit key → .ttpf entry → pixels
+```
+
+The `.ttpf` reader itself is the one piece still done outside this project (the community's extractor
+decodes them); implementing it here is what the viewer needs next.
