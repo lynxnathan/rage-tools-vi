@@ -205,11 +205,13 @@ fn main() {
                     }
                     std::fs::write(&args[6], obj).expect("the obj file");
                     println!(
-                        "mesh: {} vertices, {} triangles, {} uvs, {} normals -> {} ({} dropped)",
+                        "mesh: {} vertices, {} triangles, {} uvs, {} normals, {} joints, {} weights -> {} ({} dropped)",
                         mesh.positions.len(),
                         mesh.triangles.len(),
                         mesh.uvs.len(),
                         mesh.normals.len(),
+                        mesh.joints.len(),
+                        mesh.weights.len(),
                         args[6],
                         mesh.dropped
                     );

@@ -11,6 +11,10 @@ pub struct Mesh {
     pub uvs: Vec<[f32; 2]>,
     /// Per vertex, unit length. Empty when the blob has none.
     pub normals: Vec<[f32; 3]>,
+    /// Per vertex, four bone indices into the geometry's palette. Empty when not skinned.
+    pub joints: Vec<[u8; 4]>,
+    /// Per vertex, four weights that sum to 255. Empty when not skinned.
+    pub weights: Vec<[u8; 4]>,
     pub triangles: Vec<[u32; 3]>,
     /// Triangles the meshlet buffer named outside the vertices.
     pub dropped: usize,
@@ -56,6 +60,45 @@ fn uvs(blob: &[u8], parsed: &Blob, slot: u8, count: usize) -> Option<Vec<[f32; 2
         }
         _ => None,
     }
+}
+
+/// Blend indices in slot 20, and the second influence set in slot 9 if the mesh has one.
+///
+/// Format `0x25` is four `u8`; `0x8C` (ped heads and clothing) is four `u32` whose low twelve
+/// bits are the joint index, with other per-vertex data in bits 12–15 and the high half.
+fn joints(blob: &[u8], parsed: &Blob, slot: u8, count: usize) -> Option<Vec<[u8; 4]>> {
+    let section = parsed.section(slot)?;
+    let at = section.offset as usize;
+    match section.format {
+        0x25 => {
+            let bytes = blob.get(at..at + count * 4)?;
+            Some(bytes.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect())
+        }
+        0x8C => {
+            let bytes = blob.get(at..at + count * 16)?;
+            Some(
+                bytes
+                    .chunks_exact(16)
+                    .map(|c| {
+                        let w = |i: usize| u32::from_le_bytes([c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3]]);
+                        [(w(0) & 0xFFF) as u8, (w(1) & 0xFFF) as u8, (w(2) & 0xFFF) as u8, (w(3) & 0xFFF) as u8]
+                    })
+                    .collect(),
+            )
+        }
+        _ => None,
+    }
+}
+
+/// Blend weights in slot 16 (and 7 for a second set): four `u8` summing to 255.
+fn weights(blob: &[u8], parsed: &Blob, slot: u8, count: usize) -> Option<Vec<[u8; 4]>> {
+    let section = parsed.section(slot)?;
+    if section.format != 0x26 {
+        return None;
+    }
+    let at = section.offset as usize;
+    let bytes = blob.get(at..at + count * 4)?;
+    Some(bytes.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect())
 }
 
 /// Normals in slot 2: an octahedral direction in ten bits each, with bit 31 set on words that
@@ -122,6 +165,14 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
             .find_map(|&slot| uvs(blob, &parsed, slot, count))
             .unwrap_or_default(),
         normals: normals(blob, &parsed, count).unwrap_or_default(),
+        // The blob's own section numbering, not the declaration's: 8 holds the blend indices
+        // (4 x u8, or 4 x u32 with the index in the low twelve bits) and 6 the weights.
+        joints: joints(blob, &parsed, 8, count)
+            .or_else(|| joints(blob, &parsed, 9, count))
+            .unwrap_or_default(),
+        weights: weights(blob, &parsed, 6, count)
+            .or_else(|| weights(blob, &parsed, 7, count))
+            .unwrap_or_default(),
         triangles: decoded.triangles,
         dropped: decoded.dropped,
     })
