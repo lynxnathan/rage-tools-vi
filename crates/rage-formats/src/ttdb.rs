@@ -79,6 +79,8 @@ pub struct Chunk {
 
 /// An open store.
 pub struct Store {
+    /// The file this store was opened from.
+    pub path: std::path::PathBuf,
     file: std::fs::File,
     size: u64,
     chunks: Vec<Chunk>,
@@ -198,7 +200,7 @@ impl Store {
             textures.insert(hash, texture);
             order.push(hash);
         }
-        Ok(Store { file, size, chunks, textures, order })
+        Ok(Store { path: path.to_path_buf(), file, size, chunks, textures, order })
     }
 
     /// How many textures the store holds.
@@ -294,4 +296,110 @@ impl Store {
         // left zero rather than refused, because a texture's own level can still be complete.
         Ok(out)
     }
+}
+
+/// One decoded texture, with what it took to decode it.
+#[derive(Clone, Debug)]
+pub struct Decoded {
+    pub texture: Texture,
+    pub image: crate::block::Decoded,
+    /// The store the key was found in.
+    pub store: std::path::PathBuf,
+}
+
+/// A set of stores opened together: a key can be in any of them, and the biggest ones are opened
+/// once and kept.
+pub struct Stores {
+    paths: Vec<std::path::PathBuf>,
+    open: Vec<Store>,
+}
+
+impl Stores {
+    /// Every `.ttpf` under these directories.
+    pub fn open_dirs(dirs: &[std::path::PathBuf]) -> Stores {
+        let mut paths = Vec::new();
+        for dir in dirs {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                continue;
+            };
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.extension().is_some_and(|extension| extension == "ttpf") {
+                    paths.push(path);
+                }
+            }
+        }
+        paths.sort();
+        Stores { paths, open: Vec::new() }
+    }
+
+    /// How many stores were found.
+    pub fn len(&self) -> usize {
+        self.paths.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty()
+    }
+
+    /// The descriptor for a key, without decoding it, and the store that holds it.
+    pub fn texture(&mut self, key: u64) -> Option<(usize, Texture)> {
+        for (index, path) in self.paths.iter().enumerate() {
+            if !self.open.iter().any(|store| store.path == *path) {
+                if let Ok(store) = Store::open(path) {
+                    self.open.push(store);
+                }
+            }
+            let store = self.open.iter_mut().find(|store| store.path == *path)?;
+            if let Some(texture) = store.texture(key) {
+                return Some((index, texture));
+            }
+        }
+        None
+    }
+
+    /// Decodes a key to pixels.
+    pub fn image(&mut self, key: u64) -> Option<Decoded> {
+        let (index, texture) = self.texture(key)?;
+        let mut store = self.open.iter_mut().find(|store| store.path == self.paths[index])?;
+        let image = decode(&mut store, &texture)?;
+        Some(Decoded { texture, image, store: self.paths[index].clone() })
+    }
+}
+
+/// The bytes-per-block a format takes.
+pub fn block_bytes(dxgi_format: u32) -> Option<u32> {
+    match dxgi_format {
+        70..=72 | 79..=81 => Some(8),
+        76..=78 | 82..=84 | 94..=96 | 97..=99 => Some(16),
+        28 | 29 | 74 => Some(16),
+        _ => None,
+    }
+}
+
+/// Decodes one texture out of its store: the chain from the descriptor's page, untiled by the tile
+/// mode, then the block format.
+pub fn decode(store: &mut Store, texture: &Texture) -> Option<crate::block::Decoded> {
+    let block_bytes = block_bytes(texture.dxgi_format)?;
+    // The store pads levels to its swizzle block: 64 KiB for `SW_64KB_D` (tile mode 0), 4 KiB for
+    // the `SW_4KB_S` modes.
+    let block = if texture.tile_mode == 0 { 0x10000usize } else { 0x1000 };
+    let chain = crate::swizzle::levels_blocked(texture.width, texture.height, texture.mips, block_bytes, block);
+    let last = chain.last()?;
+    let level_bytes = last.blocks_x as usize * last.blocks_y as usize * block_bytes as usize;
+    let total = last.offset + level_bytes;
+    let base = texture.page * 0x1000;
+    let bytes = store.read_virtual(base, total).ok()?;
+    let tiled = bytes.get(last.offset..last.offset + level_bytes)?;
+    let linear = if texture.tile_mode == 0 {
+        crate::swizzle::untiled_64k(tiled, last.blocks_x, last.blocks_y, block_bytes)
+    } else {
+        crate::swizzle::untiled(tiled, last.blocks_x, last.blocks_y, block_bytes)
+    };
+    Some(crate::block::decode(
+        crate::block::Kind::of_format(texture.dxgi_format as u8),
+        &linear,
+        texture.width,
+        texture.height,
+    ))
 }

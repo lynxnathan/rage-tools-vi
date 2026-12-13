@@ -171,6 +171,8 @@ pub struct Model {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawable {
+    /// Where the structure starts, so a caller can read its other fields (`0x10` is its shader group).
+    pub pointer: Pointer,
     pub centre: [f32; 4],
     pub min: [f32; 4],
     pub max: [f32; 4],
@@ -476,5 +478,5 @@ pub fn drawable(r: &Resource, pointer: Pointer) -> Result<Drawable> {
             *lod = models(r, at)?;
         }
     }
-    Ok(Drawable { centre, min, max, lods })
+    Ok(Drawable { pointer, centre, min, max, lods })
 }

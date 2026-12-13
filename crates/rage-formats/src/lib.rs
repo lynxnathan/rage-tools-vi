@@ -79,6 +79,23 @@ impl std::fmt::Display for Report {
     }
 }
 
+/// `joaat`, the Jenkins one-at-a-time hash the engine names things with, case-insensitive.
+///
+/// It is how a name becomes a number: every name this project "recovers" is only recovered when
+/// `joaat(name)` equals the stored hash, so the function belongs here rather than in a script.
+pub fn joaat(name: &str) -> u32 {
+    let mut hash: u32 = 0;
+    for byte in name.bytes() {
+        let byte = byte.to_ascii_lowercase();
+        hash = hash.wrapping_add(u32::from(byte));
+        hash = hash.wrapping_add(hash << 10);
+        hash ^= hash >> 6;
+    }
+    hash = hash.wrapping_add(hash << 3);
+    hash ^= hash >> 11;
+    hash.wrapping_add(hash << 15)
+}
+
 /// The `pgObjectArray` every dictionary of this generation starts its contents with.
 fn contents(r: &Resource) -> Option<Vec<u64>> {
     let header = Pointer {

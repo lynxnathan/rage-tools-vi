@@ -25,6 +25,8 @@ fn main() {
     // An archive offset is the real entry point: extract, walk, draw — no files in between.
     let mut archive: Option<(String, String, String)> = None;
     let mut part_filter: Option<usize> = None;
+    let mut store_dirs: Vec<std::path::PathBuf> = Vec::new();
+    let mut slot: Option<usize> = None;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
     while index < args.len() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
@@ -54,6 +56,15 @@ fn main() {
                 index += 2;
             }
             "--part" => part_filter = value.parse().ok(),
+            "--slot" => slot = value.parse().ok(),
+            "--stores" => {
+                for dir in value.split(',') {
+                    let path = std::path::PathBuf::from(dir.trim());
+                    if !path.as_os_str().is_empty() {
+                        store_dirs.push(path);
+                    }
+                }
+            }
             _ => {}
         }
         index += 2;
@@ -96,6 +107,14 @@ fn main() {
                 indices.into_iter().take(if views == 1 { 1 } else { views as usize }).collect()
             }
         };
+        // The stores, opened once: a part's texture slots are keys into them.
+        let mut stores = if store_dirs.is_empty() {
+            None
+        } else {
+            let stores = rage_formats::ttdb::Stores::open_dirs(&store_dirs);
+            println!("rage-view: {} stores under {} director(ies)", stores.len(), store_dirs.len());
+            Some(stores)
+        };
         let (width, height) = look.size;
         for (order, index) in chosen.iter().enumerate() {
             let Some(part) = walk.parts.get(*index) else {
@@ -115,9 +134,68 @@ fn main() {
                     });
                 }
             }
+            // A texture given on the command line wins; otherwise the part's own largest colour
+            // slot is the albedo. A part whose keys resolve nowhere is drawn flat and says so.
+            let mut chosen_texture = look.albedo.as_deref().and_then(read_raw);
+            let mut albedo_note = match &look.albedo {
+                Some(path) => format!("albedo {path}"),
+                None => "no albedo".to_string(),
+            };
+            if chosen_texture.is_none() {
+                if let Some(stores) = stores.as_mut() {
+                    // A slot named on the command line wins; then the shader's own `diffusetex`
+                    // when it is a real image rather than a 16x16 tint palette; then any colour
+                    // slot big enough to be a picture. Small colour slots are kept only as the
+                    // last resort, because this corpus uses them for tints and masks.
+                    let mut order: Vec<u64> = Vec::new();
+                    if let Some(index) = slot {
+                        order.extend(part.textures.get(index).copied());
+                    }
+                    order.extend(part.albedo);
+                    order.extend(part.textures.iter().copied());
+                    order.dedup();
+
+                    let mut best: Option<(u64, u32, rage_formats::block::Decoded)> = None;
+                    let mut small: Option<(u64, u32, rage_formats::block::Decoded)> = None;
+                    for &key in &order {
+                        if key == 0 {
+                            continue;
+                        }
+                        let Some(decoded) = stores.image(key) else {
+                            continue;
+                        };
+                        // Colour formats only: BC4/BC5 carry one or two channels, and a mask or a
+                        // normal map is not an albedo however large it is.
+                        let colour = matches!(decoded.texture.dxgi_format, 70..=78 | 97..=99 | 28 | 29 | 74);
+                        if !colour {
+                            continue;
+                        }
+                        let area = decoded.texture.width * decoded.texture.height;
+                        let target = if area >= 64 * 64 { &mut best } else { &mut small };
+                        if target.as_ref().is_none_or(|(_, best_area, _)| area > *best_area) {
+                            *target = Some((key, area, decoded.image));
+                        }
+                    }
+                    let chosen = match (best, small) {
+                        (Some(best), _) => Some(best),
+                        (None, Some(small)) => Some(small),
+                        (None, None) => None,
+                    };
+                    if let Some((key, area, image)) = chosen {
+                        albedo_note = format!("albedo {key:016x} ({area} px)");
+                        chosen_texture = Some(rage_view::render::Image {
+                            width: image.width,
+                            height: image.height,
+                            rgba: image.rgba,
+                        });
+                    } else if !part.textures.is_empty() {
+                        albedo_note = format!("{} texture slots, none of them in these stores", part.textures.len());
+                    }
+                }
+            }
             let paint = Paint {
                 tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
-                texture: look.albedo.as_deref().and_then(read_raw),
+                texture: chosen_texture,
             };
             let yaw = look.yaw.unwrap_or(0.6);
             let pitch = look.pitch.unwrap_or(0.22);
@@ -131,7 +209,7 @@ fn main() {
             };
             match write_png(&out, &result.image) {
                 Ok(()) => println!(
-                    "rage-view: {out} {}x{} from {} ({} v, {} tri), {} pixels, yaw {:.0} deg",
+                    "rage-view: {out} {}x{} from {} ({} v, {} tri, {albedo_note}), {} pixels, yaw {:.0} deg",
                     result.image.width,
                     result.image.height,
                     part.name,

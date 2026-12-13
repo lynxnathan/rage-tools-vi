@@ -24,6 +24,24 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 | glTF writer | done, tested; waiting for vertices |
 | **viewer** | `apps/rage-view`: software rasterizer (no deps, no window), orbit camera, textured — draws the hoodie from our own store + mesh |
 
+## Done: a part's own textures
+
+**Step.** `scene::walk` attaches each part its shader's texture keys (drawable `+0x10` → shader group →
+the model's shader index → that shader's texture references); `ttdb` gains a store *directory* lookup
+that returns a decoded image; the viewer takes `--stores <dir>` and samples the part's own albedo.
+
+**Gate.** `rage-view --archive levels.rpf … --stores data/ttdb --out x.png` prints the shader it used
+and the key it sampled, and the picture shows UV-mapped colour rather than a flat tint.
+
+**Falsifier.** If the drawables in that dictionary carry no shader group, or their keys resolve in no
+store, the answer is "no material for this part" — printed, not papered over with grey.
+
+**Outcome.** The walk, the keys and the lookup all work: `levels.rpf 0x735bb8010` part 1 draws with
+its own 512×512 BC7 print out of `data/ttdb/maps`. The open piece is *which* slot is the albedo: the
+shader's `diffusetex` is a 16×16 tint palette here and the print is an unnamed slot, so the viewer
+falls back to the largest colour texture. A per-shader-family table of parameter names is the next
+take, and it is what the community's PBR classifications are for.
+
 ## Todo, in order
 
 1. [x] **The model**: a plain geometry-pointer array at `0x08` with the count at `0x10`.

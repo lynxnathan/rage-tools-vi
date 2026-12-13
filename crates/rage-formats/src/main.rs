@@ -348,6 +348,9 @@ fn main() {
             let at = usize::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
             let resource = Resource { system: &system, graphics: &graphics };
             let walk = rage_formats::scene::walk(&resource, Pointer { segment: Segment::System, offset: at });
+            for pointer in &walk.drawables {
+                println!("  drawable at {:#x}", pointer);
+            }
             for reason in &walk.skipped {
                 println!("  skipped {reason}");
             }
@@ -384,10 +387,15 @@ fn main() {
                     faces.push_str(&vertex_line(t, total.0));
                 }
                 println!(
-                    "  {}: {} vertices, {} triangles, box {:?}..{:?}, {} dropped",
+                    "  {}: {} vertices, {} triangles, shader {}, albedo {}, normal {}, {} textures {:?}, box {:?}..{:?}, {} dropped",
                     part.name,
                     mesh.positions.len(),
                     mesh.triangles.len(),
+                    part.shader.map_or("none".to_string(), |name| format!("{name:#010x}")),
+                    part.albedo.map_or("none".to_string(), |key| format!("{key:016x}")),
+                    part.normal.map_or("none".to_string(), |key| format!("{key:016x}")),
+                    part.textures.len(),
+                    part.textures.iter().map(|key| format!("{key:016x}")).collect::<Vec<_>>(),
                     part.bounds.0,
                     part.bounds.1,
                     mesh.dropped

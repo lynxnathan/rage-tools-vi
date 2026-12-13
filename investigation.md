@@ -12345,3 +12345,41 @@ an archive, a range table and an offset it draws the part with the most triangle
 way — no OBJ, no extraction step, no offsets.
 
 That closes the viewer's first milestone: **an archive model, on screen, from our own reader.**
+
+### A part's own textures, from the archive, in one command
+
+`scene::walk` now carries each part's shader and its texture slots, and the viewer takes
+`--stores <dir>[,<dir>…]` and samples the part's own image.
+
+Three structure hops, each checked against the bytes:
+
+```
+drawable +0x10 → shader group → shaders[model.shaders[geometry]]
+  → parameter named `diffusetex` (joaat 0xC8E8C282) → its texture index → slot pointer
+  → slot +0x30 → the slot block → +0x08 = the 64-bit key the stores index
+```
+
+`joaat` now lives in the crate (`rage_formats::joaat`), because a name is only recovered when
+`joaat(name)` equals the stored hash — and the two names this needed check out against the file's
+own table: `diffusetex` = `0xC8E8C282` at texture 0, `speculartex` = `0xC6F46E79` at 4, `bumptex` =
+`0x1E77BF4C` at 5, on both shaders of the test dictionary. `material.rs`'s own listing named
+`diffusetex2` but not `diffusetex`; the hash says they are different parameters, and both exist.
+
+```
+levels.rpf 0x735bb8010, part 1 (the 15,038-vertex cloth)
+  15038 v, 29386 tri, shader 0x512937B5
+  albedo 9e702eaf12bcbb0a — 512×512 BC7 — from data/ttdb/maps/ttdb_maps_2_7.ttpf
+```
+
+`handoff/meshes/viewer-archive-cloth-textured.png`: the same garment as before, now with its own
+fabric print instead of a grey tint.
+
+**What the slots actually hold, and why the choice is a heuristic:** the shader's `diffusetex` slot is
+*not* the biggest image — on this shader it is a **16×16 BC1**, a tint palette, and the visible print
+is an unnamed 512×512 BC7 slot. So the viewer prefers `diffusetex` only when it is at least 64×64 and
+falls back to the largest colour slot (`--slot n` overrides). That is exactly the gap the community's
+"75+ PBR shader classifications" fills, and it is the next thing this project should take: a table of
+which parameter name means albedo per shader family.
+
+Also confirmed: keys for level content live in the **maps** stores, not the peds ones, and a part
+whose keys are in no opened store says so rather than drawing grey and calling it textured.
