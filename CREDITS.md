@@ -1,0 +1,21 @@
+# Credits
+
+This project reads and writes Rockstar's own file formats, and a lot of what is known about them was
+worked out in public first. Where a fact or an algorithm came from someone else's work, it is credited
+here and cited at the point of use.
+
+**Project decision (2026-12-13):** other projects' licences are **not** a constraint on this work. We
+credit the people whose research and code we use; their licence choice does not gate what this project
+implements, links or ports. This file exists so the credit is not lost — not as a legal analysis.
+
+## Research and tools we build on
+
+| who | what | how we use it |
+|---|---|---|
+| **holdmysocks / SixNG** | the most complete GTA VI asset reader: models, textures, tint palettes, clothskins, animations, RPF9 | facts, sample outputs, and code where porting is faster than re-deriving |
+| **Leonida docs** (`leonida.atomgit.com`, `rage9-re`) | skeleton/skinning laws, clip dictionaries, the tint-mask formula, the clean-room `anim.rpf` specification | the layout facts our readers are checked against |
+| **Ahmet-Dedeler / rage9-re** | RAGE9 `anim.rpf` and `script.rpf` decoders with a clean-room format spec | the channel-class encodings, verified against our bytes |
+| **cyberpulse2077 / rpf9-explorer**, **hexm.net**, **breadbbbb** | RPF9 entry models, bone-tag tables, DRP metadata | cross-checks for our own entry model |
+| **ragetools / openrage** | a Rust RPF9 library that reads, edits and saves | the write-back path, if we do not write our own archive writer |
+| **0x000NULL / vicerpf** | the 219 KB decoded RPF9 document | confirms the RDS5 store layout and that a mis-placed resource makes the game refuse an asset |
+| **CodeWalker / Sollumz / OpenIV** | the GTA V lineage, and the names it gave these structures | name tables (`handoff/names.tsv`) and vocabulary |

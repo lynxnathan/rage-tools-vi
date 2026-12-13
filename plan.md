@@ -157,7 +157,8 @@ take, and it is what the community's PBR classifications are for.
 
 Everything format-side that this project needs is largely present in the community's tools (SixNG
 reads models, textures, tint palettes, clothskins, animations; the Leonida docs specify them; openrage
-writes RPF9 under MIT). Re-deriving each reader is not the product. **The product is the loop the
+writes RPF9). Re-deriving each reader is not the product — and per `CREDITS.md`, their licences are not
+a constraint on us: we credit and we use. **The product is the loop the
 others do not have:**
 
 ```
