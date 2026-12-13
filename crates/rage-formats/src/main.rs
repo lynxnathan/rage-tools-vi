@@ -14,7 +14,8 @@ const USAGE: &str = "Usage:
   rage-formats image <system.bin> <graphics.bin> <at-hex> <n> <out.raw>   decode one texture
   rage-formats mesh <graphics.bin> <blob-at> <meshlets-at> <meshlets-len> <box-min,box-max> <out.obj>
   rage-formats texbc <graphics.bin> <data-at> <w> <h> <block-bytes> <format> <out.raw> [mips]   untiled + decoded
-  rage-formats skeleton <system.bin> <at-hex>   read a skeleton header and check its bind pose";
+  rage-formats skeleton <system.bin> <at-hex>   read a skeleton header and check its bind pose
+  rage-formats materials <system.bin> <gfx.bin> <drawable-at-hex> [names.tsv]   a drawable's shaders";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -168,6 +169,69 @@ fn main() {
                 "texture {which}: {}x{} format {} kind {:?} levels {} -> {} ({} bytes rgba)",
                 texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
             );
+        }
+        Some("materials") if args.len() >= 4 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            let graphics = std::fs::read(&args[2]).expect("graphics segment");
+            let at = usize::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let names: std::collections::HashMap<u32, String> = args
+                .get(4)
+                .map(|path| {
+                    std::fs::read_to_string(path)
+                        .unwrap_or_default()
+                        .lines()
+                        .filter_map(|line| {
+                            let mut parts = line.split('\t');
+                            let hash = u32::from_str_radix(parts.next()?.trim_start_matches("0x"), 16).ok()?;
+                            Some((hash, parts.next()?.to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let name_of = |hash: u32| {
+                names
+                    .get(&hash)
+                    .cloned()
+                    .unwrap_or_else(|| format!("{hash:#010x}"))
+            };
+            let resource = Resource { system: &system, graphics: &graphics };
+            let Some(group) = Pointer::decode(resource.u64_at(Pointer { segment: Segment::System, offset: at }, 0x10).unwrap_or(0)) else {
+                eprintln!("rage-formats: that drawable has no shader group");
+                std::process::exit(1);
+            };
+            match rage_formats::material::materials_at(&resource, group) {
+                Some(materials) => {
+                    for shader in &materials.shaders {
+                        println!(
+                            "shader {} bucket {}: {} parameters, {} textures, embedded dictionary {}",
+                            name_of(shader.name),
+                            shader.render_bucket,
+                            shader.parameters.len(),
+                            shader.textures.len(),
+                            shader
+                                .texture_dictionary
+                                .map_or("none".to_string(), |t| format!("{:#x}", t.offset))
+                        );
+                        for parameter in &shader.parameters {
+                            let what = match parameter.kind {
+                                rage_formats::material::Kind::Texture(index) => {
+                                    let bound = shader.textures.get(index).copied().unwrap_or(0);
+                                    format!("texture {index} -> {bound:#x}")
+                                }
+                                rage_formats::material::Kind::Constant { buffer, offset, length } => {
+                                    format!("constant buffer {buffer} at {offset:#x} for {length} bytes")
+                                }
+                                rage_formats::material::Kind::Other(kind) => format!("kind {kind}"),
+                            };
+                            println!("    {:32} {what}", name_of(parameter.name));
+                        }
+                    }
+                }
+                None => {
+                    eprintln!("rage-formats: no shader group at {:#x}", group.offset);
+                    std::process::exit(1);
+                }
+            }
         }
         Some("skeleton") if args.len() == 3 => {
             let system = std::fs::read(&args[1]).expect("system segment");

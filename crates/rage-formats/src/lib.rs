@@ -11,6 +11,7 @@
 
 pub mod block;
 pub mod drawable;
+pub mod material;
 pub mod mesh;
 pub mod meshblob;
 pub mod meshlet;

@@ -12081,3 +12081,28 @@ makes a stem list plus a small suffix set worth running. Pools tried: 144,426 st
 So the unnamed ones are not English words — they are game-specific names whose strings sit
 somewhere unmined: the `.sps` preset table's parameters, meta field names, script strings, the
 executable's string table. Recorded in `docs/reference/names.md`.
+
+### Materials: the shader group reads, and the parameters say what they are
+
+`material.rs` reads a drawable's shader group (pointer at `0x10`): the shaders (name hash, render
+bucket, parameters), each parameter's **kind** from its info word — texture index, or constant with
+buffer/offset/length — and the texture references the shader binds. On the hoodie
+(`packs.rpf 0x7d41d010`, shader `ped_standard_muv.sps`):
+
+```
+33 parameters, 4 textures, no embedded dictionary
+  speculartex   texture 0 -> 0x50006de0
+  bumptex       texture 1 -> 0x50006e30
+  0x739e3d0d    texture 2 -> 0x50006e80
+  0x8adb8480    texture 3 -> 0x50006ed0
+  Fresnel       constant buffer 0 at 0x0 for 4 bytes
+  specularcolor constant buffer 0 at 0x8 for 4 bytes
+  0xf08653a5    constant buffer 0 at 0x10 for 16 bytes
+  ...
+```
+
+So the material's *shape* is known: four texture slots and 29 constants, with buffer offsets and
+sizes. What is not yet resolved: the texture references themselves point at 0x40-ish structures with
+a `0x980` flag word and a name pointer that reads as binary rather than a C string, so the actual
+pixel data for these four slots sits somewhere this resource does not name — the texture stores, per
+the community's notes (`ttdb` / `.ttpf` stores beside the archives).
