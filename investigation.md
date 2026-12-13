@@ -11727,3 +11727,21 @@ character models are not in the archives here: the game's own install
 
 Its scan is running; the target is a drawable whose models are **skinned** (the byte at model
 `0x31`) and carry bone tags — that is what a character looks like in these structures.
+
+### story000.rpf: 890 drawable dictionaries, and the character hunt is inside them
+
+The story archive is indexed and scanned (memory now bounded — the first attempt held 20 GB and
+took the machine down while the title was running; `decode_stream_in` reads one stream's range):
+
+```
+story000.rpf   20.0 GB   141,163 zlib streams   13.8 GB decoded   indexed in 92 s
+scan           890 resources, all DrawableDictionary, 1,942 streams consumed, 1.4 % explained
+unread         101,480 resource-like streams (levels, meta, script tables — no reader yet)
+```
+
+So the character models are here, in 890 dictionaries. `tools/skinned_scan.py` walks them for
+entries whose models claim bone tags or a skinned byte, and it finds 4,156 — but every one reports
+"9216 bone tags", which is not a bone count: the model's `0x30`/`0x31` fields in RDR2 are something
+else in this title, exactly as the geometry array's count at `0x10` was. The next step is to find
+the real bone-tag count and the skinned flag on a model from a character dictionary, the same way
+the geometry count was found — from a model whose contents are known to be skinned.
