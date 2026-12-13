@@ -16,7 +16,8 @@ const USAGE: &str = "Usage:
   rage-formats texbc <graphics.bin> <data-at> <w> <h> <block-bytes> <format> <out.raw> [mips]   untiled + decoded
   rage-formats skeleton <system.bin> <at-hex>   read a skeleton header and check its bind pose
   rage-formats materials <system.bin> <gfx.bin> <drawable-at-hex> [names.tsv]   a drawable's shaders
-  rage-formats ttdb <store.ttpf> <hash-hex> <out.raw>   a texture out of an RDS5 store";
+  rage-formats ttdb <store.ttpf> <hash-hex> <out.raw>   a texture out of an RDS5 store
+  rage-formats scene <system.bin> <graphics.bin> <at-hex> <out.obj>   every geometry of a drawable";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -247,6 +248,106 @@ fn main() {
                 from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
                 format!(" -> {}", args[3])
             );
+        }
+        // Every geometry of a drawable (or of every drawable in a dictionary) as one OBJ, built
+        // from the pointers the structures themselves carry — no offsets typed by hand.
+        Some("scene") if args.len() >= 5 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            let graphics = std::fs::read(&args[2]).expect("graphics segment");
+            let at = usize::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let resource = Resource { system: &system, graphics: &graphics };
+            let start = Pointer { segment: Segment::System, offset: at };
+            let objects: Vec<Pointer> = match rage_formats::object_pointers(&resource, start) {
+                Some(objects) => {
+                    println!("dictionary at {at:#x}: {} objects", objects.len());
+                    objects
+                }
+                None => vec![start],
+            };
+            let mut obj = String::new();
+            let mut total = (0usize, 0usize);
+            for (object, pointer) in objects.iter().enumerate() {
+                let Ok(drawable) = rage_formats::drawable::drawable(&resource, *pointer) else {
+                    println!("  object {object} at {:#x}: not a drawable", pointer.offset);
+                    continue;
+                };
+                for (lod, models) in drawable.lods.iter().enumerate() {
+                    for (model_index, model) in models.iter().enumerate() {
+                        let Some(bounds) = model.bounds else {
+                            println!("    lod {lod} model {model_index}: no bounds on the model, skipped");
+                            continue;
+                        };
+                        for (index, geometry) in model.geometries.iter().enumerate() {
+                            let Some(vertex) = &geometry.vertex else {
+                                println!("    lod {lod} model {model_index} geometry {index}: no vertex buffer (index {:?}, declared {:?})", geometry.index.as_ref().map(|i| (i.count, i.size, i.data.offset)), geometry.declared);
+                                continue;
+                            };
+                            let Some(blob) = graphics.get(vertex.data.offset..) else {
+                                println!("    lod {lod} model {model_index} geometry {index}: vertex data {:#x} is past the graphics segment ({:#x})", vertex.data.offset, graphics.len());
+                                continue;
+                            };
+                            if blob.len() < 4 || u32::from_le_bytes([blob[0], blob[1], blob[2], blob[3]]) != 0x4042 {
+                                continue;
+                            }
+                            // The meshlet buffer is what the index buffer names when it has no
+                            // vertex bytes of its own; when that fails, say so.
+                            let mut built = None;
+                            for candidate in [&geometry.index] {
+                                let Some(candidate) = candidate else { continue };
+                                let Some(meshlets) = graphics.get(candidate.data.offset..) else { continue };
+                                if let Some(mesh) = rage_formats::mesh::build(blob, meshlets, bounds) {
+                                    built = Some((mesh, candidate.data.offset));
+                                    break;
+                                }
+                            }
+                            let Some((mesh, meshlets_at)) = built else {
+                                println!("    lod {lod} model {model_index} geometry {index}: blob at {:#x} has no meshlet buffer beside it", vertex.data.offset);
+                                continue;
+                            };
+                            let base = total.0 as i64;
+                            obj.push_str(&format!("g lod{lod}_model{model_index}_geometry{index}\n"));
+                            for p in &mesh.positions {
+                                obj.push_str(&format!("v {} {} {}\n", p[0], p[1], p[2]));
+                            }
+                            for uv in &mesh.uvs {
+                                obj.push_str(&format!("vt {} {}\n", uv[0], uv[1]));
+                            }
+                            for n in &mesh.normals {
+                                obj.push_str(&format!("vn {} {} {}\n", n[0], n[1], n[2]));
+                            }
+                            let textured = !mesh.uvs.is_empty();
+                            let shaded = !mesh.normals.is_empty();
+                            for t in &mesh.triangles {
+                                let (a, b, c) = (t[0] as i64 + 1 + base, t[1] as i64 + 1 + base, t[2] as i64 + 1 + base);
+                                obj.push_str(&match (textured, shaded) {
+                                    (true, true) => format!("f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}\n"),
+                                    (true, false) => format!("f {a}/{a} {b}/{b} {c}/{c}\n"),
+                                    (false, true) => format!("f {a}//{a} {b}//{b} {c}//{c}\n"),
+                                    (false, false) => format!("f {a} {b} {c}\n"),
+                                });
+                            }
+                            total.0 += mesh.positions.len();
+                            total.1 += mesh.triangles.len();
+                            println!(
+                                "    lod {lod} model {model_index} geometry {index}: {} vertices, {} triangles, blob {:#x}, meshlets {:#x}, box {:?}..{:?}, {} dropped",
+                                mesh.positions.len(),
+                                mesh.triangles.len(),
+                                vertex.data.offset,
+                                meshlets_at,
+                                bounds.0,
+                                bounds.1,
+                                mesh.dropped
+                            );
+                        }
+                    }
+                }
+            }
+            if total.0 == 0 {
+                eprintln!("rage-formats: nothing in there built a mesh");
+                std::process::exit(1);
+            }
+            std::fs::write(&args[4], &obj).expect("the obj file");
+            println!("scene: {} vertices, {} triangles -> {}", total.0, total.1, args[4]);
         }
         Some("materials") if args.len() >= 4 => {
             let system = std::fs::read(&args[1]).expect("system segment");

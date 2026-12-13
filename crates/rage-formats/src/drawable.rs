@@ -133,7 +133,7 @@ pub struct Geometry {
     pub declared: Declared,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Model {
     pub geometries: Vec<Geometry>,
     /// One shader index per geometry.
@@ -144,6 +144,9 @@ pub struct Model {
     /// blend index indexes this list, and each hash names a bone in the skeleton.
     pub bone_hashes: Vec<u32>,
     pub skinned: bool,
+    /// The model's own bounding box (`0x18`): min and max in three floats each. The position
+    /// quantiser scales against this, so a geometry decoded against another box lands nowhere.
+    pub bounds: Option<([f32; 3], [f32; 3])>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -381,7 +384,17 @@ fn models(r: &Resource, pointer: Pointer) -> Result<Vec<Model>> {
                     geometry(r, at)
                 })
                 .collect::<Result<Vec<_>>>()?;
-            Ok(Model { geometries, shaders, bone_tags, skinned, bone_hashes })
+            let bounds = {
+                let minimum = (0..3).map(|axis| r.f32_at(model, 0x18 + axis * 4)).collect::<Option<Vec<f32>>>();
+                let maximum = (0..3).map(|axis| r.f32_at(model, 0x24 + axis * 4)).collect::<Option<Vec<f32>>>();
+                match (minimum, maximum) {
+                    (Some(minimum), Some(maximum)) if minimum.iter().chain(maximum.iter()).all(|v| v.is_finite()) => {
+                        Some(([minimum[0], minimum[1], minimum[2]], [maximum[0], maximum[1], maximum[2]]))
+                    }
+                    _ => None,
+                }
+            };
+            Ok(Model { geometries, shaders, bone_tags, skinned, bone_hashes, bounds })
         })
         .collect()
 }

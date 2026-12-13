@@ -87,6 +87,22 @@ fn contents(r: &Resource) -> Option<Vec<u64>> {
     r.object_array(header)
 }
 
+/// The objects a dictionary holds: the `pgObjectArray` at `0x30` of the dictionary object.
+pub fn object_pointers(r: &Resource, dictionary: Pointer) -> Option<Vec<Pointer>> {
+    let header = Pointer { segment: dictionary.segment, offset: dictionary.offset + 0x30 };
+    let raw = r.object_array(header)?;
+    let decoded: Vec<Pointer> = raw
+        .into_iter()
+        .filter_map(Pointer::decode)
+        .map(|p| Pointer { segment: Segment::System, offset: p.offset })
+        .collect();
+    if decoded.is_empty() {
+        None
+    } else {
+        Some(decoded)
+    }
+}
+
 /// What the bytes look like, with the evidence.
 ///
 /// Two shapes are known, and both begin the same way — a `pgObjectArray` at `0x30` of

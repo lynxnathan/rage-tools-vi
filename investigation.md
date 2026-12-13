@@ -12264,3 +12264,25 @@ garment's seams, the hood on the hood, the wrist bands on the wrists.
 extractor's output with red and blue swapped (0.0 mean difference), while the BC5 normal map matches
 the reference channel for channel. So one of the two writes BGRA for the albedo, and only the
 shader's own sample swizzle can settle which. Until it does, the view shows the texture as stored.
+
+### Towards `rage scene`: the structures are found, the vertex bytes are not where they were
+
+`rage-formats scene <system> <graphics> <at> <out.obj>` now walks a dictionary to its drawables, their
+LOD models and their geometries, and builds a mesh from the pointers each structure carries — no
+hand-typed offsets. `Model` gained its own bounding box (`0x18`, min and max in three floats each),
+which is what the position quantiser scales against, and `object_pointers` reads a dictionary's
+`pgObjectArray`.
+
+Run on the three dictionaries the journal already worked with, it finds the objects and their index
+buffers but **no vertex buffer**, and the index offsets are past the end of the graphics segment we
+extracted (`1,148,128` against `0x110000` = `1,114,112`). Two separate things to settle, and both are
+checks that already exist elsewhere in the crate:
+
+* the **split** the extractor chose is too short — this dictionary's graphics run continues into the
+  stream after the one taken, which is exactly what `graphics_reach` measures;
+* `classify` refusing these geometries is the *vertex* half: the declared values it reads back are
+  the same for every geometry in the dictionary (`5633` vertices, `589828` triangles), so it is
+  reading a shared structure rather than each geometry's own declaration.
+
+The journal's meshes were decoded from offsets taken by hand; this pass is what turns that into the
+path the viewer needs.
