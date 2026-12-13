@@ -127,3 +127,8 @@ happens in the appearance/ped data at draw time.
 
 That is the next reversing target, and it is the same kind of work as everything else here: find the
 table, check it against the bytes, then render with it.
+
+> **Correction, same day.** The channel-order question raised below was closed by
+> `docs/reference/ped-tinting.md`: the `diffusetex` slot of a `ped_standard*` garment is a **tint mask**
+> (green = palette row, red and blue = blend weights), so its hue carries no colour at all. Everything
+> below stands as the reasoning that led there, and the "open" item is now answered.
