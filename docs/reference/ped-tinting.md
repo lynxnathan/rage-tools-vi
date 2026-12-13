@@ -104,3 +104,46 @@ embedded texture, and whose notes say one-row textures are stored **linear** (no
 
 Next: read one embedded palette (start from the wardrobe item that names `0x05317603`), and the bake
 becomes ours: `col = palette[G][r0]`, then lerp toward `[r1]` by `R`, then toward `[r2]` by `B`.
+
+## The palettes themselves: 64 × 256, and their structure verified
+
+They are **not** in the `.ttpf` stores (no one-row textures among 356,461) — they are texture
+dictionaries in **`textures.rpf`**, 21 of them, and SixNG's texture export puts them next to the rest.
+`handoff/tint/palettes/` holds all 21.
+
+```
+animal_tint_desaturated · animal_tint_generic · animal_tint_generic_1 · animal_tint_vibrant
+animal_tint_vibrant_1 · ped_tint_garment_clean · ped_tint_garment_desaturated
+ped_tint_garment_vibrant · ped_tint_generic_clean · ped_tint_generic_desaturated
+ped_tint_generic_vibrant · ped_tint_hair · ped_tint_vstation_generic
+ped_tint_vstation_generic_desat · ped_tint_vstation_master1 .. 4
+ped_tint_vstation_special · ped_tint_vstation_special_desat · proxytint_palette
+```
+
+Their shape, read off `ped_tint_vstation_generic` (64 × 256 RGBA8):
+
+| region | content |
+|---|---|
+| texels 0–1 | constant border, `(0,0,0)` |
+| texels 2–55 | **the colour** of that row as a dark→light ramp |
+| texels 56–63 | one grey ramp `(26…239)`, identical in every row |
+| row 255 | magenta `(255,0,255)` — sentinel, unused |
+
+So **one row is one colour**, and the wardrobe item's three bytes choose three rows. Sampled at
+`x = 2 + round(G · 53/255)` and `y = row`, that gives the garment's colour at each texel of the mask —
+which is the bake this project will implement.
+
+## The hoodie's own entry
+
+From the same wardrobe (`packs.rpf@0x7112010`):
+
+```
+drawable    hoodiezip_fr1_002_regular_c_hd_long_full
+item        5b630c44
+colour_tag  olive
+tint        (none — this item sets no rows, so its colour comes from its layer/preset)
+```
+
+Two useful facts: the item's own **colour tag is `olive`**, and an item may legitimately carry *no*
+tint — so a correct reader reports "no stored colour" rather than inventing one, exactly as SixNG's
+notes say (only 39 % of tagged items resolve a tint at all).
