@@ -13,7 +13,8 @@ const USAGE: &str = "Usage:
   rage-formats textures <system.bin> <graphics.bin> <at-hex>   decode a texture dictionary
   rage-formats image <system.bin> <graphics.bin> <at-hex> <n> <out.raw>   decode one texture
   rage-formats mesh <graphics.bin> <blob-at> <meshlets-at> <meshlets-len> <box-min,box-max> <out.obj>
-  rage-formats texbc <graphics.bin> <data-at> <w> <h> <block-bytes> <format> <out.raw>   untiled + decoded";
+  rage-formats texbc <graphics.bin> <data-at> <w> <h> <block-bytes> <format> <out.raw>   untiled + decoded
+  rage-formats skeleton <system.bin> <at-hex>   read a skeleton header and check its bind pose";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -167,6 +168,32 @@ fn main() {
                 "texture {which}: {}x{} format {} kind {:?} levels {} -> {} ({} bytes rgba)",
                 texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
             );
+        }
+        Some("skeleton") if args.len() == 3 => {
+            let system = std::fs::read(&args[1]).expect("system segment");
+            let at = usize::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("offset");
+            let resource = Resource { system: &system, graphics: &[] };
+            let pointer = Pointer { segment: Segment::System, offset: at };
+            match rage_formats::skeleton::skeleton_at(&resource, pointer) {
+                Some(skeleton) => {
+                    let roots = skeleton.bones.iter().filter(|b| b.parent.is_none()).count();
+                    println!(
+                        "skeleton at {at:#x}: {} bones, {roots} roots, bind error {:.2e} m",
+                        skeleton.bones.len(),
+                        skeleton.binds()
+                    );
+                    for bone in skeleton.bones.iter().take(6) {
+                        println!(
+                            "  {} hash {:#010x} parent {:?} translation {:?}",
+                            bone.index, bone.name_hash, bone.parent, bone.translation
+                        );
+                    }
+                }
+                None => {
+                    eprintln!("rage-formats: no skeleton at {at:#x}");
+                    std::process::exit(1);
+                }
+            }
         }
         Some("texbc") if args.len() == 8 => {
             let graphics = std::fs::read(&args[1]).expect("graphics segment");

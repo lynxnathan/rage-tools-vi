@@ -19,6 +19,7 @@ pub mod streams;
 pub mod swizzle;
 pub mod textures;
 pub mod rsc;
+pub mod skeleton;
 
 pub use drawable::{Drawable, Element, Geometry, Layout, Model, VertexBuffer};
 pub use rsc::{ArrayHeader, Pointer, Resource, Segment};
