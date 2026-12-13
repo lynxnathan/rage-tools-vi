@@ -69,7 +69,7 @@ pub struct Texture {
 
 /// One chunk of the virtual space: where it is in the file, where it belongs, and its codec.
 #[derive(Clone, Copy, Debug)]
-struct Chunk {
+pub struct Chunk {
     file_offset: u64,
     virt_offset: u64,
     codec: u8,
@@ -89,6 +89,14 @@ pub struct Store {
 const HEADER_PAGE: u64 = 0x1000;
 
 impl Store {
+    /// The chunk starts (virtual offsets): a texture's chain must end on one, which is the check
+    /// that says a level count and a padding rule are right together.
+    pub fn chunk_offsets(&self) -> Vec<u64> {
+        let mut offsets: Vec<u64> = self.chunks.iter().map(|c| c.virt_offset).collect();
+        offsets.sort_unstable();
+        offsets
+    }
+
     /// Opens a `.ttpf` file.
     pub fn open(path: &Path) -> Result<Store, Error> {
         let mut file = std::fs::File::open(path).map_err(|e| Error::Io(e.to_string()))?;
@@ -102,30 +110,40 @@ impl Store {
         if entries == 0 || entries > 1_000_000 {
             return Err(Error::NotAStore);
         }
-        // The chunk table's rows start after the 0x18-byte header; `entries` counts them and the
-        // last is the terminator.
+        // The table starts at 0x10 with `entries` 64-bit words: the first points at the ETPF
+        // index (its low 32 bits, in 256-byte units), the ones after it are the chunks in file and
+        // virtual order, and the last is the end of the file, not a chunk.
         let mut table = vec![0u8; entries * 8];
+        file.seek(SeekFrom::Start(0x10)).map_err(|e| Error::Io(e.to_string()))?;
         file.read_exact(&mut table).map_err(|_| Error::Short)?;
-        let mut chunks = Vec::with_capacity(entries);
-        for index in 0..entries.saturating_sub(1) {
+        let word = |index: usize| -> u64 {
             let at = index * 8;
-            let a = u32::from_le_bytes([table[at], table[at + 1], table[at + 2], table[at + 3]]);
-            let b = u32::from_le_bytes([table[at + 4], table[at + 5], table[at + 6], table[at + 7]]);
-            // Bits 0-25 are the offset in 256-byte units; bits 26-29 are the codec, 30-31 pages.
-            let file_offset = u64::from(a & 0x03FF_FFFF) << 8;
-            let codec = ((a >> 26) & 0xF) as u8;
-            let virt_offset = HEADER_PAGE
-                + u64::from(b & 0xF_FFFF) * 0x4000
-                + u64::from(a >> 30) * HEADER_PAGE;
+            u64::from_le_bytes([
+                table[at],
+                table[at + 1],
+                table[at + 2],
+                table[at + 3],
+                table[at + 4],
+                table[at + 5],
+                table[at + 6],
+                table[at + 7],
+            ])
+        };
+        let mut chunks = Vec::with_capacity(entries.saturating_sub(2));
+        for index in 1..entries.saturating_sub(1) {
+            let w = word(index);
+            // One word holds both places: the file offset in 256-byte units in bits 0-23, the
+            // virtual offset in 4 KiB pages in bits 30-51, the codec in 26-29 and the padding the
+            // chunk ends with in bits 52 and up.
             chunks.push(Chunk {
-                file_offset,
-                virt_offset,
-                codec,
-                padding: b >> 20,
+                file_offset: (w & 0xFF_FFFF) << 8,
+                virt_offset: ((w >> 30) & 0x3F_FFFF) << 12,
+                codec: ((w >> 26) & 0xF) as u8,
+                padding: (w >> 52) as u32,
             });
         }
-        // The ETPF index follows the chunk table, aligned to 0x100.
-        let index_at = ((0x10 + entries * 8 + 0xFF) / 0x100) * 0x100;
+        // Word 0 names the index as a file offset in 256-byte units.
+        let index_at = (word(0) & 0xFFFF_FFFF) as usize * 256;
         file.seek(SeekFrom::Start(index_at as u64)).map_err(|e| Error::Io(e.to_string()))?;
         let mut index_head = [0u8; 0x10];
         file.read_exact(&mut index_head).map_err(|_| Error::Short)?;
@@ -193,6 +211,11 @@ impl Store {
     }
 
     /// Every texture's hash, in the store's (sorted) order.
+    /// Every texture the store holds, in index order.
+    pub fn textures(&self) -> Vec<Texture> {
+        self.order.iter().filter_map(|hash| self.textures.get(hash).cloned()).collect()
+    }
+
     pub fn hashes(&self) -> &[u64] {
         &self.order
     }

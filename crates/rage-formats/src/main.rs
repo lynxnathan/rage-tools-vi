@@ -184,6 +184,85 @@ fn main() {
                 texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
             );
         }
+        // Every texture's chain should end exactly where a chunk starts: that is the invariant the
+        // community's own reader checks against all 57 stores, and it tests the level count, the
+        // padding rule and the base together without decoding a single pixel.
+        Some("ttdbcheck") if args.len() == 2 => {
+            let store = rage_formats::ttdb::Store::open(std::path::Path::new(&args[1]))
+                .unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            let starts = store.chunk_offsets();
+            // A texture's end can also be where the *next texture* starts, when one chunk holds more
+            // than one: that tells the two ideas apart.
+            let mut bases: Vec<u64> = store.textures().iter().map(|t| t.page * 0x1000).collect();
+            bases.sort_unstable();
+            bases.dedup();
+            let (mut end_is_chunk, mut end_is_texture, mut end_is_neither) = (0usize, 0usize, 0usize);
+            let (mut aligned, mut short, mut unknown) = (0usize, 0usize, 0usize);
+            let mut by_kind: std::collections::BTreeMap<(u32, u32), (usize, usize)> = std::collections::BTreeMap::new();
+            for texture in store.textures() {
+                if texture.tile_mode > 3 {
+                    unknown += 1;
+                    continue;
+                }
+                let block_bytes = match texture.dxgi_format {
+                    70..=72 | 79..=81 => 8u32,
+                    97..=99 | 94..=96 | 82..=84 | 76..=78 => 16,
+                    _ => {
+                        unknown += 1;
+                        continue;
+                    }
+                };
+                // The padding unit is the swizzle block. `TTDBCHECK_ALT` tests the other reading:
+                // one more level than the descriptor states, padded in 64 KiB units.
+                let alt = std::env::var("TTDBCHECK_ALT").is_ok();
+                let block = if texture.tile_mode == 0 || alt { 0x10000usize } else { 0x1000 };
+                let mips = if alt { texture.mips + 1 } else { texture.mips };
+                let chain = rage_formats::swizzle::levels_blocked(texture.width, texture.height, mips, block_bytes, block);
+                let Some(last) = chain.last() else { continue };
+                let total = last.offset as u64 + last.blocks_x as u64 * last.blocks_y as u64 * u64::from(block_bytes);
+                let end = texture.page * 0x1000 + total;
+                let entry = by_kind.entry((texture.tile_mode, texture.mips)).or_default();
+                if starts.binary_search(&end).is_ok() {
+                    aligned += 1;
+                    end_is_chunk += 1;
+                    entry.0 += 1;
+                } else {
+                    entry.1 += 1;
+                    if bases.binary_search(&end).is_ok() {
+                        end_is_texture += 1;
+                    } else {
+                        end_is_neither += 1;
+                    }
+                    short += 1;
+                    if std::env::var("TTDBCHECK_WHY").is_ok() && short <= 12 {
+                        // Where the chain lands, and how far from the nearest chunk start.
+                        let nearest = starts.binary_search(&end).unwrap_err();
+                        let after = starts.get(nearest).copied().unwrap_or(0);
+                        println!(
+                            "   miss {:#x}: {}x{} mips {} fmt {} tile {} page {:#x} -> end {:#x}, next chunk {:#x} (off {:+#x})",
+                            texture.hash,
+                            texture.width,
+                            texture.height,
+                            texture.mips,
+                            texture.dxgi_format,
+                            texture.tile_mode,
+                            texture.page * 0x1000,
+                            end,
+                            after,
+                            after as i64 - end as i64
+                        );
+                    }
+                }
+            }
+            println!(
+                "ttdbcheck: {aligned} of {} laid-out textures end on a chunk start, {short} do not, {unknown} not laid out",
+                aligned + short
+            );
+            println!("   ends: {end_is_chunk} on a chunk start, {end_is_texture} on another texture's start, {end_is_neither} on neither");
+            for ((tile, mips), (hit, miss)) in &by_kind {
+                println!("   tile {tile} mips {mips}: {hit} ok, {miss} miss");
+            }
+        }
         Some("ttdb") if args.len() == 4 => {
             let hash = u64::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("hash");
             // A key can sit in any store of the set: a hoodie's four slots are spread over four
@@ -231,8 +310,8 @@ fn main() {
             let level = *chain.last().expect("a level");
             let level_bytes = level.blocks_x as usize * level.blocks_y as usize * block_bytes as usize;
             let total = (level.offset + level_bytes) as u64;
-            // "loc" counts 4 KiB pages after the header page
-            let base = (texture.page + 1) * 0x1000;
+            // The descriptor's virtual start is in 4 KiB pages, counted from the file's first page.
+            let base = texture.page * 0x1000;
             let bytes = store
                 .read_virtual(base, total as usize)
                 .unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
