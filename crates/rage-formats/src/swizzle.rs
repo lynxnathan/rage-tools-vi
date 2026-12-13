@@ -119,6 +119,7 @@ pub struct Level {
 /// fill a tile packed together into one 4 KiB tail at the front. So level 0 — the one worth
 /// showing — sits at the end, `total - padded(size of level 0)`.
 pub fn levels(width: u32, height: u32, mips: u32, bytes_per_element: u32) -> Vec<Level> {
+    const BLOCK: usize = 0x10000;
     let tiles_x = |w: u32| w.div_ceil(16);
     let tiles_y = |h: u32| h.div_ceil(16);
     let mut sized: Vec<(u32, u32, usize, bool)> = Vec::new();
@@ -128,14 +129,19 @@ pub fn levels(width: u32, height: u32, mips: u32, bytes_per_element: u32) -> Vec
         let bx = bx.max(1);
         let by = by.max(1);
         let bytes = (tiles_x(bx) * tiles_y(by) * 256) as usize * bytes_per_element as usize;
-        // A level that does not fill one tile goes into the packed tail.
-        let tail = bytes < 4096;
-        let padded = if tail { bytes } else { bytes.div_ceil(4096) * 4096 };
+        // A level smaller than one block goes into the packed tail; everything else is padded to
+        // whole blocks. The block is 64 KiB in the texture stores (`RDS5`), which is what the chain
+        // measured there shows: tail 0x10000, level 2 0x10000, level 1 0x40000, level 0 0x100000.
+        let tail = bytes < BLOCK;
+        let padded = if tail { bytes } else { bytes.div_ceil(BLOCK) * BLOCK };
         sized.push((bx, by, padded, tail));
     }
     // Smallest first: the tail levels (in any order but packed), then the padded ones ascending.
     let mut ordered: Vec<(u32, u32, usize, bool)> = Vec::new();
-    ordered.extend(sized.iter().filter(|s| s.3).rev());
+    // The tail is one block whatever it holds.
+    if sized.iter().any(|s| s.3) {
+        ordered.push((0, 0, 0x10000, true));
+    }
     ordered.extend(sized.iter().filter(|s| !s.3).rev());
     let mut at = 0usize;
     let mut out = Vec::with_capacity(ordered.len());

@@ -12175,3 +12175,24 @@ Also corrected on the way: `block::Kind::of_format` now follows the game's numbe
 (70-72 BC1, 73-75 BC2, 76-78 BC3, 79-81 BC4, 82-84 BC5, 94/95 BC6, 97-99 BC7) instead of the
 handful that happened to appear in the first samples — the hoodie's normal map is BC5, and was
 being decoded as BC3.
+
+### `RDS5` chunks read now — the data is real, the swizzle is not
+
+Three fixes turned the blank image into real data:
+
+1. the chunk table's rows start after the **0x18-byte** header (starting at `0x10` shifted every row
+   by one, so no chunk ever matched);
+2. a chunk's file offset is **bits 0-25** of the first word in 256-byte units — masking 30 bits took
+   the codec bits (26-29) into the offset, which sent every read to the wrong place;
+3. a chunk's stored length is the distance to the next *file* offset, less the padding its second
+   word declares (`b >> 20`).
+
+With those, the hoodie's normal map assembles: the chain is `[tail 0x10000][level 2 0x10000]
+[level 1 0x40000][level 0 0x100000]` from the page the descriptor names — so the padding unit in
+these stores is **64 KiB**, not the 4 KiB the single-page archives showed, and level 0 sits at
+`+0x60000` of the chain.
+
+The picture is scrambled in horizontal bands, which is the signature of the *wrong tile layout*: the
+descriptor's second word carries a tile mode (bits 24-27; 0 = `SW_64KB_D`, 1/2/3 = `SW_4KB_S`), and
+this store's textures are not in the `SW_4KB_S` layout `swizzle::untiled` undoes. The data is real,
+the ordering is the piece left.

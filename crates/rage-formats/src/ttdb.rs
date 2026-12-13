@@ -71,6 +71,8 @@ struct Chunk {
     file_offset: u64,
     virt_offset: u64,
     codec: u8,
+    /// Bytes of padding after the chunk's stored data (`b >> 20`).
+    padding: u32,
 }
 
 /// An open store.
@@ -98,8 +100,8 @@ impl Store {
         if entries == 0 || entries > 1_000_000 {
             return Err(Error::NotAStore);
         }
-        // The chunk table starts at +0x10 (its first entry is that u32 pair), not after the header.
-        file.seek(SeekFrom::Start(0x10)).map_err(|e| Error::Io(e.to_string()))?;
+        // The chunk table's rows start after the 0x18-byte header; `entries` counts them and the
+        // last is the terminator.
         let mut table = vec![0u8; entries * 8];
         file.read_exact(&mut table).map_err(|_| Error::Short)?;
         let mut chunks = Vec::with_capacity(entries);
@@ -107,7 +109,8 @@ impl Store {
             let at = index * 8;
             let a = u32::from_le_bytes([table[at], table[at + 1], table[at + 2], table[at + 3]]);
             let b = u32::from_le_bytes([table[at + 4], table[at + 5], table[at + 6], table[at + 7]]);
-            let file_offset = u64::from(a & 0x3FFF_FFFF) << 8;
+            // Bits 0-25 are the offset in 256-byte units; bits 26-29 are the codec, 30-31 pages.
+            let file_offset = u64::from(a & 0x03FF_FFFF) << 8;
             let codec = ((a >> 26) & 0xF) as u8;
             let virt_offset = HEADER_PAGE
                 + u64::from(b & 0xF_FFFF) * 0x4000
@@ -116,6 +119,7 @@ impl Store {
                 file_offset,
                 virt_offset,
                 codec,
+                padding: b >> 20,
             });
         }
         // The ETPF index follows the chunk table, aligned to 0x100.
@@ -215,8 +219,11 @@ impl Store {
             let next_file = files.get(position).copied().unwrap_or(self.size);
             // A chunk runs to the next entry in the file, never past the file, and never as a
             // negative span (the table is not strictly sorted by file offset).
+            // A chunk's stored bytes run to the next file offset, less the padding its second table
+            // word declares; its virtual extent is the distance to the next chunk's virtual offset.
             let stored = next_file
                 .saturating_sub(chunk.file_offset)
+                .saturating_sub(u64::from(chunk.padding))
                 .min(self.size.saturating_sub(chunk.file_offset))
                 .min(64 << 20);
             if stored == 0 || chunk.file_offset >= self.size {
