@@ -29,8 +29,13 @@ impl Kind {
     /// The kind a stored format number is, by the bytes-per-pixel table measured on the corpus.
     pub fn of_format(format: u8) -> Kind {
         match format {
-            71 | 72 | 80 => Kind::Bc1,
-            61 | 77 | 78 | 83 | 95 | 98 | 99 => Kind::Bc3,
+            // The game's numbering, measured from the corpus and the community's tables:
+            // 70-72 BC1, 73-75 BC2, 76-78 BC3, 79-81 BC4, 82-84 BC5, 94/95 BC6 unsigned,
+            // 96 BC6 signed, 97-99 BC7.
+            70..=72 => Kind::Bc1,
+            76..=78 => Kind::Bc3,
+            79..=81 => Kind::Bc4,
+            82..=84 => Kind::Bc5,
             28 | 29 | 74 => Kind::Rgba8,
             _ => Kind::Unnamed,
         }

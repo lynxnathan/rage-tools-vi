@@ -13,4 +13,5 @@ name = "rage-formats"
 path = "src/main.rs"
 
 [dependencies]
+flate2 = "1"
 rage-scene = { path = "../rage-scene" }

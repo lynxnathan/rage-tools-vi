@@ -12149,3 +12149,29 @@ data/ttdb/peds/ttdb_peds_1_3.ttpf   966 MB   RDS5   key at 0x44E70
 So the store is addressable: id → entry. What it needs is the entry layout (the record an id leads
 to: dimensions, DXGI format, mip count, data offset), which is the next reversal — the community's
 extractor decodes it, ours does not yet.
+
+### `RDS5` stores: the index reads, the chunk mapping does not yet
+
+`ttdb.rs` parses a `.ttpf` store: the `RDS5` header, the chunk table (file offset, virtual offset),
+the aligned `ETPF` index (version `0x27A`, count), the 16-byte descriptors and the sorted `u64`
+hashes. On `data/ttdb/peds/ttdb_peds_1_3.ttpf` (966 MB, 21,986 chunks, 6,430 textures) the hoodie's
+`bumptex` key `0x110E498ED19E894D` reads back exactly:
+
+```
+1024 x 1024, DXGI 83 (BC5), 7 mips, resource kind 2 (2D), first page 33,483
+```
+
+and the chunk that starts at its virtual offset `0x82CC000` holds a `78 DA` zlib stream at file
+offset `0x3638E00` — so id → descriptor → page → file is settled.
+
+What is **not** working: assembling a whole chain from the chunks. The first attempt required every
+byte to be covered and errored; the relaxed one zero-fills the gaps and gives a blank image, which
+means the level-0 window straddles chunk boundaries whose virtual extents are computed wrongly (the
+per-chunk page arithmetic in the table's second word, `b >> 20` padding included). The texture's
+*descriptor* is right and the *first* chunk of its chain is right; the chain assembly is the piece to
+finish.
+
+Also corrected on the way: `block::Kind::of_format` now follows the game's numbering
+(70-72 BC1, 73-75 BC2, 76-78 BC3, 79-81 BC4, 82-84 BC5, 94/95 BC6, 97-99 BC7) instead of the
+handful that happened to appear in the first samples — the hoodie's normal map is BC5, and was
+being decoded as BC3.

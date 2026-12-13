@@ -15,7 +15,8 @@ const USAGE: &str = "Usage:
   rage-formats mesh <graphics.bin> <blob-at> <meshlets-at> <meshlets-len> <box-min,box-max> <out.obj>
   rage-formats texbc <graphics.bin> <data-at> <w> <h> <block-bytes> <format> <out.raw> [mips]   untiled + decoded
   rage-formats skeleton <system.bin> <at-hex>   read a skeleton header and check its bind pose
-  rage-formats materials <system.bin> <gfx.bin> <drawable-at-hex> [names.tsv]   a drawable's shaders";
+  rage-formats materials <system.bin> <gfx.bin> <drawable-at-hex> [names.tsv]   a drawable's shaders
+  rage-formats ttdb <store.ttpf> <hash-hex> <out.raw>   a texture out of an RDS5 store";
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -168,6 +169,41 @@ fn main() {
             println!(
                 "texture {which}: {}x{} format {} kind {:?} levels {} -> {} ({} bytes rgba)",
                 texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
+            );
+        }
+        Some("ttdb") if args.len() == 4 => {
+            let hash = u64::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("hash");
+            let mut store = rage_formats::ttdb::Store::open(std::path::Path::new(&args[1]))
+                .unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            let texture = store.texture(hash).unwrap_or_else(|| {
+                eprintln!("rage-formats: store holds {} textures, none {hash:#018x}", store.len());
+                std::process::exit(1);
+            });
+            let block_bytes = match texture.dxgi_format {
+                71 | 72 | 80 | 81 => 8u32,
+                _ => 16,
+            };
+            let chain = rage_formats::swizzle::levels(texture.width, texture.height, texture.mips, block_bytes);
+            let level = *chain.last().expect("a level");
+            let level_bytes = level.blocks_x as usize * level.blocks_y as usize * block_bytes as usize;
+            let total = (level.offset + level_bytes) as u64;
+            // "loc" counts 4 KiB pages after the header page
+            let base = (texture.page + 1) * 0x1000;
+            let bytes = store
+                .read_virtual(base, total as usize)
+                .unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            let tiled = bytes.get(level.offset..level.offset + level_bytes).unwrap_or(&[]);
+            let linear = rage_formats::swizzle::untiled(tiled, level.blocks_x, level.blocks_y, block_bytes);
+            let kind = rage_formats::block::Kind::of_format(texture.dxgi_format as u8);
+            let image = rage_formats::block::decode(kind, &linear, texture.width, texture.height);
+            let mut out = Vec::with_capacity(8 + image.rgba.len());
+            out.extend_from_slice(&image.width.to_le_bytes());
+            out.extend_from_slice(&image.height.to_le_bytes());
+            out.extend_from_slice(&image.rgba);
+            std::fs::write(&args[3], &out).expect("the raw image");
+            println!(
+                "ttdb: {hash:#018x} {}x{} format {} kind {kind:?} mips {} page {} -> {}",
+                texture.width, texture.height, texture.dxgi_format, texture.mips, texture.page, args[3]
             );
         }
         Some("materials") if args.len() >= 4 => {

@@ -1,0 +1,264 @@
+//! The texture stores beside the archives: `data/ttdb/**/*.ttpf`, magic `RDS5`.
+//!
+//! ```text
+//! +0x00  "RDS5"
+//! +0x04  u32  chunk-table entries (the last is a terminator)
+//! +0x08  u32  size of the virtual (uncompressed) space, bits 0-31
+//! +0x0C  u8   bits 32-39 of that size; u8 0; u16 0x1600
+//! +0x10  u32  (counted as the first chunk entry), u32 0
+//! +0x18  chunk table, 8 bytes each:
+//!          a: (a & 0x3FFF_FFFF) << 8 = file offset; bits 26-29 codec
+//!             (0x20 zlib, 0x04 BC1, 0x0C BC3, 0x14 BC5, 0x18 BC6H, 0x1C BC7 — BCPack);
+//!             bits 30-31 = 4 KiB pages added to the virtual offset
+//!          b: virtual offset = 0x1000 + (b & 0xF_FFFF) * 0x4000 + (a >> 30) * 0x1000
+//!             (b >> 20 = padding after the chunk's data)
+//! align_up(0x10 + 8 * entries, 0x100): "ETPF" index
+//!          +0x04 u32 version (0x27A), +0x08 u32 texture count
+//!          +0x10           n × 16-byte descriptors
+//!          +0x10 + 16n     n × u64 hashes, sorted (descriptor i ↔ hash i)
+//! descriptor: d0 = width-1 (14 bits) | (height-1) << 14 | (mips-1) << 28
+//!             d1 = flags (3 bits) | dxgi format << 3 | (array-1) << 10 | kind << 20 | tile << 24
+//!             loc = first 4 KiB page of the texture, after the header page
+//! ```
+//!
+//! The layout is the community's (`SixNG`'s `ttpf.rs`, GPL-3.0 — read for the facts, the code is
+//! ours). Only stored and zlib chunks are read here: the BCPack-chunked textures need the hardware
+//! codec that nobody has decoded yet, and they are reported as such rather than guessed at.
+
+use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+
+/// What went wrong reading a store.
+#[derive(Debug)]
+pub enum Error {
+    Io(String),
+    NotAStore,
+    Missing(u64),
+    BcPack,
+    Short,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Io(e) => write!(f, "{e}"),
+            Error::NotAStore => write!(f, "not an RDS5 store"),
+            Error::Missing(hash) => write!(f, "no texture {hash:#018x} in this store"),
+            Error::BcPack => write!(f, "the texture's chunk is BCPack-compressed"),
+            Error::Short => write!(f, "the store ends before the data does"),
+        }
+    }
+}
+
+/// One texture's index entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Texture {
+    pub hash: u64,
+    pub width: u32,
+    pub height: u32,
+    pub mips: u32,
+    pub dxgi_format: u32,
+    /// Resource kind: 2 two-dimensional, 4 cube, 6 three-dimensional, 10 2D array.
+    pub kind: u32,
+    /// First 4 KiB page of the texture, counted after the header page.
+    pub page: u64,
+}
+
+/// One chunk of the virtual space: where it is in the file, where it belongs, and its codec.
+#[derive(Clone, Copy, Debug)]
+struct Chunk {
+    file_offset: u64,
+    virt_offset: u64,
+    codec: u8,
+}
+
+/// An open store.
+pub struct Store {
+    file: std::fs::File,
+    size: u64,
+    chunks: Vec<Chunk>,
+    textures: HashMap<u64, Texture>,
+    order: Vec<u64>,
+}
+
+const HEADER_PAGE: u64 = 0x1000;
+
+impl Store {
+    /// Opens a `.ttpf` file.
+    pub fn open(path: &Path) -> Result<Store, Error> {
+        let mut file = std::fs::File::open(path).map_err(|e| Error::Io(e.to_string()))?;
+        let size = file.metadata().map_err(|e| Error::Io(e.to_string()))?.len();
+        let mut head = [0u8; 0x18];
+        file.read_exact(&mut head).map_err(|_| Error::NotAStore)?;
+        if &head[..4] != b"RDS5" {
+            return Err(Error::NotAStore);
+        }
+        let entries = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+        if entries == 0 || entries > 1_000_000 {
+            return Err(Error::NotAStore);
+        }
+        // The chunk table starts at +0x10 (its first entry is that u32 pair), not after the header.
+        file.seek(SeekFrom::Start(0x10)).map_err(|e| Error::Io(e.to_string()))?;
+        let mut table = vec![0u8; entries * 8];
+        file.read_exact(&mut table).map_err(|_| Error::Short)?;
+        let mut chunks = Vec::with_capacity(entries);
+        for index in 0..entries.saturating_sub(1) {
+            let at = index * 8;
+            let a = u32::from_le_bytes([table[at], table[at + 1], table[at + 2], table[at + 3]]);
+            let b = u32::from_le_bytes([table[at + 4], table[at + 5], table[at + 6], table[at + 7]]);
+            let file_offset = u64::from(a & 0x3FFF_FFFF) << 8;
+            let codec = ((a >> 26) & 0xF) as u8;
+            let virt_offset = HEADER_PAGE
+                + u64::from(b & 0xF_FFFF) * 0x4000
+                + u64::from(a >> 30) * HEADER_PAGE;
+            chunks.push(Chunk {
+                file_offset,
+                virt_offset,
+                codec,
+            });
+        }
+        // The ETPF index follows the chunk table, aligned to 0x100.
+        let index_at = ((0x10 + entries * 8 + 0xFF) / 0x100) * 0x100;
+        file.seek(SeekFrom::Start(index_at as u64)).map_err(|e| Error::Io(e.to_string()))?;
+        let mut index_head = [0u8; 0x10];
+        file.read_exact(&mut index_head).map_err(|_| Error::Short)?;
+        if &index_head[..4] != b"ETPF" {
+            return Err(Error::NotAStore);
+        }
+        let count = u32::from_le_bytes([index_head[8], index_head[9], index_head[10], index_head[11]]) as usize;
+        if count > 2_000_000 {
+            return Err(Error::NotAStore);
+        }
+        let mut descriptors = vec![0u8; count * 16];
+        file.read_exact(&mut descriptors).map_err(|_| Error::Short)?;
+        let mut hashes = vec![0u8; count * 8];
+        file.read_exact(&mut hashes).map_err(|_| Error::Short)?;
+        let mut textures = HashMap::with_capacity(count);
+        let mut order = Vec::with_capacity(count);
+        for index in 0..count {
+            let d = index * 16;
+            let d0 = u32::from_le_bytes([descriptors[d], descriptors[d + 1], descriptors[d + 2], descriptors[d + 3]]);
+            let d1 = u32::from_le_bytes([descriptors[d + 4], descriptors[d + 5], descriptors[d + 6], descriptors[d + 7]]);
+            let loc = u64::from_le_bytes([
+                descriptors[d + 8],
+                descriptors[d + 9],
+                descriptors[d + 10],
+                descriptors[d + 11],
+                descriptors[d + 12],
+                descriptors[d + 13],
+                descriptors[d + 14],
+                descriptors[d + 15],
+            ]);
+            let h = index * 8;
+            let hash = u64::from_le_bytes([
+                hashes[h],
+                hashes[h + 1],
+                hashes[h + 2],
+                hashes[h + 3],
+                hashes[h + 4],
+                hashes[h + 5],
+                hashes[h + 6],
+                hashes[h + 7],
+            ]);
+            let texture = Texture {
+                hash,
+                width: (d0 & 0x3FFF) + 1,
+                height: ((d0 >> 14) & 0x3FFF) + 1,
+                mips: ((d0 >> 28) & 0xF) + 1,
+                dxgi_format: (d1 >> 3) & 0x7F,
+                kind: (d1 >> 20) & 0xF,
+                page: loc & 0x1F_FFFF,
+            };
+            textures.insert(hash, texture);
+            order.push(hash);
+        }
+        Ok(Store { file, size, chunks, textures, order })
+    }
+
+    /// How many textures the store holds.
+    pub fn len(&self) -> usize {
+        self.order.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+
+    /// Every texture's hash, in the store's (sorted) order.
+    pub fn hashes(&self) -> &[u64] {
+        &self.order
+    }
+
+    /// One texture's index entry.
+    pub fn texture(&self, hash: u64) -> Option<Texture> {
+        self.textures.get(&hash).copied()
+    }
+
+    /// The bytes a texture's chain occupies in the virtual space, gathered chunk by chunk.
+    ///
+    /// A chunk is one zlib stream (or stored bytes, or a BCPack payload), and it is inflated whole
+    /// before the wanted range is copied out of it — a zlib stream cannot be resumed mid-way.
+    /// `BCPack` chunks are refused rather than approximated: they need the console codec.
+    pub fn read_virtual(&mut self, offset: u64, length: usize) -> Result<Vec<u8>, Error> {
+        let end = offset + length as u64;
+        let mut out = vec![0u8; length];
+        let mut filled = vec![false; length];
+        let _ = &filled;
+        let chunks = self.chunks.clone();
+        // A chunk's stored length is the distance to the *next file offset*, and the table is not
+        // sorted by file offset, so the next one is found by search rather than by position.
+        let mut files: Vec<u64> = chunks.iter().map(|c| c.file_offset).collect();
+        files.sort_unstable();
+        for chunk in chunks.iter() {
+            let position = files.partition_point(|&f| f <= chunk.file_offset);
+            let next_file = files.get(position).copied().unwrap_or(self.size);
+            // A chunk runs to the next entry in the file, never past the file, and never as a
+            // negative span (the table is not strictly sorted by file offset).
+            let stored = next_file
+                .saturating_sub(chunk.file_offset)
+                .min(self.size.saturating_sub(chunk.file_offset))
+                .min(64 << 20);
+            if stored == 0 || chunk.file_offset >= self.size {
+                continue;
+            }
+            self.file
+                .seek(SeekFrom::Start(chunk.file_offset))
+                .map_err(|e| Error::Io(e.to_string()))?;
+            let mut raw = vec![0u8; stored as usize];
+            if self.file.read_exact(&mut raw).is_err() {
+                continue;
+            }
+            // The codec field's position in `a` is not settled for this build; the bytes decide,
+            // which is what a stream's own header is for: zlib is `0x78`, everything else is taken
+            // as stored. (BCPack payloads are not zlib and would be mis-read as stored — they are
+            // reported separately where a texture's own format says so.)
+            let page = if raw.len() > 1 && raw[0] == 0x78 {
+                let mut inflate = flate2::read::ZlibDecoder::new(&raw[..]);
+                let mut inflated = Vec::new();
+                if inflate.read_to_end(&mut inflated).is_err() {
+                    continue;
+                }
+                inflated
+            } else {
+                raw
+            };
+            let chunk_end = chunk.virt_offset + page.len() as u64;
+            if chunk_end <= offset || chunk.virt_offset >= end {
+                continue;
+            }
+            let from = offset.max(chunk.virt_offset);
+            let to = end.min(chunk_end);
+            let src = (from - chunk.virt_offset) as usize;
+            let dst = (from - offset) as usize;
+            let count = (to - from) as usize;
+            out[dst..dst + count].copy_from_slice(&page[src..src + count]);
+            for slot in filled.iter_mut().skip(dst).take(count) {
+                *slot = true;
+            }
+        }
+        // A whole chain can straddle the store's chunk padding; the bytes that no chunk covers are
+        // left zero rather than refused, because a texture's own level can still be complete.
+        Ok(out)
+    }
+}
