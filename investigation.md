@@ -12580,3 +12580,27 @@ Two things fall out:
 
 Rest checks over all of them stay at `1e-6` m and better, including the palettes that are 98 % extras,
 which is the sign the binding is arithmetic-clean even where the names are missing.
+
+### anim.rpf: indexed, and the dictionary signature confirmed
+
+`tools/stream_index.py /mnt/nvme/gta6-source/anim.rpf --out cache/index/anim.rpf.ranges.tsv` — 4.4 GB
+in **30.5 s**: 130,510 zlib streams, 11.6 GB decoded, 256 unclassified spans. That is the index the
+reader needs; the archive itself is not in the repository (it is the install's).
+
+The dictionary signature the community documents is real in this build. A clip dictionary's root stream
+opens with **8 zero bytes, a page-map pointer at `+0x08`, and the page map's byte at `+0x08` carries the
+number of system pages** (1 or 2, and the dictionary takes that many back-to-back streams; pointers are
+then offsets into the joined pages, `pointer − 0x50000000`). Immediately after that:
+
+```
++0x10  "0DRP" and a version word, 0x7A (122)
++0x20  3                 (a count — the same 3 the object array below has)
++0x28, +0x30, +0x38, +0x40   four system pointers
++0x48  four u16s (0x37, 0x13, 0x18, 0x09) — counts, not yet identified
+```
+
+So the entry point is settled and small-tested; the walk **dictionary → clips → packs → animations →
+sequences → channels** is not. That is the next pass, and it is a real decoder rather than a probe: the
+community's channel set is 0–5, 7, 8 and GTA VI's type 10 (second-order delta coding), with
+`0x98E1750C` = `joaat32("bonerotation")`, a clip entry mapping `t → (t − start) / rate`, track bone
+hashes naming joints, and hash 0 driving a `mover` node for root motion.
