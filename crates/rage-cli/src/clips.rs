@@ -31,7 +31,7 @@ fn streams(ranges: &str) -> Vec<Stored> {
 }
 
 /// Whether a page's first 0x88 bytes look like a clip dictionary's header, without joining pages.
-fn looks_like_dictionary(root: &[u8]) -> bool {
+pub fn looks_like_dictionary(root: &[u8]) -> bool {
     if root.len() < 0x88 || root[0x10..0x38].iter().any(|byte| *byte != 0) {
         return false;
     }

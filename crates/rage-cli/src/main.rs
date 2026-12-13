@@ -5,7 +5,7 @@
 
 mod scan;
 
-use rage_cli::{clips, hashscan, patchstream, resource, skelscan};
+use rage_cli::{animreport, clips, hashscan, patchstream, resource, skelscan};
 
 use std::env;
 
@@ -43,6 +43,15 @@ fn main() {
                 std::path::Path::new(&args[5]),
             ) {
                 eprintln!("rage resource: {error}");
+                std::process::exit(1);
+            }
+        }
+        Some("anim") if args.len() >= 4 => {
+            let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
+            let start = u64::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("offset");
+            let clip: usize = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(0);
+            if let Err(error) = animreport::report(std::path::Path::new(&args[1]), &ranges, start, clip) {
+                eprintln!("rage anim: {error}");
                 std::process::exit(1);
             }
         }

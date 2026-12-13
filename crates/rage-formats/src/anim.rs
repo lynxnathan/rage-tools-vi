@@ -176,3 +176,271 @@ fn clip_at(pages: &[u8], at: usize) -> Option<Clip> {
         slices,
     })
 }
+
+// ---------------------------------------------------------------------------------------------
+// `crAnimation` and its sequence blocks: the keyframes behind a clip.
+//
+// The layout facts (header offsets, the block's memory map, the eleven channel classes and their
+// descriptors) are the clean-room spec's; the reader, the walking order and every check are ours.
+// The checks come first, because they are what says the walk is right before any picture exists:
+// the class descriptors must account for exactly the block's `data_off`, and a static quaternion
+// channel must decode to a unit vector.
+// ---------------------------------------------------------------------------------------------
+
+/// One track of an animation: which bone, which property, and what kind of value it carries.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Track {
+    /// `joaat32` of the bone name (`0` is the root/mover).
+    pub bone: u32,
+    /// `joaat32` of the track semantic, e.g. `bonerotation` = `0x98E1750C`.
+    pub kind: u32,
+    /// `0` quaternion, `2` vector3, `4` float.
+    pub value_type: u32,
+}
+
+/// One class descriptor of a sequence block.
+#[derive(Clone, Debug)]
+pub enum Channel {
+    /// Class 0: a constant quaternion (three stored, `w` reconstructed).
+    StaticQuaternion { track: usize, x: f32, y: f32, z: f32 },
+    /// Class 1: a constant vector.
+    StaticVector { track: usize, value: [f32; 3] },
+    /// Class 2: a constant float.
+    StaticFloat { track: usize, value: f32 },
+    /// Class 4: per-frame quantised float, read from the block's frame bitstream.
+    Quantized { track: usize, bits: u32, quantum: f32, offset: f32 },
+    /// Class 5: a lookup table indexed per frame.
+    Lookup { track: usize, index_bits: u32, value_bits: u32, quantum: f32, offset: f32, table: Vec<f32> },
+}
+
+impl Channel {
+    /// Which track this channel drives.
+    pub fn track(&self) -> usize {
+        match self {
+            Channel::StaticQuaternion { track, .. }
+            | Channel::StaticVector { track, .. }
+            | Channel::StaticFloat { track, .. }
+            | Channel::Quantized { track, .. }
+            | Channel::Lookup { track, .. } => *track,
+        }
+    }
+}
+
+/// One sequence block: a run of frames and the channels that describe them.
+#[derive(Clone, Debug, Default)]
+pub struct Block {
+    pub frames: u16,
+    pub frame_stride: u16,
+    pub bits_per_frame: u16,
+    pub classes: u8,
+    pub channels: Vec<Channel>,
+    /// Where the per-frame bitstream starts, and how long it is.
+    pub stream_at: usize,
+    pub stream_len: usize,
+    /// Classes this reader walks but does not decode yet, with their counts.
+    pub undecoded: Vec<(u8, usize)>,
+    /// The walk's own check: descriptor bytes seen, against the block's `data_off`.
+    pub descriptors: usize,
+    pub data_off: usize,
+}
+
+/// A whole animation: its frame count, tracks and blocks.
+#[derive(Clone, Debug, Default)]
+pub struct Animation {
+    pub name: String,
+    pub frames: u16,
+    pub duration: f32,
+    pub tracks: Vec<Track>,
+    pub blocks: Vec<Block>,
+}
+
+fn u16le(pages: &[u8], at: usize) -> Option<u16> {
+    let bytes = pages.get(at..at + 2)?;
+    Some(u16::from_le_bytes([bytes[0], bytes[1]]))
+}
+
+fn u32le(pages: &[u8], at: usize) -> Option<u32> {
+    let bytes = pages.get(at..at + 4)?;
+    Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+fn u8le(pages: &[u8], at: usize) -> Option<u8> {
+    pages.get(at).copied()
+}
+
+/// Reads the animation a `crAnimation` pointer refers to.
+pub fn animation(pages: &[u8], at: usize) -> Option<Animation> {
+    let frames = u16le(pages, at + 0x24)?;
+    let duration = f32_at(pages, at + 0x28)?;
+    let name = pointer(pages, at + 0x30).map(|offset| string(pages, offset)).unwrap_or_default();
+    // Tracks: an atArray of 12-byte descriptors. The items pointer is in the animation and the
+    // count/capacity sit inline beside it (`+0x60` pointer, `+0x68` two `u16`s), not in a header.
+    let mut tracks = Vec::new();
+    if let Some(items) = pointer(pages, at + 0x60) {
+        let count = usize::from(u16le(pages, at + 0x68)?);
+        {
+            for index in 0..count.min(4096) {
+                let track = items + index * 12;
+                tracks.push(Track {
+                    bone: u32le(pages, track)?,
+                    kind: u32le(pages, track + 4)?,
+                    value_type: u32le(pages, track + 8)?,
+                });
+            }
+        }
+    }
+    // Blocks: same inline count/capacity pattern (`+0x50` pointer, `+0x58` two `u16`s).
+    let mut blocks = Vec::new();
+    if let Some(items) = pointer(pages, at + 0x50) {
+        let count = usize::from(u16le(pages, at + 0x58)?);
+        {
+            for index in 0..count.min(256) {
+                let Some(block) = pointer(pages, items + index * 8) else {
+                    continue;
+                };
+                if let Some(block) = sequence(pages, block, tracks.len()) {
+                    blocks.push(block);
+                }
+            }
+        }
+    }
+    Some(Animation { name, frames, duration, tracks, blocks })
+}
+
+/// Reads one `crAnimSequence` block.
+///
+/// The class counts live *after* the per-frame bitstream, so the walk is: header → `data_off`,
+/// `frame_stride`, `frames` → the counts at `0x20 + data_off + frames * stride` → the descriptors,
+/// in class order, from `0x20`. `descriptors` against `data_off` is the check that the descriptor
+/// sizes are right.
+fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
+    let payload = u32le(pages, at + 0x04)? as usize;
+    let data_off = u32le(pages, at + 0x0C)? as usize;
+    let frames = u16le(pages, at + 0x16)?;
+    let stride = u16le(pages, at + 0x18)?;
+    let bits_per_frame = u16le(pages, at + 0x1C)?;
+    let classes = u8le(pages, at + 0x1E)?;
+    if frames == 0 || stride == 0 || data_off < 0x40 || payload == 0 {
+        return None;
+    }
+    let stream_at = at + 0x20 + data_off;
+    let stream_len = frames as usize * stride as usize;
+    let counts_at = stream_at + stream_len + 22;
+    if counts_at + 22 > at + 0x20 + payload {
+        return None;
+    }
+    let mut counts = [0usize; 11];
+    for (class, count) in counts.iter_mut().enumerate() {
+        *count = usize::from(u16le(pages, counts_at - 22 + class * 2)?);
+    }
+    let mut block = Block {
+        frames,
+        frame_stride: stride,
+        bits_per_frame,
+        classes,
+        channels: Vec::new(),
+        stream_at,
+        stream_len,
+        undecoded: Vec::new(),
+        descriptors: 0,
+        data_off,
+    };
+    let mut cursor = at + 0x20;
+    for class in 0..11usize {
+        let count = counts[class];
+        for index in 0..count {
+            let _ = index;
+            match class {
+                0 => {
+                    // Static quaternion: three floats, `w` reconstructed from unit length.
+                    let track = block.descriptors / 12;
+                    let (x, y, z) = (f32_at(pages, cursor)?, f32_at(pages, cursor + 4)?, f32_at(pages, cursor + 8)?);
+                    block.channels.push(Channel::StaticQuaternion { track: track.min(tracks.saturating_sub(1)), x, y, z });
+                    cursor += 12;
+                    block.descriptors += 12;
+                }
+                1 => {
+                    let track = block.descriptors / 12;
+                    let value = [f32_at(pages, cursor)?, f32_at(pages, cursor + 4)?, f32_at(pages, cursor + 8)?];
+                    block.channels.push(Channel::StaticVector { track: track.min(tracks.saturating_sub(1)), value });
+                    cursor += 12;
+                    block.descriptors += 12;
+                }
+                2 => {
+                    let value = f32_at(pages, cursor)?;
+                    block.channels.push(Channel::StaticFloat { track: block.descriptors / 4, value });
+                    cursor += 4;
+                    block.descriptors += 4;
+                }
+                4 => {
+                    let bits = u32le(pages, cursor)?;
+                    let quantum = f32_at(pages, cursor + 4)?;
+                    let offset = f32_at(pages, cursor + 8)?;
+                    block.channels.push(Channel::Quantized { track: block.descriptors / 12, bits, quantum, offset });
+                    cursor += 12;
+                    block.descriptors += 12;
+                }
+                5 => {
+                    let index_bits = u32le(pages, cursor)?;
+                    let value_bits = u32le(pages, cursor + 4)?;
+                    let lut_dwords = u32le(pages, cursor + 8)? as usize;
+                    let quantum = f32_at(pages, cursor + 12)?;
+                    let offset = f32_at(pages, cursor + 16)?;
+                    let mut table = Vec::with_capacity(lut_dwords * 32 / value_bits.max(1) as usize);
+                    let mut bits_left = lut_dwords * 32;
+                    let mut word = 0usize;
+                    let mut reader = BitReader::new(&pages[cursor + 20..], lut_dwords * 4);
+                    while bits_left >= value_bits as usize && value_bits > 0 {
+                        let index = reader.read(value_bits)?;
+                        table.push(offset + index as f32 * quantum);
+                        bits_left -= value_bits as usize;
+                        word += 1;
+                        if word > 1 << 20 {
+                            break;
+                        }
+                    }
+                    block.channels.push(Channel::Lookup { track: block.descriptors / 20, index_bits, value_bits, quantum, offset, table });
+                    cursor += 20 + lut_dwords * 4;
+                    block.descriptors += 20 + lut_dwords * 4;
+                }
+                7 | 8 | 9 => {}
+                10 => {
+                    // A self-contained curve: skip it by its own length.
+                    let total_dwords = u32le(pages, cursor)? as usize;
+                    block.undecoded.push((class as u8, total_dwords));
+                    cursor += total_dwords.saturating_mul(4).max(16);
+                    block.descriptors += total_dwords.saturating_mul(4).max(16);
+                }
+                _ => {
+                    block.undecoded.push((class as u8, count));
+                }
+            }
+        }
+    }
+    Some(block)
+}
+
+/// A little-endian bit reader over a byte slice, LSB-first.
+pub struct BitReader<'a> {
+    bytes: &'a [u8],
+    bit: usize,
+}
+
+impl<'a> BitReader<'a> {
+    pub fn new(bytes: &'a [u8], length: usize) -> BitReader<'a> {
+        BitReader { bytes: &bytes[..length.min(bytes.len())], bit: 0 }
+    }
+
+    /// Reads `count` bits, least significant first.
+    pub fn read(&mut self, count: u32) -> Option<u32> {
+        let mut value = 0u32;
+        for index in 0..count {
+            let at = self.bit + index as usize;
+            let byte = *self.bytes.get(at / 8)?;
+            let set = (byte >> (at % 8)) & 1;
+            value |= u32::from(set) << index;
+        }
+        self.bit += count as usize;
+        Some(value)
+    }
+}

@@ -12657,3 +12657,32 @@ ttpdpatch: 0x110e498ed19e894d byte 100 0x00 -> 0xff in 4 chunk(s); read back 0xf
 
 `rage-formats ttpdpatch <store.ttpf> <key> <offset> <value>` is the instrument. It patches a texture's
 level 0 and prints what it read back, so the primitive is checked by every use rather than trusted.
+
+### The channel walk, checked before any picture
+
+`rage anim <archive> <ranges> <dictionary> [clip]` opens a clip dictionary, takes a clip's first slice,
+reads its `crAnimation` and walks the sequence block's class descriptors. On
+`ambient@ai_react@breakouts@…@quick`, clip `pack:/breakout_quick_backleft.clip`:
+
+```
+animation: 385 frames, 12.800s, 116 tracks (9 kinds, incl. 0x98e1750c bonerotation,
+           0xf791a95f bonetranslation), 1 block
+block 0: 385 frames, stride 68, descriptors 14732 of 14732, stream 26180 bytes
+  class 0 static quat 27 · class 1 static vec3 25 · class 2 static float 45
+  class 4 quantised 52 · class 5 lookup 3 · class 10 curves 68 (skipped by their own length)
+worst static-quaternion length error: 5.96e-8
+```
+
+Two facts make this a check rather than a claim:
+
+* **the descriptors account for `data_off` exactly** — 14,732 bytes seen against 14,732 declared.
+  Every class size is therefore right, including the class-10 skip (`total_dwords × 4`), since the sum
+  only closes if all of them are;
+* **every static quaternion is unit length** to 6e-8, which is what reconstructing `w = √(1 − x² − y²)`
+  should give.
+
+Two layout details had to be read off the bytes rather than assumed: the animation's track and block
+arrays keep their `u16` count and capacity **inline beside the pointer** (`+0x50` pointer with `+0x58`
+count/capacity, `+0x60` with `+0x68`), not in a header at the pointer's target; and the class counts sit
+*after* the per-frame bitstream, so the walk is header → `data_off`/`stride`/`frames` → counts →
+descriptors, which is why `data_off` can be used as the walk's own proof.

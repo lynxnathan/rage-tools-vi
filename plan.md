@@ -200,7 +200,10 @@ reproducing its duration). What is missing is the middle: `crAnimation` → `crA
 channel classes → keyframes per bone hash, then a pose per frame, then playback in the window.
 
 1. **channels** (types 0–5, 7, 8, 10), gated arithmetically first: a class-10 curve must integrate onto
-   its next superblock anchor with **zero** error, and every decoded quaternion must be unit length;
+   its next superblock anchor with **zero** error, and every decoded quaternion must be unit length.
+   **The walk is done and checks out**: on one clip, 116 tracks over 9 kinds, one 385-frame block whose
+   descriptors account for `data_off` exactly (14,732 of 14,732) and whose static quaternions are unit to
+   6e-8. Still to decode: class 10's 68 curves and class 4/5 per-frame reads, then poses;
 2. **a pose per frame**: joint matrices from the clips, skinned over the parts, with the extras driven
    only if a clip names them (they usually do not — they are cloth bones);
 3. **playback**: the window advances clip time at its own rate, prints the clip name and time, and
