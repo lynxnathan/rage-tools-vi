@@ -36,6 +36,10 @@ pub fn show_parts(parts: Vec<Part>, camera: Camera, title: &str) -> Result<(), S
         dragging: None,
         size: (1280, 800),
         dirty: true,
+        last_frame: None,
+        render_ms: 0.0,
+        frames_per_second: 0.0,
+        show_stats: true,
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())
 }
@@ -50,6 +54,13 @@ struct App {
     dragging: Option<(f64, f64)>,
     size: (u32, u32),
     dirty: bool,
+    /// Frame timing: always measured, always available. A creator tool says what it costs the
+    /// moment you ask, and F1 is the asking — it is not a setting, it is the honest half of the
+    /// picture.
+    last_frame: Option<std::time::Instant>,
+    render_ms: f32,
+    frames_per_second: f32,
+    show_stats: bool,
 }
 
 impl ApplicationHandler for App {
@@ -121,6 +132,11 @@ impl ApplicationHandler for App {
                             "[" | "-" | "_" => self.step_tint(-1),
                             "}" => self.step_tint(16),
                             "{" => self.step_tint(-16),
+                            // F1 quiets the readout, it does not turn the measuring off.
+                            "f1" | "F1" => {
+                                self.show_stats = !self.show_stats;
+                                self.dirty = true;
+                            }
                             "r" | "R" => {
                                 for part in self.parts.iter_mut() {
                                     if let Some(tint) = part.tint.as_mut() {
@@ -212,8 +228,22 @@ impl App {
         };
         let size = window.inner_size();
         let (width, height) = (size.width.max(1), size.height.max(1));
+        let started = std::time::Instant::now();
         let parts: Vec<(Vec<Corner>, Paint)> = self.parts.iter().map(|part| (part.corners.clone(), part.paint.clone())).collect();
         let frame = render::render_many(&parts, self.camera, width, height, 1);
+        let rendered = started.elapsed().as_secs_f32() * 1000.0;
+        // Smoothed, because a single frame's time is noise; the number shown is what the next frame
+        // will probably cost, not what the last one happened to cost.
+        self.render_ms = if self.render_ms == 0.0 { rendered } else { self.render_ms * 0.8 + rendered * 0.2 };
+        if let Some(previous) = self.last_frame.replace(std::time::Instant::now()) {
+            let seconds = previous.elapsed().as_secs_f32().max(1e-4);
+            let instantaneous = 1.0 / seconds;
+            self.frames_per_second = if self.frames_per_second == 0.0 {
+                instantaneous
+            } else {
+                self.frames_per_second * 0.8 + instantaneous * 0.2
+            };
+        }
         let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
             return;
         };
@@ -245,13 +275,18 @@ impl App {
             }
             None => String::new(),
         };
-        window.set_title(&format!(
-            "{} — {triangles} triangles, yaw {:.0}°, pitch {:.0}°{}",
-            self.title,
-            self.camera.yaw.to_degrees(),
-            self.camera.pitch.to_degrees(),
-            tint_note
-        ));
+        if self.show_stats {
+            window.set_title(&format!(
+                "{} — {triangles} tri, {} parts, {:.1} ms, {:.0} fps{}",
+                self.title,
+                self.parts.len(),
+                self.render_ms,
+                self.frames_per_second,
+                tint_note
+            ));
+        } else {
+            window.set_title(&self.title);
+        }
         let _ = pixels_covered;
         self.dirty = false;
     }

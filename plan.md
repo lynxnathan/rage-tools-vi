@@ -170,7 +170,8 @@ in their own textures and palettes, and its overall height is within a centimetr
 **Falsifier.** If parts overlap or float, the placement assumption is wrong (bind vs stand space, or a
 per-part offset the wardrobe carries), and that is the next thing to read rather than to nudge by eye.
 
-**Progress.** Composition works: `rage-view --scene <parts.tsv>` loads several parts, each with its own
+**Progress.** The catalog lists what a character can wear (`tools/character_catalog.py`, and
+`rage-view --catalog <catalog.tsv>` prints it grouped by slot). Composition works: `rage-view --scene <parts.tsv>` loads several parts, each with its own
 albedo, normal and tint, and composes them into one frame by depth (`handoff/meshes/scene-two-parts-composed.png`,
 two parts, one tinted). The window draws the same composition and re-bakes every tinted part as rows
 change. What is missing is the *part list for a character* — which drawables make up a ped, and where
@@ -206,12 +207,22 @@ channel classes → keyframes per bone hash, then a pose per frame, then playbac
    reports the animation's cost separately from the render's;
 4. **root motion**: bone hash 0 drives a `mover` node — a walk should travel, not just cycle in place.
 
-**Refresh rate and fps.** The window presents through a CPU surface, so it is not vsync-bound and its
-frame time is our own: measure it, print it in the title (`ms`, `fps`, triangles), and plan a display
-step that asks the monitor for its refresh rate and paces presentation to it. Two numbers matter and
-must be reported separately: **render time** (what the rasterizer or tracer costs) and **presented fps**
-(what the display actually shows). Anti-aliasing stays a shader-side idea — this project has no MSAA
-path and should not grow one; supersampling in the preview is a convenience, not a model of the title.
+**Refresh rate and fps — an ought, not a feature.** The window presents through a CPU surface, so it is
+not vsync-bound and its frame time is our own. It therefore *always* measures: render milliseconds and
+frames per second are in the title from the first frame, smoothed so they say what the next frame will
+cost, and **F1** quiets the readout without turning the measurement off. Nothing about this is a menu
+item: a creator tool that will not say what it costs is lying to the person making the thing.
+
+Two numbers stay separate and must both be reported: **render time** (what the rasterizer or tracer
+costs) and **presented fps** (what the display actually shows). The display step asks the monitor for
+its refresh rate and paces presentation to it. Anti-aliasing stays a shader-side idea — this project has
+no MSAA path and should not grow one; supersampling in the preview is a convenience, not a model of the
+title.
+
+**What this tool is.** It is not the game and not a game: it is a **content creator's workbench over a
+game that already exists**. What it produces is somebody's creation — a recoloured garment, a dressed
+character, an animation reference — and the standards that follow from that are the ones above:
+honest numbers, verifiable writes, and nothing invented where the bytes can be read.
 
 ## The product: load → modify → save → in game
 

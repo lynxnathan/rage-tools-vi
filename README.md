@@ -58,7 +58,9 @@ $README handoff/meshes/hoodiezip_fr1_002_7d41d010.obj \
 ```
 
 `--tint-rows` walks the palette live: `1`-`3` pick a layer, `[`/`]` step the row, `{`/`}` step 16,
-`R` clears. Drag orbits, the wheel zooms.
+`R` clears. Drag orbits, the wheel zooms. `F1` quiets the readout — render milliseconds and frames per
+second are measured and shown from the first frame, because a tool that will not say what it costs is
+lying to the person making the thing.
 
 ## Results
 
