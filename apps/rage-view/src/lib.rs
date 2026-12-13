@@ -55,6 +55,7 @@ pub fn frame(corners: &[render::Corner], yaw: f32, pitch: f32, fov: f32) -> Came
 #[derive(Clone, Debug)]
 pub struct Look {
     pub albedo: Option<String>,
+    pub normal: Option<String>,
     pub tint: Option<[f32; 3]>,
     pub yaw: Option<f32>,
     pub pitch: Option<f32>,
@@ -65,6 +66,6 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { albedo: None, tint: None, yaw: None, pitch: None, zoom: 1.0, size: (900, 900), out: "view.png".into() }
+        Look { albedo: None, normal: None, tint: None, yaw: None, pitch: None, zoom: 1.0, size: (900, 900), out: "view.png".into() }
     }
 }

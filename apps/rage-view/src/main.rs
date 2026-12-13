@@ -32,6 +32,7 @@ fn main() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
         match args[index].as_str() {
             "--albedo" => look.albedo = Some(value),
+            "--normal" => look.normal = Some(value),
             "--tint" => {
                 let parts: Vec<f32> = value.split(',').filter_map(|v| v.trim().parse().ok()).collect();
                 if parts.len() == 3 {
@@ -137,6 +138,7 @@ fn main() {
             // A texture given on the command line wins; otherwise the part's own largest colour
             // slot is the albedo. A part whose keys resolve nowhere is drawn flat and says so.
             let mut chosen_texture = look.albedo.as_deref().and_then(read_raw);
+            let mut normal_note = String::from("no normal map");
             let mut albedo_note = match &look.albedo {
                 Some(path) => format!("albedo {path}"),
                 None => "no albedo".to_string(),
@@ -196,9 +198,30 @@ fn main() {
                     }
                 }
             }
+            // The normal map, when the shader names one and the stores hold it.
+            let mut normal_map = look.normal.as_deref().and_then(read_raw);
+            if normal_map.is_none() {
+                if let (Some(stores), Some(key)) = (stores.as_mut(), part.normal) {
+                    // A named `bumptex` of 16x16 is a palette, not a surface: a normal map has to
+                    // have detail to add, so anything smaller than 64x64 is left alone.
+                    let big_enough = stores
+                        .texture(key)
+                        .is_some_and(|(_, texture)| texture.width >= 64 && texture.height >= 64);
+                    let decoded = if big_enough { stores.image(key) } else { None };
+                    if let Some(decoded) = decoded {
+                        normal_map = Some(rage_view::render::Image {
+                            width: decoded.image.width,
+                            height: decoded.image.height,
+                            rgba: decoded.image.rgba,
+                        });
+                        normal_note = format!("normal {key:016x} ({})", decoded.texture.width);
+                    }
+                }
+            }
             let paint = Paint {
                 tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
                 texture: chosen_texture,
+                normal: normal_map,
             };
             let yaw = look.yaw.unwrap_or(0.6);
             let pitch = look.pitch.unwrap_or(0.22);
@@ -212,13 +235,14 @@ fn main() {
             };
             match write_png(&out, &result.image) {
                 Ok(()) => println!(
-                    "rage-view: {out} {}x{} from {} ({} v, {} tri, {albedo_note}), {} pixels, yaw {:.0} deg",
+                    "rage-view: {out} {}x{} from {} ({} v, {} tri, {albedo_note}, {normal_note}), {} pixels, {} normal-mapped, yaw {:.0} deg",
                     result.image.width,
                     result.image.height,
                     part.name,
                     mesh.positions.len(),
                     mesh.triangles.len(),
                     result.pixels_covered,
+                    result.normal_mapped,
                     yaw.to_degrees()
                 ),
                 Err(error) => eprintln!("rage-view: {out}: {error}"),
@@ -247,11 +271,16 @@ fn main() {
     let paint = Paint {
         tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
         texture: look.albedo.as_deref().and_then(read_raw),
+        normal: look.normal.as_deref().and_then(read_raw),
     };
     if look.albedo.is_some() && paint.texture.is_none() {
         eprintln!("rage-view: that albedo file is not a `width|height|RGBA` raw image");
     }
 
+    let (usable, total) = rage_view::render::frames(&corners);
+    if paint.normal.is_some() && usable < total {
+        eprintln!("rage-view: only {usable} of {total} triangles have a tangent frame; the normal map is ignored on the rest");
+    }
     let triangles = corners.len() / 3;
     let (width, height) = look.size;
     let mut drawn = 0;
@@ -270,11 +299,12 @@ fn main() {
             Ok(()) => {
                 drawn += 1;
                 println!(
-                    "rage-view: {out} {}x{} from {triangles} triangles ({} drawn), {} pixels covered, yaw {:.0} deg",
+                    "rage-view: {out} {}x{} from {triangles} triangles ({} drawn), {} pixels covered, {} normal-mapped, yaw {:.0} deg",
                     result.image.width,
                     result.image.height,
                     result.triangles_drawn,
                     result.pixels_covered,
+                    result.normal_mapped,
                     yaw.to_degrees()
                 );
             }

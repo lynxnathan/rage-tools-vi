@@ -12407,3 +12407,29 @@ Measured over the 15 drawable dictionaries `data.rpf` holds (`rage resource` →
 `rage-formats slots <sys> <gfx> <at> [names.tsv]` is the instrument: one tab-separated line per
 texture slot — shader, slot index, parameter name, key, vertex and triangle counts — so the corpus
 can be asked this question again after any change.
+
+### Normal maps: the frame, the two channels, and proof the path is live
+
+The rasterizer shades with a tangent-space normal map now: a tangent frame per triangle from its own
+positions and UVs, the map's two stored channels turned into a vector (`z = sqrt(1 - x² - y²)`, which
+is what BC5 leaves out), and that vector rotated into the surface's frame by `T x + B y + N z`.
+
+Two counters keep the claim honest, because a normal map that changes nothing looks the same as one
+that is not applied:
+
+* `rage-view::render::frames(&corners)` — triangles that have a usable tangent frame;
+* `Frame::normal_mapped` — pixels whose normal came from the map (printed in the summary line).
+
+On the hoodie OBJ: **15,605 of 15,605** triangles have a frame, and **353,387 of 353,387** covered
+pixels are normal-mapped.
+
+**The effect is genuinely small on this asset**, and that is a property of the map, not of the code:
+the 1024² BC5 `bumptex` has `sd(R) = 28`, `sd(G) = 23` of 255, so `x, y` move by about ±0.11 and the
+shading moves by ±0.06 — a mean |difference| of **0.6 levels** against the same render without it,
+peaking at 56 where a seam folds. To prove the path is live rather than merely present, a synthetic
+8×8 map tilted fully along +x (`handoff/meshes/viewer-tilt-map-check.png`) darkens the entire garment,
+which no flat-shaded render can do.
+
+**And a second reason a part may have no relief at all:** the cloth's `bumptex` slot resolves to a
+**16×16 BC1** — a palette, like its `diffusetex` — so the viewer refuses any normal map under 64×64
+and says `no normal map` instead of inventing one.

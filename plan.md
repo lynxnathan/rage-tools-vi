@@ -24,6 +24,19 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 | glTF writer | done, tested; waiting for vertices |
 | **viewer** | `apps/rage-view`: software rasterizer (no deps, no window), orbit camera, textured — draws the hoodie from our own store + mesh |
 
+## Done: normal maps in the shading
+
+**Step.** The rasterizer takes a tangent-space normal map: a tangent frame per triangle from its own
+UVs, BC5's two channels plus `z = sqrt(1 - x² - y²)`, rotated by `T x + B y + N z`; the viewer feeds it
+the shader's `bumptex` when that slot is at least 64×64.
+
+**Gate.** `normal_mapped` equals `pixels_covered` on a textured mesh, and a synthetic fully-tilted
+8×8 map visibly re-lights the whole surface.
+
+**Outcome.** Both hold: 15,605/15,605 triangles framed, 353,387/353,387 pixels mapped on the hoodie,
+and the tilt map darkens the garment. On the real 1024² BC5 map the change is small by nature —
+`sd(R)=28` of 255 gives ±0.11 in `x,y` — mean |difference| 0.6 levels, peaking at 56 on a seam.
+
 ## Done: a part's own textures
 
 **Step.** `scene::walk` attaches each part its shader's texture keys (drawable `+0x10` → shader group →

@@ -71,6 +71,9 @@ pub struct Paint {
     /// Colour when there is no texture.
     pub tint: [f32; 3],
     pub texture: Option<Image>,
+    /// A tangent-space normal map: two channels stored, the third reconstructed. This is what a
+    /// BC5 `bumptex` slot holds, and it is the difference between a grey shape and a surface.
+    pub normal: Option<Image>,
 }
 
 /// The frame an orbit camera drew, and how much of it was covered.
@@ -78,6 +81,8 @@ pub struct Frame {
     pub image: Image,
     pub triangles_drawn: usize,
     pub pixels_covered: usize,
+    /// Pixels whose normal came from the normal map rather than the mesh.
+    pub normal_mapped: usize,
 }
 
 /// A vertex after the camera: screen position, depth and the values to interpolate.
@@ -140,6 +145,7 @@ pub fn render(corners: &[Corner], paint: &Paint, camera: Camera, width: u32, hei
     let light = normalize([0.35, 0.25, 0.9]);
     let mut triangles_drawn = 0usize;
     let mut pixels_covered = 0usize;
+    let mut normal_mapped = 0usize;
 
     for triangle in corners.chunks_exact(3) {
         // The camera-space points, and their normals turned the same way by the shading below.
@@ -168,6 +174,9 @@ pub fn render(corners: &[Corner], paint: &Paint, camera: Camera, width: u32, hei
         let b = triangle[1].position;
         let c = triangle[2].position;
         let face = normalize(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+        // A tangent frame from the triangle's own UVs, so a normal map can be turned into the
+        // surface's space. Degenerate UVs leave it zero and the map is ignored for this triangle.
+        let (tangent, bitangent) = tangent_frame(triangle);
         let center = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
         let to_eye = normalize([eye[0] - center[0], eye[1] - center[1], eye[2] - center[2]]);
         let facing = if dot(face, to_eye) < 0.0 { [-face[0], -face[1], -face[2]] } else { face };
@@ -225,8 +234,24 @@ pub fn render(corners: &[Corner], paint: &Paint, camera: Camera, width: u32, hei
                     None => paint.tint,
                 };
 
-                let lambert = dot(normal, light).max(0.0);
-                let headlight = dot(normal, to_eye).max(0.0);
+                // The normal map bends the vertex normal: two stored channels, the third rebuilt
+                // from the unit length the map implies, then rotated into the surface's frame.
+                let shaded_normal = match &paint.normal {
+                    Some(map) if dot(tangent, tangent) > 0.0 => {
+                        normal_mapped += 1;
+                        let sample = map.sample(u, v);
+                        let (x, y) = (sample[0] * 2.0 - 1.0, sample[1] * 2.0 - 1.0);
+                        let z = (1.0 - x * x - y * y).max(0.0).sqrt();
+                        normalize([
+                            tangent[0] * x + bitangent[0] * y + normal[0] * z,
+                            tangent[1] * x + bitangent[1] * y + normal[1] * z,
+                            tangent[2] * x + bitangent[2] * y + normal[2] * z,
+                        ])
+                    }
+                    _ => normal,
+                };
+                let lambert = dot(shaded_normal, light).max(0.0);
+                let headlight = dot(shaded_normal, to_eye).max(0.0);
                 let shade = 0.15 + 0.55 * lambert + 0.30 * headlight;
                 depth_buffer[at] = depth;
                 let pixel = &mut image.rgba[at * 4..at * 4 + 4];
@@ -266,7 +291,46 @@ pub fn render(corners: &[Corner], paint: &Paint, camera: Camera, width: u32, hei
         out
     };
 
-    Frame { image, triangles_drawn, pixels_covered }
+    Frame { image, triangles_drawn, pixels_covered, normal_mapped }
+}
+
+/// The triangle's tangent and bitangent, from its positions and UVs.
+/// How many triangles have a usable tangent frame, and how many pixels took the normal-map path.
+/// Kept as a check: a normal map that changes nothing is either absent or has no frame to work in.
+pub fn frames(corners: &[Corner]) -> (usize, usize) {
+    let total = corners.len() / 3;
+    let usable = corners
+        .chunks_exact(3)
+        .filter(|triangle| {
+            let (tangent, _) = tangent_frame(triangle);
+            dot(tangent, tangent) > 0.0
+        })
+        .count();
+    (usable, total)
+}
+
+fn tangent_frame(triangle: &[Corner]) -> ([f32; 3], [f32; 3]) {
+    let [a, b, c] = [triangle[0], triangle[1], triangle[2]];
+    let edge1 = [b.position[0] - a.position[0], b.position[1] - a.position[1], b.position[2] - a.position[2]];
+    let edge2 = [c.position[0] - a.position[0], c.position[1] - a.position[1], c.position[2] - a.position[2]];
+    let du1 = [b.uv[0] - a.uv[0], b.uv[1] - a.uv[1]];
+    let du2 = [c.uv[0] - a.uv[0], c.uv[1] - a.uv[1]];
+    let determinant = du1[0] * du2[1] - du2[0] * du1[1];
+    if determinant.abs() < 1e-9 {
+        return ([0.0; 3], [0.0; 3]);
+    }
+    let r = 1.0 / determinant;
+    let tangent = [
+        (edge1[0] * du2[1] - edge2[0] * du1[1]) * r,
+        (edge1[1] * du2[1] - edge2[1] * du1[1]) * r,
+        (edge1[2] * du2[1] - edge2[2] * du1[1]) * r,
+    ];
+    let bitangent = [
+        (edge2[0] * du1[0] - edge1[0] * du2[0]) * r,
+        (edge2[1] * du1[0] - edge1[1] * du2[0]) * r,
+        (edge2[2] * du1[0] - edge1[2] * du2[0]) * r,
+    ];
+    (normalize(tangent), normalize(bitangent))
 }
 
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
