@@ -38,6 +38,19 @@ live somewhere we have not mined yet. The next sources, in order of promise: the
 table's own parameter names (`common.rpf`), the meta field names, the script strings, and the
 executable's string table.
 
+## The pools are kept, not re-mined
+
+`tools/mine_strings.py` harvests identifiers once and writes them gzipped:
+
+```
+handoff/names/executable.txt.gz      95,037   the game executable's ASCII identifiers
+handoff/names/data-streams.txt.gz   183,923   identifiers inside data.rpf's inflated streams
+```
+
+`name_recover.py --add <files>` reads those (plain or `.gz`), so an attack is one command with a
+451,000-stem pool. The remaining hoodie parameters are not in any of it: they are neither English
+words nor strings carried in the executable or in `data.rpf`'s first 4,000 streams.
+
 ## A rule to keep
 
 A name is only "recovered" when `joaat(name) == hash`. The tool reports nothing else, and no name is

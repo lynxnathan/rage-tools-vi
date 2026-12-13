@@ -40,8 +40,14 @@ def pool(extra: list[Path]) -> set[str]:
             parts = line.split("\t")
             if len(parts) > 1 and parts[1]:
                 sources.append(parts[1])
+    import gzip
     for path in extra:
-        if path.exists():
+        if not path.exists():
+            continue
+        if path.suffix == ".gz":
+            with gzip.open(path, "rt", errors="replace") as handle:
+                sources.extend(handle.read().splitlines())
+        else:
             sources.extend(path.read_text(errors="replace").splitlines())
     for word in ("/usr/share/dict/words",):
         try:
