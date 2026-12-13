@@ -20,10 +20,12 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 
 ## Todo, in order
 
-1. [ ] **Re-find the model**: the LOD "model" is a table of buffer pointers, not a `grmModel`, so
-       the chain drawable → model → geometry is wrong above the geometries. Find the real model
-       structure (it holds the geometry array, shader indices and bone tags the geometries sit
-       beside) — the vertex buffer is likely reachable from there.
+1. [x] **The model**: a plain geometry-pointer array at `0x08` with the count at `0x10` (u16 x3).
+       14 dictionaries hold 53 geometries; the previous "pointer table" reading was a bad header.
+2. [ ] **Characters live outside the repository's eight archives**: `data.rpf`'s 21,525 unread
+       resources hold no dictionary with a consistent declaration, and `common.rpf` identifies
+       none. `story000.rpf` (20 GB) is indexed and its scan is running; the target is a model with
+       the skinned byte set at `0x31` and bone tags.
 2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to
        collect a scene with props, not only street meshes.
 2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's

@@ -322,9 +322,26 @@ fn models(r: &Resource, pointer: Pointer) -> Result<Vec<Model>> {
         .into_iter()
         .map(|raw| {
             let model = Pointer::decode(raw).ok_or(Error { at: pointer.offset, what: "model pointer".into() })?;
-            let geometries = r
-                .object_array(model.plus(0x08))
-                .ok_or(Error { at: model.offset, what: "model geometry array (0x08)".into() })?;
+            // The geometry array is a plain pointer array, not a `pgArray`: its count is
+            // the model's own (`u16` at 0x10, `3,3,3` on the corpus' models). Reading a
+            // header at 0x08 read the first geometry's pointer as an items pointer and
+            // the second's as a count, which is how a table of buffer pointers came to
+            // look like a model in the first place.
+            let count = usize::from(r.u16_at(model, 0x10).ok_or(Error {
+                at: model.offset,
+                what: "model geometry count (0x10)".into(),
+            })?);
+            let head = Pointer::decode(r.u64_at(model, 0x08).ok_or(Error {
+                at: model.offset,
+                what: "model geometry array (0x08)".into(),
+            })?)
+            .ok_or(Error { at: model.offset, what: "model geometry array pointer".into() })?;
+            let geometries: Vec<u64> = (0..count)
+                .map(|index| {
+                    r.u64_at(head, index * 8)
+                        .ok_or(Error { at: head.offset, what: "geometry pointer".into() })
+                })
+                .collect::<Result<Vec<_>>>()?;
             let shader_pointer = Pointer::decode(r.u64_at(model, 0x20).ok_or(Error { at: model.offset, what: "model shader indices".into() })?);
             let tag_pointer = Pointer::decode(r.u64_at(model, 0x28).ok_or(Error { at: model.offset, what: "model bone tags".into() })?);
             let tag_count = usize::from(r.u8_at(model, 0x30).ok_or(Error {

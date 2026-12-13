@@ -11698,3 +11698,32 @@ captures on demand, **no redraw needed between them**): world meshes are stride 
 distinct buffers were collected in a few seconds of walking, from 9,792 to 46,848 bytes. No
 stride 20/24/28 buffer appeared in a street scene, so the archive's declaration and the runtime's
 layout are different forms of the same data, or of different data.
+
+### The model structure, corrected — and where characters are not
+
+The LOD list's object is a **model after all**, but not with a `pgObjectArray` at `0x08`:
+
+```
+model + 0x08   plain pointer array of geometries  (no header: the first word IS a geometry)
+model + 0x10   u16 count, u16 capacity, u16 count again   (0x0003 0x0003 0x0003 on a 3-geometry model)
+model + 0x18   the model's own AABB (six floats, matching the drawable's box)
+model + 0x20   a pointer to a small block of counts (0x0001 0x0000, 2, 0, 6)
+model + 0x50   an array of "meta" structures — each begins with a JOAAT hash and the ASCII "meta"
+```
+
+Reading a `pgArray` header at `0x08` was the bug: it took the first geometry's pointer as an items
+pointer and the second's as a count, which is how a table of buffer pointers came to look like a
+broken model last session. With the count from `0x10`, the 14 dictionaries in `data.rpf` hold **53
+geometries**, with index counts from 152 to 32,220 — props, all of them.
+
+### Characters are not in the eight archives this repository has
+
+A sweep of all **21,525** unread resource-like streams in `data.rpf` for a dictionary whose objects
+lead to a consistent declaration finds **none**. `common.rpf` identifies **0** resources. So the
+character models are not in the archives here: the game's own install
+(`/mnt/nvme/gta6-source`, 209 GB) carries `levels.rpf` (72 GB), `story000.rpf` (19 GB),
+`core_restofworld` (1.2 GB) and others, and `story000.rpf` is indexed now
+(`cache/index/story000.rpf.ranges.tsv`: 20.0 GB, 141,163 zlib streams, 13.8 GB decoded, 92 s).
+
+Its scan is running; the target is a drawable whose models are **skinned** (the byte at model
+`0x31`) and carry bone tags — that is what a character looks like in these structures.
