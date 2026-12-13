@@ -176,6 +176,43 @@ two parts, one tinted). The window draws the same composition and re-bakes every
 change. What is missing is the *part list for a character* — which drawables make up a ped, and where
 each sits — and that is wardrobe data SixNG already resolves (`ped-parts` lists 302 parts with slots).
 
+## Next: ray tracing, and the refresh rate
+
+Two things the viewer will need before it can be judged as a renderer rather than as a preview.
+
+**Ray tracing (a stage, not a rewrite).** The scene the rasterizer draws — positions, normals, UVs,
+materials, textures, tints — is exactly what a tracer needs, so the plan is a second renderer over the
+same data, not a replacement:
+
+1. **a BVH over the parts** (sah or median split; our meshes are 10k–30k triangles each, a character is
+   ~10 parts, so a single tree over the composed scene is small);
+2. **primary rays** reproducing the rasterizer's visibility — the gate is that the two agree on which
+   surface is visible per pixel, which is checkable without a picture;
+3. **secondary bounces** with the same materials, then shadows;
+4. **a cost line**: rays/s and ms/frame at 1280×800, 1 spp and 4 spp, printed on every run, so the cost
+   of each stage is a number rather than an impression.
+
+**Animation (the character's fourth dimension).** The pieces exist and are proved separately:
+`skin::bind` joins a palette to a skeleton (132 body + 9 own + 69 extras on the hoodie, rest check
+1.2e-6 m), and `rage clips` reads the clip dictionaries (400 dictionaries, 2,786 clips, every slice
+reproducing its duration). What is missing is the middle: `crAnimation` → `crAnimSequence` → the eleven
+channel classes → keyframes per bone hash, then a pose per frame, then playback in the window.
+
+1. **channels** (types 0–5, 7, 8, 10), gated arithmetically first: a class-10 curve must integrate onto
+   its next superblock anchor with **zero** error, and every decoded quaternion must be unit length;
+2. **a pose per frame**: joint matrices from the clips, skinned over the parts, with the extras driven
+   only if a clip names them (they usually do not — they are cloth bones);
+3. **playback**: the window advances clip time at its own rate, prints the clip name and time, and
+   reports the animation's cost separately from the render's;
+4. **root motion**: bone hash 0 drives a `mover` node — a walk should travel, not just cycle in place.
+
+**Refresh rate and fps.** The window presents through a CPU surface, so it is not vsync-bound and its
+frame time is our own: measure it, print it in the title (`ms`, `fps`, triangles), and plan a display
+step that asks the monitor for its refresh rate and paces presentation to it. Two numbers matter and
+must be reported separately: **render time** (what the rasterizer or tracer costs) and **presented fps**
+(what the display actually shows). Anti-aliasing stays a shader-side idea — this project has no MSAA
+path and should not grow one; supersampling in the preview is a convenience, not a model of the title.
+
 ## The product: load → modify → save → in game
 
 Everything format-side that this project needs is largely present in the community's tools (SixNG

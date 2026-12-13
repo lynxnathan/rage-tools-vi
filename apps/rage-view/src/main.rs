@@ -39,7 +39,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The model is optional: `--archive` supplies the triangles instead.
     let model = args.first().filter(|arg| !arg.starts_with("--")).cloned();
-    let placeholder = args.iter().any(|a| a == "--archive" || a == "--scene");
+    let placeholder = args.iter().any(|a| a == "--archive" || a == "--scene" || a == "--catalog");
     let Some(model) = model.clone().or_else(|| if placeholder { Some(String::from("--")) } else { None }) else {
         eprintln!("usage: rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg] [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4]");
         std::process::exit(2);
@@ -60,6 +60,7 @@ fn main() {
     let mut tint_palette: Option<String> = None;
     let mut tint_rows: Option<[u8; 3]> = None;
     let mut scene: Option<String> = None;
+    let mut catalog: Option<String> = None;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
     while index < args.len() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
@@ -96,6 +97,9 @@ fn main() {
             }
             "--tint-palette" => tint_palette = Some(value),
             "--scene" => scene = Some(value),
+            // The wardrobe listing, in the same tool that draws: what there is to wear, and in what
+            // colours, before a scene is put together.
+            "--catalog" => catalog = Some(value),
             "--tint-rows" => {
                 let rows: Vec<u8> = value.split(',').filter_map(|v| v.trim().parse().ok()).collect();
                 if rows.len() == 3 {
@@ -300,6 +304,32 @@ fn main() {
         eprintln!("rage-view: --archive needs an archive, a range table and an offset");
         std::process::exit(2);
     }
+    if let Some(path) = &catalog {
+        let listing = std::fs::read_to_string(path).unwrap_or_default();
+        let mut current = String::new();
+        let mut items = 0usize;
+        for line in listing.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields.len() < 3 {
+                continue;
+            }
+            if fields[0] != current {
+                current = fields[0].to_string();
+                println!("\n{current}");
+            }
+            items += 1;
+            println!(
+                "  {:44} {:9} {:28} {}",
+                fields[1],
+                fields[2],
+                fields.get(3).copied().unwrap_or(""),
+                fields.get(4).copied().unwrap_or("")
+            );
+        }
+        println!("\n{items} items listed from {path}");
+        return;
+    }
+
     // A scene is several parts, each with its own paint, composed by depth: a character is a body,
     // a head, hair and several clothing layers, not one drawable.
     if let Some(path) = &scene {
