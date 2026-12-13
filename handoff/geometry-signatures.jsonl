@@ -1,0 +1,6 @@
+{"draw":"indexed","indices":3231,"instances":1,"first":96,"base":0,"vertices":[{"slot":0,"address":57069806592,"size":1179264,"stride":16}],"index":{"address":57070985984,"size":393216,"format":57}}
+{"draw":"indexed","indices":306,"instances":1,"first":0,"base":0,"vertices":[{"slot":0,"address":301274640,"size":9792,"stride":48}],"index":{"address":58221133824,"size":6144,"format":57}}
+{"draw":"indexed","indices":1004,"instances":1,"first":0,"base":0,"vertices":[],"index":{"address":60070599968,"size":2008,"format":57}}
+{"draw":"indexed","indices":7498,"instances":1,"first":0,"base":0,"vertices":[],"index":{"address":60070584960,"size":14996,"format":57}}
+{"draw":"indexed","indices":1598,"instances":1,"first":0,"base":0,"vertices":[],"index":{"address":60070601984,"size":3196,"format":57}}
+{"draw":"indexed","indices":396,"instances":1,"first":0,"base":0,"vertices":[{"slot":0,"address":57507895808,"size":1048576,"stride":16}],"index":{"address":57509993216,"size":131072,"format":57}}

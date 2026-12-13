@@ -11642,3 +11642,32 @@ relative to a base we cannot see from the archive alone.
 None of these is settled by more guessing. The next step that can settle it is a **readback** of a
 known draw's vertex buffer at runtime, which names the bytes and lets the archive side be matched
 against them.
+
+### Measured: what a world mesh's vertex is, from the title's own memory
+
+The dump now reads title memory through the kernel (`read_there`), which is the mechanism the
+layer uses everywhere else, and it works where the host copy did not. A four-minute benchmark run
+gave a stride-48 mesh, 760 vertices and 1,140 indices, and its records read as:
+
+```
+0x00  float3  position          x -2363.5 .. -2308.5   y -1009.1 .. -841.4   z 2.9 .. 12.0
+0x0C  float3  position again    12 bytes on, the same box — a second copy of it
+0x18  u32     packed normal
+0x20  float2  texture coordinate
+0x28  float   one more value
+```
+
+World coordinates in the thousands of metres, z in single digits: a street-level mesh, not a prop.
+The two positions are the same box, which is what a **skinned** vertex looks like (the second is
+the pre-skin copy), and the packed normal at `0x18` is the `0xE6E6E6FF`-style word seen in the
+UI stream too.
+
+That is the first ground truth this project has for a mesh's per-vertex layout, and it is the thing
+the archive's `grcFvf` declaration has to be checked against — not the other way round. The sample
+is `handoff/draw-0-v0.bin` (65,536 bytes of a 36,480-byte buffer) with the signatures in
+`handoff/geometry-signatures.jsonl`.
+
+**Still open:** whether an archive geometry (stride 20/24/28, SOA, 229 or 64 vertices) is the same
+kind of thing. The world meshes are 48-byte and skinned; the props decoded from `data.rpf` are not,
+so the next capture wants a draw whose index count matches an archive geometry's — then the buffer
+itself says whether the declaration describes it.
