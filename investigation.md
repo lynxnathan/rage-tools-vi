@@ -12686,3 +12686,27 @@ arrays keep their `u16` count and capacity **inline beside the pointer** (`+0x50
 count/capacity, `+0x60` with `+0x68`), not in a header at the pointer's target; and the class counts sit
 *after* the per-frame bitstream, so the walk is header → `data_off`/`stride`/`frames` → counts →
 descriptors, which is why `data_off` can be used as the walk's own proof.
+
+### Class 10 decodes, and its own anchor check comes out exactly zero
+
+The class-10 channel is the second-order delta curve the bone rotations mostly live in. Our decoder
+reads its 16-byte header, the prefix bitstream (superblock bit-offsets, anchors, unary group widths),
+the eight interleaved lanes, zigzags the accelerations back to integers and integrates them per
+64-frame superblock.
+
+The check is internal and it is the strongest one available: integrating a superblock one step past its
+own end must land on the **next** superblock's stored anchor. On
+`ambient@ai_react@breakouts@…@quick` clip 0:
+
+```
+class-10 curves: 68 decoded, worst superblock anchor gap 0 quanta, values -0.924 .. 0.966
+```
+
+**Zero quanta**, on 68 curves — the same invariant the community reports for 21,084 curves, reproduced
+by a decoder written here. The value range (`-0.924 … 0.966`) is what quaternion components look like,
+which is the second, weaker sign that these are the rotation curves.
+
+So the motion is readable: 27 static quaternions, 52 quantised floats, 3 lookup tables and 68 curves per
+block, over 116 tracks naming bones by `joaat32`. What is left is to turn that into a pose: read the
+quantised and lookup channels per frame, assemble each track's value into its bone's local transform,
+compose the skeleton's world matrices and skin the parts.

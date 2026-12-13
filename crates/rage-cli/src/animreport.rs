@@ -55,6 +55,9 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
         animation.blocks.len()
     );
     let mut worst_quaternion: f32 = 0.0;
+    let mut worst_anchor: i64 = 0;
+    let mut curves = 0usize;
+    let (mut lowest, mut highest) = (f32::INFINITY, f32::NEG_INFINITY);
     for (index, block) in animation.blocks.iter().enumerate() {
         let mut classes = std::collections::BTreeMap::new();
         for channel in &block.channels {
@@ -64,8 +67,17 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
                 rage_formats::anim::Channel::StaticFloat { .. } => "2 static float",
                 rage_formats::anim::Channel::Quantized { .. } => "4 quantised",
                 rage_formats::anim::Channel::Lookup { .. } => "5 lookup",
+                rage_formats::anim::Channel::Delta { .. } => "10 delta curve",
             };
             *classes.entry(name).or_insert(0usize) += 1;
+            if let rage_formats::anim::Channel::Delta { curve, .. } = channel {
+                curves += 1;
+                worst_anchor = worst_anchor.max(curve.anchor_gap);
+                let low = curve.values.iter().cloned().fold(f32::INFINITY, f32::min);
+                let high = curve.values.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+                lowest = lowest.min(low);
+                highest = highest.max(high);
+            }
             if let rage_formats::anim::Channel::StaticQuaternion { x, y, z, .. } = channel {
                 let w2 = 1.0 - x * x - y * y - z * z;
                 let length = (x * x + y * y + z * z + w2.max(0.0)).sqrt();
@@ -91,5 +103,10 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
         }
     }
     println!("worst static-quaternion length error: {worst_quaternion:.3e}");
+    if curves > 0 {
+        println!(
+            "class-10 curves: {curves} decoded, worst superblock anchor gap {worst_anchor} quanta, values {lowest:.3} .. {highest:.3}"
+        );
+    }
     Ok(())
 }

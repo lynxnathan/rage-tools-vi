@@ -211,6 +211,8 @@ pub enum Channel {
     Quantized { track: usize, bits: u32, quantum: f32, offset: f32 },
     /// Class 5: a lookup table indexed per frame.
     Lookup { track: usize, index_bits: u32, value_bits: u32, quantum: f32, offset: f32, table: Vec<f32> },
+    /// Class 10: a self-contained second-order delta curve, one value per frame.
+    Delta { track: usize, curve: Curve },
 }
 
 impl Channel {
@@ -221,7 +223,8 @@ impl Channel {
             | Channel::StaticVector { track, .. }
             | Channel::StaticFloat { track, .. }
             | Channel::Quantized { track, .. }
-            | Channel::Lookup { track, .. } => *track,
+            | Channel::Lookup { track, .. }
+            | Channel::Delta { track, .. } => *track,
         }
     }
 }
@@ -405,9 +408,12 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
                 }
                 7 | 8 | 9 => {}
                 10 => {
-                    // A self-contained curve: skip it by its own length.
+                    // A self-contained curve: decode it at its own length.
                     let total_dwords = u32le(pages, cursor)? as usize;
-                    block.undecoded.push((class as u8, total_dwords));
+                    match curve(pages, cursor, frames) {
+                        Some(curve) => block.channels.push(Channel::Delta { track: block.descriptors / 4, curve }),
+                        None => block.undecoded.push((class as u8, total_dwords)),
+                    }
                     cursor += total_dwords.saturating_mul(4).max(16);
                     block.descriptors += total_dwords.saturating_mul(4).max(16);
                 }
@@ -443,4 +449,143 @@ impl<'a> BitReader<'a> {
         self.bit += count as usize;
         Some(value)
     }
+}
+
+/// A class-10 curve: a self-contained, randomly accessible second-order delta curve.
+///
+/// The encoding (superblock anchors, unary bit-widths, eight interleaved lanes, zigzag second-order
+/// deltas) is the clean-room spec's; the decoder and its check are ours. The check is the point:
+/// integrating a superblock forward must land exactly on the next superblock's anchor, so a curve
+/// either reproduces itself or this says it does not.
+#[derive(Clone, Debug, Default)]
+pub struct Curve {
+    /// One value per frame.
+    pub values: Vec<f32>,
+    /// The largest gap between an integrated position and the next superblock's anchor, in quanta.
+    pub anchor_gap: i64,
+    pub superblocks: usize,
+    pub groups: usize,
+    pub quantum: f32,
+    pub offset: f32,
+}
+
+/// Reads one class-10 channel at `at`, covering `frames` frames.
+pub fn curve(pages: &[u8], at: usize, frames: u16) -> Option<Curve> {
+    let total_dwords = u32le(pages, at)? as usize;
+    if total_dwords < 4 || total_dwords > 1 << 22 {
+        return None;
+    }
+    let offset_bits = u8le(pages, at + 4)? as u32;
+    let anchor_bits = u8le(pages, at + 5)? as u32;
+    let lane_dwords = u8le(pages, at + 6)? as usize;
+    let quantum = f32_at(pages, at + 8)?;
+    let offset = f32_at(pages, at + 0x0C)?;
+    let frames = frames as usize;
+    if frames == 0 {
+        return None;
+    }
+    let superblocks = frames.div_ceil(64);
+    let groups = (frames.saturating_sub(1)).div_ceil(8);
+    let prefix_dwords = total_dwords.checked_sub(4 + 8 * lane_dwords)?;
+    let prefix_at = at + 0x10;
+    let lanes_at = prefix_at + prefix_dwords * 4;
+    if lanes_at + 8 * lane_dwords * 4 > at + total_dwords * 4 {
+        return None;
+    }
+    let mut reader = BitReader::new(&pages[prefix_at..], prefix_dwords * 4);
+    let mut offsets = Vec::with_capacity(superblocks);
+    for _ in 0..superblocks {
+        offsets.push(if offset_bits == 0 { 0 } else { reader.read(offset_bits)? as usize });
+    }
+    let mut anchors = Vec::with_capacity(superblocks);
+    for _ in 0..superblocks {
+        anchors.push(if anchor_bits == 0 { 0 } else { reader.read(anchor_bits)? as u32 });
+    }
+    let mut runs = Vec::with_capacity(groups);
+    for _ in 0..groups {
+        let mut width = 0u32;
+        loop {
+            let bit = reader.read(1)?;
+            if bit == 1 {
+                break;
+            }
+            width += 1;
+            if width > 64 {
+                return None;
+            }
+        }
+        runs.push(width);
+    }
+
+    // Each lane is a stack of dwords; a lane's bit `b` is dword `b / 32`, bit `b % 32`.
+    let lane_bit = |lane: usize, bit: usize| -> Option<u32> {
+        let dword = bit / 32;
+        if dword >= lane_dwords {
+            return None;
+        }
+        let at_word = lanes_at + (dword * 8 + lane) * 4;
+        let word = u32le(pages, at_word)?;
+        Some((word >> (bit % 32)) & 1)
+    };
+    let read_lane = |lane: usize, from: usize, width: u32| -> Option<u32> {
+        let mut value = 0u32;
+        for index in 0..width as usize {
+            value |= lane_bit(lane, from + index)? << index;
+        }
+        Some(value)
+    };
+
+    // Second-order deltas, group by group, eight lanes at a time.
+    let mut deltas = vec![0i64; frames.max(1)];
+    let mut lane_positions = vec![0usize; 8];
+    for superblock in 0..superblocks {
+        for lane in 0..8 {
+            lane_positions[lane] = offsets[superblock];
+        }
+        let last = ((superblock + 1) * 8).min(groups);
+        for group in superblock * 8..last {
+            let width = runs[group];
+            for lane in 0..8 {
+                let frame = group * 8 + lane;
+                if frame >= deltas.len() {
+                    continue;
+                }
+                let raw = if width == 0 { 0 } else { read_lane(lane, lane_positions[lane], width)? };
+                // Zigzag: the low bit is the sign.
+                let value = ((raw >> 1) as i64) ^ -((raw & 1) as i64);
+                deltas[frame] = value;
+                lane_positions[lane] += width as usize;
+            }
+        }
+    }
+
+    let mut positions = vec![0i64; frames];
+    let mut gap = 0i64;
+    for superblock in 0..superblocks {
+        let start = superblock * 64;
+        let end = (start + 64).min(frames);
+        let mut position = i64::from(anchors[superblock]);
+        let mut velocity = 0i64;
+        positions[start] = position;
+        for frame in start + 1..end {
+            velocity += deltas[frame - 1];
+            position += velocity;
+            positions[frame] = position;
+        }
+        // The check: one more step has to land on the next anchor.
+        if superblock + 1 < superblocks {
+            velocity += deltas[end.saturating_sub(1).max(start)];
+            let predicted = position + velocity;
+            gap = gap.max((predicted - i64::from(anchors[superblock + 1])).abs());
+        }
+    }
+
+    Some(Curve {
+        values: positions.iter().map(|&value| offset + value as f32 * quantum).collect(),
+        anchor_gap: gap,
+        superblocks,
+        groups,
+        quantum,
+        offset,
+    })
 }
