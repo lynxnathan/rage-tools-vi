@@ -11596,3 +11596,22 @@ Two ways on, and they are not equal:
    given), so `VICTORY_TEXTURE_LOG` would name the layout rather than infer it.
 
 (1) is cheaper and does not need the game; (2) is authoritative if (1) stalls.
+
+### The tiling is a console layout, and it is not a simple tile order
+
+Follow-up to the striped pictures: the best-scoring permutation of the 4×4 blocks (scored by total
+variation, which is a weak proxy) is 32-pixel tiles over four quadrants of 4×4 blocks, and its
+picture shows a **regular grid of identical tiles** — the content repeats, so the permutation is
+merely aliasing the same data, and the smoothness score was won by making the image uniformly dark.
+Six permutations of tile size and inner order (8/16/32 pixels × row, column, quadrant, 4×4
+sub-tiles, Morton) all fail to produce a picture.
+
+That is the signature of a **console tiling** (block-linear/swizzled) rather than a plain tile
+order: the archive keeps the layout the console build stored, and the PC build untiles it somewhere
+later. Reverse-engineering that swizzle from the data alone is a project of its own, not an
+afternoon, and the data gives no oracle beyond "does it look like something".
+
+So the ordering of work changes: **textures are not on the critical path to M1** (viewing a
+character model), while the mesh is. A picture is worth having, but the geometry decode already has
+its declaration, its counts and its stride — what it lacks is the bytes' location, which the layer
+can supply if the dump is taken at submission time rather than at view-set time.
