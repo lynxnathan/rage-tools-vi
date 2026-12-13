@@ -11671,3 +11671,30 @@ is `handoff/draw-0-v0.bin` (65,536 bytes of a 36,480-byte buffer) with the signa
 kind of thing. The world meshes are 48-byte and skinned; the props decoded from `data.rpf` are not,
 so the next capture wants a draw whose index count matches an archive geometry's — then the buffer
 itself says whether the declaration describes it.
+
+### The LOD "model" is a pointer table: the RDR2 model layout does not hold here
+
+Reading the first LOD list of `0x9db010`'s first drawable gives an "object" at `0x47dd0`, and its
+first 0x48 bytes are twenty system pointers in a repeating pattern:
+
+```
++0x00 0x5003c050  +0x08 0x50030280  +0x10 0x5003c0d0  +0x18 0x5003c110
++0x20 0x5003c0d0  +0x28 0x5003c110  +0x30 0x500304b0  +0x38 0x5003c190
+```
+
+Pairs repeat (`0x3c0d0`/`0x3c110` twice, `0x3c1d0`/`0x3c290`). That is not a `grmModel` with a
+geometry array, shader indices, bone tags and flags at `0x08/0x20/0x28/0x30` — it is a table of
+buffer pointers. So the drawable → model → geometry chain this project has been walking is reading
+structures that happen to parse, not the engine's model: the *geometries* are real (their
+declarations are self-consistent and their index counts and strides agree with each other), but the
+level above them is not the model.
+
+That explains why no vertex buffer was found anywhere in the system page: the chain is wrong at the
+model, so the vertex buffer was never going to be reached by following it.
+
+**What the runtime has settled meanwhile**, by live capture (`VICTORY_GEOMETRY_ARM`, one launch,
+captures on demand, **no redraw needed between them**): world meshes are stride **48**
+(`float3 position, float3 position, u32 normal, float2 uv, float`) or stride **12** (packed); sixteen
+distinct buffers were collected in a few seconds of walking, from 9,792 to 46,848 bytes. No
+stride 20/24/28 buffer appeared in a street scene, so the archive's declaration and the runtime's
+layout are different forms of the same data, or of different data.

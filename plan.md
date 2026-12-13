@@ -20,9 +20,12 @@ Live check/todo list. Evidence and failures go in [investigation.md](investigati
 
 ## Todo, in order
 
-1. [ ] **Dump a GPU-driven draw's view buffer** and find a mesh in it (the capture now writes
-       `draw-<n>-view0.bin`; one was taken on the last run). If a 229×24 or 64×28 mesh appears,
-       the archive declaration is confirmed and the vertex question closes.
+1. [ ] **Re-find the model**: the LOD "model" is a table of buffer pointers, not a `grmModel`, so
+       the chain drawable → model → geometry is wrong above the geometries. Find the real model
+       structure (it holds the geometry array, shader indices and bone tags the geometries sit
+       beside) — the vertex buffer is likely reachable from there.
+2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to
+       collect a scene with props, not only street meshes.
 2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's
        (480, 952, 1278, 1406) and compare its buffers with the archive's.
 3. [ ] **Skeleton** (bones, names, bind pose) from the model structures beside the geometries.
