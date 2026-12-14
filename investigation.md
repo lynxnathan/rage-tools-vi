@@ -13887,3 +13887,22 @@ save's starting truck (third person), so the garment swap is not in a frame yet;
 launch path (`VICTORY_BENCH=rt VICTORY_BENCH_MINUTES=1 BENCH_NO_RESTART=1` = one-minute RT run).
 Dial 2 in the mounted copy: `67e54cb2` `KitName` `0xe715a5e9` → `0x6d55c601` (story brabikini → navy
 hoodie) in 2 of 2696 entries; resource re-zlibbed with libdeflate 12 (290,282 B padded to 290,283).
+
+### The dial works in game: the top changed from crop tee to hoodie
+
+`player_story000_00`'s on-screen top is `tshirtcrop_fr1_002_slim_cc_un_short_full` (item `0xcce4d608`),
+which is in 1 of the 2,696 `67e54cb2` kit entries of `packs.rpf@63b7010`. Dial 3: rewrite that KitName
+to the navy hoodie item `0x6d55c601` (`hoodiezip_fr1_001_regular_h_hd_long_full`), `metafield --set`,
+`zlibpack` (290,282 B padded to 290,283), write into the overlay copy at `0x63b7010`, bind-mount over
+`/mnt/nvme/gta6-source`.
+
+To get the character in a frame headlessly: `VICTORY_BENCH=rt VICTORY_BENCH_MINUTES=1
+VICTORY_BENCH_ROUTE=downtown BENCH_NO_RESTART=1 VICTORY_KEYS_FILE=/tmp/vkeys.txt`, wait for
+`bench route: downtown: start`, then write `f` (hold ~1 s, twice) and clear — the player exits the
+Blista and the benchmark's end screenshot is the character on foot, third person (44–46 fps, 21–23 ms
+RT, airport apron).
+
+Before (`local/benchmark/20261214-173646-rt/screenshot.png`) the top is a plain short-sleeve grey crop
+tee; after (`local/benchmark/20261214-174050-rt/screenshot.png`) it is a hooded garment (hood under the
+hair, thick collar). The garment band differs in 265,209 of 330,000 pixels after alignment. The loop
+load → modify → save → in game is closed on the top slot.
