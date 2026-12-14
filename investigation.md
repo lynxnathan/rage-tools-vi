@@ -13515,3 +13515,21 @@ their own, and redistributing their weight over whichever resolved influences a 
 cloth on a *different* body bone than the game's cloth bone hangs from — so cloth and leg separate along
 that seam. The fix is to resolve those sixteen bones against the fragment (by name where present) instead of
 redistributing blind.
+
+### The garment palettes do not name bones — they name *tag indices*
+
+```
+jacket   palette 125 entries,  25 bound, 100 unresolved; weight off the skeleton 79.8% of 61693
+trousers palette  58 entries,   0 bound,  58 unresolved; weight off the skeleton 100.0% of 55307
+```
+
+A hundred of the jacket's palette entries and **all** of the trousers' name nothing the body fragment holds,
+and that is where the weight is. The model says why: it carries exactly **125 bone tags** for the jacket and
+58 for the trousers — the same counts as their palettes. So a palette entry is an index into the model's own
+tag list, not a bone-name hash, and the tag then maps to a bone through the fragment's id table (the
+4,095-slot `(joaat32, boneIndex)` table we already read).
+
+That also explains why the head bound completely: its 51-entry palette happens to hold hashes, while the
+garments hold indices. The join must therefore try both readings — a value that is a hash resolves directly;
+a value that is a small index resolves through `bone_tags` and then through the id table — and the gate is
+the one already printed: `weight off the skeleton` at 0.0%.

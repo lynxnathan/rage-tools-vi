@@ -241,6 +241,31 @@ pub fn run(
                 worst_sum = worst_sum.max((sum - 255).abs());
             }
         }
+        {
+            // How much of the mesh hangs off bones the fragment does not name: the number that says
+            // whether the cloth join can be the cause of a tear at all.
+            let resolved = binding.joints.iter().filter(|j| j.is_some()).count();
+            let mut carried = 0usize;
+            let mut total = 0usize;
+            for vertex in 0..part.mesh.weights.len() {
+                for corner in 0..4 {
+                    let weight = usize::from(part.mesh.weights[vertex][corner]);
+                    if weight == 0 {
+                        continue;
+                    }
+                    total += weight;
+                    if binding.joints.get(usize::from(part.mesh.joints[vertex][corner])).copied().flatten().is_none() {
+                        carried += weight;
+                    }
+                }
+            }
+            println!(
+                "  palette: {} entries, {resolved} bound, {} unresolved; weight off the skeleton {:.1}% of {total}",
+                part.palette.len(),
+                part.palette.len() - resolved,
+                if total > 0 { carried as f32 * 100.0 / total as f32 } else { 0.0 }
+            );
+        }
         println!(
             "  sections: {}",
             part.mesh
