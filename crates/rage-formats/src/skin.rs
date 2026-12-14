@@ -374,6 +374,92 @@ pub fn skin_with(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh, posed: &[(
 /// Turns the local transforms a clip gave bones into world transforms, then into the rotation and
 /// angle tables a caller reports. One implementation, so the single-animation path and the whole-clip
 /// path cannot drift apart.
+/// Affine inverse of a row-vector 4x4: `[[A, 0], [t, 1]]` inverts to `[[A⁻¹, 0], [-t·A⁻¹, 1]]`.
+fn affine_inverse(m: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
+    let (a00, a01, a02) = (m[0][0], m[0][1], m[0][2]);
+    let (a10, a11, a12) = (m[1][0], m[1][1], m[1][2]);
+    let (a20, a21, a22) = (m[2][0], m[2][1], m[2][2]);
+    let det = a00 * (a11 * a22 - a12 * a21) - a01 * (a10 * a22 - a12 * a20) + a02 * (a10 * a21 - a11 * a20);
+    let d = if det.abs() < 1e-12 { 1.0 } else { 1.0 / det };
+    let (i00, i01, i02) = ((a11 * a22 - a12 * a21) * d, (a02 * a21 - a01 * a22) * d, (a01 * a12 - a02 * a11) * d);
+    let (i10, i11, i12) = ((a12 * a20 - a10 * a22) * d, (a00 * a22 - a02 * a20) * d, (a02 * a10 - a00 * a12) * d);
+    let (i20, i21, i22) = ((a10 * a21 - a11 * a20) * d, (a01 * a20 - a00 * a21) * d, (a00 * a11 - a01 * a10) * d);
+    let (tx, ty, tz) = (m[3][0], m[3][1], m[3][2]);
+    [
+        [i00, i01, i02, 0.0],
+        [i10, i11, i12, 0.0],
+        [i20, i21, i22, 0.0],
+        [-(tx * i00 + ty * i10 + tz * i20), -(tx * i01 + ty * i11 + tz * i21), -(tx * i02 + ty * i12 + tz * i22), 1.0],
+    ]
+}
+
+/// The bind pose's local transform of every bone, read from the stored inverse binds.
+///
+/// The inverse binds are the authority on the bind pose; the bone records hold a *reference* pose, and on
+/// the female humanoid 43 of 596 records differ from the bind by exactly a quarter turn (the `HH_*` and
+/// `BM_Stomach*`/`BM_Waist*` helpers). A clip that does not name a bone leaves it at the bind, so the
+/// bind — not the reference pose — is what those bones have to be given, and taking the record instead is
+/// what put a quarter turn into every vertex they touch.
+fn bind_locals(skeleton: &Skeleton) -> Vec<Option<([f32; 4], [f32; 3])>> {
+    let mut out = vec![None; skeleton.bones.len()];
+    for (index, bone) in skeleton.bones.iter().enumerate() {
+        let Some(inverse) = skeleton.inverse_bind.get(index) else {
+            continue;
+        };
+        let own = affine_inverse([
+            [inverse[0], inverse[1], inverse[2], inverse[3]],
+            [inverse[4], inverse[5], inverse[6], inverse[7]],
+            [inverse[8], inverse[9], inverse[10], inverse[11]],
+            [inverse[12], inverse[13], inverse[14], inverse[15]],
+        ]);
+        let parent = bone
+            .parent
+            .map(usize::from)
+            .filter(|&up| up != index)
+            .and_then(|up| skeleton.inverse_bind.get(up))
+            .map(|stored| {
+                affine_inverse([
+                    [stored[0], stored[1], stored[2], stored[3]],
+                    [stored[4], stored[5], stored[6], stored[7]],
+                    [stored[8], stored[9], stored[10], stored[11]],
+                    [stored[12], stored[13], stored[14], stored[15]],
+                ])
+            });
+        let local = match parent {
+            Some(parent) => {
+                let mut result = [[0.0f32; 4]; 4];
+                for row in 0..4 {
+                    for column in 0..4 {
+                        result[row][column] = (0..4).map(|k| own[row][k] * parent[k][column]).sum();
+                    }
+                }
+                result
+            }
+            None => own,
+        };
+        let trace = local[0][0] + local[1][1] + local[2][2];
+        let (x, y, z, w) = if trace > 0.0 {
+            let s = (trace + 1.0).sqrt() * 2.0;
+            ((local[2][1] - local[1][2]) / s, (local[0][2] - local[2][0]) / s, (local[1][0] - local[0][1]) / s, 0.25 * s)
+        } else if local[0][0] > local[1][1] && local[0][0] > local[2][2] {
+            let s = (1.0 + local[0][0] - local[1][1] - local[2][2]).sqrt() * 2.0;
+            (0.25 * s, (local[0][1] + local[1][0]) / s, (local[0][2] + local[2][0]) / s, (local[2][1] - local[1][2]) / s)
+        } else if local[1][1] > local[2][2] {
+            let s = (1.0 + local[1][1] - local[0][0] - local[2][2]).sqrt() * 2.0;
+            ((local[0][1] + local[1][0]) / s, 0.25 * s, (local[1][2] + local[2][1]) / s, (local[0][2] - local[2][0]) / s)
+        } else {
+            let s = (1.0 + local[2][2] - local[0][0] - local[1][1]).sqrt() * 2.0;
+            ((local[0][2] + local[2][0]) / s, (local[1][2] + local[2][1]) / s, 0.25 * s, (local[1][0] - local[0][1]) / s)
+        };
+        let length = (x * x + y * y + z * z + w * w).sqrt().max(1e-9);
+        out[index] = Some((
+            [x / length, y / length, z / length, w / length],
+            [local[3][0], local[3][1], local[3][2]],
+        ));
+    }
+    out
+}
+
 fn compose(
     skeleton: &Skeleton,
     rotations: std::collections::HashMap<usize, [f32; 4]>,
@@ -397,13 +483,26 @@ fn compose(
             *angle = turned.min(360.0 - turned);
         }
     }
+    // The bind each bone gets when the clip says nothing about it, read from the inverse binds.
+    // Measured, not assumed: taking the bind from the inverse binds makes the shape far worse
+    // (p95 97.97 against 15.97), so the bone records are what a clip's silence means. The switch
+    // stays because the 43 records that disagree with their inverse binds are still unexplained.
+    let positioned = if std::env::var("RAGE_USE_IB_BIND").is_ok_and(|v| !v.is_empty()) {
+        Some(bind_locals(skeleton))
+    } else {
+        None
+    };
     let mut world: Vec<[[f32; 4]; 4]> = vec![[[0.0; 4]; 4]; skeleton.bones.len()];
     let mut moved = 0usize;
     for (index, bone) in skeleton.bones.iter().enumerate() {
         // A stored rotation and its inverse reproduce the rest pose identically, because the inverse
         // binds are read the same way. Only an animated frame separates them, so the convention is a
         // switch and the measurement decides.
-        let rotation = rotations.get(&index).copied().unwrap_or(bone.rotation);
+        let fallback = positioned
+            .as_ref()
+            .and_then(|table| table.get(index).copied().flatten())
+            .unwrap_or((bone.rotation, bone.translation));
+        let rotation = rotations.get(&index).copied().unwrap_or(fallback.0);
         // Conjugating only the bind fallback: the clip's own rotations are verified against the
         // reference frame by frame, so the question is whether the skeleton's stored bind rotation is
         // the inverse of the game's for the bones a clip leaves alone.
@@ -416,7 +515,7 @@ fn compose(
         } else {
             rotation
         };
-        let translation = translations.get(&index).copied().unwrap_or(bone.translation);
+        let translation = translations.get(&index).copied().unwrap_or(fallback.1);
         if rotations.contains_key(&index) || translations.contains_key(&index) {
             moved += 1;
         }

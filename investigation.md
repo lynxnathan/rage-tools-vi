@@ -13129,3 +13129,28 @@ the 43 sit past a boundary in it.
 
 Everything above is kept: `RAGE_POSE_REST=1`, `RAGE_POSE_REST_LIST=1`, `RAGE_IB_LOCAL=1`,
 `RAGE_IB_WALK=0x…`, `RAGE_IB_TRANSPOSE=1`, `RAGE_IB_TRANSPOSE_ALL=1`.
+
+## "The reference TRS is not the bind pose" (Leonida), tested
+
+Leonida's `character_skeleton.md` states it plainly: *the reference TRS is not the bind pose*. With 43
+bones whose records disagree with their stored inverse binds by a quarter turn, that sentence promised the
+fix: take the bind from the inverse binds — the authority — and give it to every bone a clip does not name.
+
+Built (`bind_locals`, affine inverse of each stored inverse bind, local = own × parent⁻¹, rotation and
+translation extracted) and measured:
+
+| bind the unanimated bones get | shape p95 |
+|---|---|
+| the bone records | **15.97** |
+| derived from the inverse binds | **97.97** (p99 270, max 1445) |
+
+So for *posing* the records are the bind, and the inverse binds are the outlier for those 43. That is the
+opposite of what the sentence suggested, and the number is why it is written down: the derived path stays
+behind `RAGE_USE_IB_BIND`, off.
+
+What remains is narrower than it was: the 43 records are not the pose either, since `pose × inverse` is a
+quarter turn for them, and they are not what the shape wants replaced. The next question is what those 43
+have in common that the other 553 do not — the `HH_*`/`BM_Stomach*`/`BM_Waist*` families are all
+*helper* bones that a fragment's pose does not deform geometry with, so the cheapest next probe is
+whether any skinned vertex weights them at all: if none does, the 43 are a reported curiosity rather than
+a defect, and the shape p95 of 15.97 has a different cause to find.
