@@ -13392,3 +13392,27 @@ layer already named.
 So the next step is not in the animation chain at all: **resolve a garment's own bones** — against the
 fragment skeleton where the hashes exist there, and otherwise by mapping each local bone onto its nearest
 resolved ancestor so the cloth follows the limb it hangs from.
+
+### The geometry declaration is not read correctly — the packing is
+
+`rage-formats drawable` on the biker jacket prints **32 geometries at LOD 0, model 0**, `skinned false`, and
+for every one of them a declaration that cannot be true:
+
+```
+geometry 0:  6265 vertices stride 4, declared { indices: 6265, triangles: 589828, vertices: 5633, stride: 0 } agree false
+geometry 31: 4960 vertices stride 4, declared { indices: 4960, triangles: 589828, vertices: 5633, stride: 0 } agree false
+```
+
+`triangles: 589828` and `vertices: 5633` are the **same numbers for all 32 geometries**, and `agree false`
+on every one — so the block of counts we read is not the geometry's own. `skinned false` on a garment whose
+model lists 125 bone tags says the same thing from another field: the declaration we parse is offset by a
+structure, or the fields we call `triangles`/`vertices`/`stride` are something else (a *vertex buffer*
+description is a separate object in this corpus, and this looks like one read at the wrong place).
+
+So the operator's read is right: the bytes are unpacking (streams cut, dictionary walked, geometry data
+found — the vertex counts and the element table per geometry are plausible and the assembled character has
+the right number of vertices), but the **declaration layer above the vertex buffer is mushed**, which is why
+nothing carries its own counts and why the walk leans on meshlets for triangles.
+
+Next reversing target, stated as a gate: for a skinned garment, `agree true` on every geometry, `skinned
+true`, and `triangles` differing per geometry — three numbers per geometry that a wrong offset cannot fake.
