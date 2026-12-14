@@ -13872,3 +13872,18 @@ into its 290,283-byte room (294,689 bytes); `rage-formats zlibpack` (libdeflate 
 290,283 bytes and the same for the patched payload. Written to a copy `/tmp/packs-dial-test.rpf` at
 `0x63b7010`, read back decompresses to the patched payload (8 bytes differ from the original resource:
 the two u32 kit names).
+
+### Running the game with the dial, unattended (VIctory-xmem)
+
+The read-only `/mnt/nvme` mount and the shared desktop said no to a plain swap and to XTEST keys; the ways
+that worked: an overlayfs over the game dir with the patched `packs.rpf` in its upperdir, bind-mounted on
+`/mnt/nvme/gta6-source` (original untouched), and `VICTORY_KEYS_FILE` (diagnostics build: keys named in a
+file are held by the title itself, so focus and the other person's keyboard do not matter).
+
+Five benchmark runs with the dialled archive booted and drew; the RT runs: 27.2 fps / 36.7 ms and
+31.6 fps / 31.7 ms at 2560x1440, reflections on the truck's chrome intact, no archive errors. Bench
+frames are game-readback `screenshot.png` files in `local/benchmark/<ts>-nort|rt/`. Every frame shows the
+save's starting truck (third person), so the garment swap is not in a frame yet; `run.sh play` is the
+launch path (`VICTORY_BENCH=rt VICTORY_BENCH_MINUTES=1 BENCH_NO_RESTART=1` = one-minute RT run).
+Dial 2 in the mounted copy: `67e54cb2` `KitName` `0xe715a5e9` → `0x6d55c601` (story brabikini → navy
+hoodie) in 2 of 2696 entries; resource re-zlibbed with libdeflate 12 (290,282 B padded to 290,283).
