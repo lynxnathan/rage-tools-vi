@@ -13194,3 +13194,37 @@ reference disagrees with us about — the ones whose local angles differ by more
 head's tear is the ear and teeth vertices that hang off them. The next step is those joints by name, side
 by side, with the class that drives each: a bone at 140° in ours against 20° in the reference is a track
 read from the wrong class or slot, and naming it closes the gap.
+
+### The 51 joints that differ: one class, and a reading with two answers
+
+Naming every joint whose local rotation is more than 5° from the reference gives **51**, and they are one
+family: `SKEL_Spine2` (179.9°), the `OH_*` aim helpers, `PH_*`/`WH_*` hand helpers, and the fingers and toes
+(`SKEL_L_Finger30` 179.7°, `SKEL_R_Finger33` 161.8°, `SKEL_L_Toe0` 154.5°). Every one is a **rotation track
+with three channels and no fourth**:
+
+```
+SKEL_Spine2     kind 0x98e1750c   delta@304 delta@305 delta@306
+```
+
+Three class-10 curves supply x, y and z; nothing supplies w, so the quaternion is `(0.09, −0.03, 0, 0)` and
+normalising it is a half turn. The reference reads the same track as a **ten degree turn**, and the
+community decoder's rule says why: a quaternion track's `w` defaults to **1.0**.
+
+Built that rule (`Block::supplies_fourth`: default w only when *no channel* supplies the fourth component,
+so a track that stores a zero keeps its real half turn — the difference from the earlier blanket test) and
+measured it three ways:
+
+| metric | stored zero | `w = 1` |
+|---|---|---|
+| local rotation against the reference | median 1.7°, 60 of 109 within 5° | median 1.7°, 60 within 5° — unchanged |
+| shape against the reference's skinned head | 19.9 mm median | 19.9 mm median — unchanged |
+| edge lengths against rest | p95 **15.97** | p95 **24.40** |
+
+`SKEL_Spine2` itself reads `(−0.083, −0.021, −0.015, 0.996)` with the rule — a ten degree turn, matching
+the reference — and still the shape does not move. So the half-turn bones are not what tears this head: the
+tear is where it was found before, the ear and teeth vertices, and the 51 are a second, separate error that
+costs nothing visible on a head mesh because its vertices are dominated by `BM_Head`.
+
+The rule stays behind `RAGE_QUAT_W_DEFAULT` (off): it is right for `SKEL_Spine2` and wrong for the edge
+metric, and a head cannot settle which. A **body** drawable, where spine, finger and toe vertices carry most
+of the mesh, settles it in one run.

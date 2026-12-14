@@ -810,6 +810,19 @@ impl Block {
     }
 
     /// A track's quaternion at `frame`, normalised — or `None` when the track is not a rotation.
+    /// Whether any channel of `track` supplies its fourth component — a stored one, a reconstructed
+    /// one, a static quaternion's own w, or a cached component that lands at index 3.
+    pub fn supplies_fourth(&self, track: usize) -> bool {
+        self.channels.iter().any(|channel| match channel {
+            Channel::StaticQuaternion { track: t, .. } => *t == track,
+            Channel::StaticVector { .. } | Channel::StaticFloat { .. } => false,
+            Channel::Quantized { slot, .. }
+            | Channel::Lookup { slot, .. }
+            | Channel::Reconstruct { slot, .. }
+            | Channel::Delta { slot, .. } => usize::from(*slot) / 4 == track && usize::from(*slot) % 4 == 3,
+        })
+    }
+
     pub fn quaternion(&self, pages: &[u8], frame: usize, tracks: usize, track: usize) -> Option<[f32; 4]> {
         let slots = self.values(pages, frame, tracks);
         let base = track * 4;
@@ -818,10 +831,15 @@ impl Block {
         // through those three, and the missing one is rebuilt from the length. Normalising alone
         // turns `(0.09, -0.03, 0, 0)` into a *half turn*, which is a different rotation by 170
         // degrees — the shape of every "spine bone turned 180" that showed up in the pose.
-        // A rotation track that stores three components and carries no cached fourth: the fourth is
-        // **1.0**, the identity's w — the reading the community decoder uses, and the one that makes
-        // a spine bone with (0.09, -0.03, 0) a ten-degree turn instead of a half turn.
-        if components[3] == 0.0 && std::env::var("RAGE_QUAT_DEFAULT_W").is_ok_and(|v| !v.is_empty()) {
+        // A track with **three channels and no fourth** is a rotation whose w the community decoder
+        // defaults to 1.0 — and for `SKEL_Spine2` that gives a 10 degree turn where a stored zero gives
+        // a half turn, exactly as the reference reads it. Measured, it does not improve the shape
+        // (19.9 mm either way) and it worsens edge lengths against rest (p95 24.40 against 15.97), so
+        // it stays behind RAGE_QUAT_W_DEFAULT while the two readings are unresolved.
+        if components[3] == 0.0
+            && !self.supplies_fourth(track)
+            && std::env::var("RAGE_QUAT_W_DEFAULT").is_ok()
+        {
             components[3] = 1.0;
         }
         if components[3] == 0.0 && std::env::var("RAGE_QUAT_REBUILD_W").is_ok_and(|v| !v.is_empty()) {

@@ -101,6 +101,44 @@ pub fn run(
     };
     println!("skeleton: {} bones at {at:#x}", skeleton.bones.len());
     {
+        // What the union of the bindings actually offers, and how much of it this skeleton can take.
+        let known: std::collections::HashSet<u32> = skeleton.bones.iter().map(|b| b.name_hash).collect();
+        let mut bones: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        let mut tracks = 0usize;
+        let mut unresolved = 0usize;
+        let mut missing: Vec<u32> = Vec::new();
+        for piece in &pieces {
+            for track in &piece.animation.tracks {
+                tracks += 1;
+                if track.bone == 0 {
+                    continue;
+                }
+                if known.contains(&track.bone) {
+                    bones.insert(track.bone);
+                } else {
+                    unresolved += 1;
+                    if !missing.contains(&track.bone) {
+                        missing.push(track.bone);
+                    }
+                }
+            }
+        }
+        println!(
+            "union: {tracks} track(s) over {} piece(s), {} distinct bone(s) this skeleton has, {unresolved} unresolved",
+            pieces.len(),
+            bones.len()
+        );
+        println!(
+            "union unresolved: {}",
+            missing
+                .iter()
+                .map(|hash| format!("0x{hash:08x}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
+
+    {
         // Scale multiplies the rotation's rows in the composition; anything but 1 distorts, and it
         // only shows once a bone is animated.
         let mut off = Vec::new();

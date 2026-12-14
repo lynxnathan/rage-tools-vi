@@ -126,6 +126,57 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
             println!("  {kind}: {} slot(s) {}", sorted.len(), sorted.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(","));
         }
     }
+    if std::env::var("RAGE_ANIM_TRACKSCAN").is_ok_and(|v| !v.is_empty()) {
+        // The declared track count is one number; the table itself can say a different one. Walk past
+        // the declared count while the entries still look like (bone hash, kind, value type) triples.
+        const KNOWN: [u32; 6] = [0x98e1_750c, 0xf791_a95f, 0x7aaa_9f60, 0x7e58_c0a0, 0x103c_a38a, 0xbd8d_191d];
+        let at = animation_at.offset + 0x60;
+        if let Some(pointer) = rage_formats::Pointer::decode(
+            u64::from_le_bytes(pages.get(at..at + 8).and_then(|b| b.try_into().ok()).unwrap_or([0; 8])),
+        ) {
+            let mut extra = 0usize;
+            for i in 0..400usize {
+                let entry = pointer.offset + i * 12;
+                let Some(bytes) = pages.get(entry..entry + 12) else { break };
+                let bone = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
+                let kind = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+                let typed = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
+                if !KNOWN.contains(&kind) || typed > 3 {
+                    break;
+                }
+                if i >= animation.tracks.len() {
+                    extra += 1;
+                    if extra <= 8 {
+                        println!("  track past the declared {}: {i} bone 0x{bone:08x} kind 0x{kind:08x}", animation.tracks.len());
+                    }
+                }
+            }
+            println!("  track table: declared {}, {extra} more entry(ies) read cleanly past it", animation.tracks.len());
+        }
+    }
+    if std::env::var("RAGE_ANIM_TRACKS").is_ok_and(|v| !v.is_empty()) {
+        let block = animation.blocks.first().expect("a block");
+        for (index, track) in animation.tracks.iter().enumerate() {
+            let callers: Vec<String> = block
+                .channels
+                .iter()
+                .filter(|channel| channel.track() == index)
+                .map(|channel| match channel {
+                    rage_formats::anim::Channel::StaticQuaternion { .. } => "staticq".to_string(),
+                    rage_formats::anim::Channel::StaticVector { .. } => "staticv".to_string(),
+                    rage_formats::anim::Channel::StaticFloat { .. } => "staticf".to_string(),
+                    rage_formats::anim::Channel::Quantized { slot, bits, .. } => format!("q{bits}@{slot}"),
+                    rage_formats::anim::Channel::Lookup { slot, .. } => format!("lut@{slot}"),
+                    rage_formats::anim::Channel::Reconstruct { slot, .. } => format!("rec@{slot}"),
+                    rage_formats::anim::Channel::Delta { slot, .. } => format!("delta@{slot}"),
+                })
+                .collect();
+            println!("TRACK {index} {:#010x} {}", track.bone, track.kind);
+            if !callers.is_empty() {
+                println!("  channels {}", callers.join(" "));
+            }
+        }
+    }
     let kinds: std::collections::BTreeSet<u32> = animation.tracks.iter().map(|track| track.kind).collect();
     println!(
         "animation: {} frames, {:.3}s, {} tracks ({} kinds: {:x?}), {} block(s)",
