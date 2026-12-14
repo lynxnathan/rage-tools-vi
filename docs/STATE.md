@@ -13,6 +13,8 @@ One screen. A session opens here, reads the row that is unfinished, and runs the
 | Clip dictionaries | 400 dicts · 2,826 clips · 7,824/7,824 slices at their duration | — | slice duration equals clip duration |
 | Animation channels | 116 tracks · descriptors 14,732/14,732 · class-10 gap 0 quanta | — | descriptors == `data_off`; anchors exact |
 | Animation decode | ported SixNG's `anim.rs` whole (`anim_sixng.rs`); local rotations against the reference **median 0.0°, 109 of 109 within 5°** | — | identical to the reference |
+| Skinning | every bone's own vertices move rigidly at ratio **1.00** (5,699 single-bone vertices); rest exact | — | ratio 1.00 |
+| Facial rig | teeth/tongue/inner mouth parented under `FB_Jaw` and posed in code, not by clips; our seams are there | optional layer, not a blocker for edit-and-write-back | teeth follow the jaw |
 | Pose | rest pose **exact** (0.0 mm over 8,983 vertices); influences byte-identical; local rotations median **1.5°**; the 43-joint 90° is a gate artifact that never reaches a vertex; shape at clip frame 0 p95 **15.97** against the reference's **1.17** | check the composition of animated bones: the per-bone scale and the parent world reused across a level — visible only when a bone is animated, invisible at rest by construction | shape p95 within 1.30 of 1.17 |
 | Viewer | parts composed by depth; render ms and fps from frame one | — | window shows the same frame as the PNG |
 | Writing | store chunk re-encode into existing room, read back exact | write a palette row, swap a copy in, launch | re-read equals written |

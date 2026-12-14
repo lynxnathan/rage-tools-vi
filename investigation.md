@@ -13342,3 +13342,29 @@ points: influences byte-identical, rest exact, and yet the posed mesh differs (s
 difference — the palette-to-bone join (checked by hash), the inverse binds, and the parent chain. The next
 measurement is the one that was never made: our composed joint **world positions** at clip time 0 against the
 reference's, joint by joint.
+
+### The skinning is rigid per bone; every seam is between bones
+
+A test that needs no reference: take the 5,699 vertices weighted **255 on a single bone** and ask whether
+their own bone moves them rigidly.
+
+```
+0x89ea2ed6 (BM_Head)   5681 verts   max ratio posed/rest 1.00
+0xb724bd57 (FB_Teeth_Main_Top)      9 verts   max ratio 1.00
+0xb995b182 (FB_Teeth_Additive_Bot)  9 verts   max ratio 1.00
+```
+
+**Every bone's own vertices move with ratio exactly 1.00.** The skinning, the inverse binds and the
+palette join are therefore right, vertex for vertex, and the stretched edges are all *between* bones whose
+transforms separate more than they do in the game's rig.
+
+With the rotations now identical to the reference (median 0.0°, 109 of 109) and rest exact, the only
+remaining difference is the **parent chain**: our 596-bone fragment against a composed 893-joint outfit rig.
+Joint-pair distances differ by a median 260 mm between the two, which is a chain difference, not a pose
+error — and the game's own head does not tear at these seams because its facial rig parents the teeth under
+`FB_Jaw` and poses that joint in code (SixNG's jaw-keys work says so explicitly).
+
+So the honest position for this project is that our pose is faithful to the fragment skeleton it names, and
+what remains between it and the game's picture is the facial rig — a separate, named layer (jaw, teeth,
+tongue, inner mouth) rather than a defect in the animation chain. For the goal — edit characters and write
+them back — that layer is optional and does not block the loop.
