@@ -13562,3 +13562,15 @@ So the per-item `.#ft` is a bounds grid and a pointer, not the rig: the 746-join
 this jacket is not carried by the wear item. The next place to look is the character-level fragment (or the
 composed rig their `outfit` builds from the parts), not the per-item one — and that is the difference between
 binding 79 of 125 palette bones and binding all of them.
+
+### The unresolved palette names exist elsewhere, in clusters
+
+`rage hashscan` on three of the jacket's unresolved palette hashes (`0107c824`, `059a7019`, `0d8eb16e`)
+finds them **clustered** — 49 to 67 hits within 256 bytes of each other — in streams around
+`0xf26e_a010 … 0xf27a_d010`. Clusters that dense are bone lists, not coincidences, so the names the jacket
+needs are carried by resources in that range.
+
+The garment's own 9-bone rig is not it: its hashes (`0xc53b2364`, `0xc2613554`, `0x24a0738d`, …) are
+different and unnamed. So the right skeleton is one of the resources in that cluster range, and the next step
+is to cut one open the way the per-item fragment was cut — two streams, page map at the head — and read its
+bone count.
