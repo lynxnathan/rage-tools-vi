@@ -23,6 +23,9 @@ pub struct Mesh {
     pub triangles: Vec<[u32; 3]>,
     /// Triangles the meshlet buffer named outside the vertices.
     pub dropped: usize,
+    /// The blob's declared streams as `(slot, format)`, for diagnostics: which slots a mesh has and
+    /// in which layout decides how its influences are read.
+    pub sections: Vec<(u8, u8)>,
 }
 
 impl Blob {
@@ -185,6 +188,7 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
         weights: weights(blob, &parsed, 6, count)
             .or_else(|| weights(blob, &parsed, 7, count))
             .unwrap_or_default(),
+        sections: parsed.sections.iter().map(|s| (s.slot, s.format)).collect(),
         // The second half of an eight-influence mesh: the same two section kinds, one pair along.
         joints2: if joints(blob, &parsed, 9, count).is_some() && weights(blob, &parsed, 7, count).is_some() {
             joints(blob, &parsed, 9, count).unwrap_or_default()

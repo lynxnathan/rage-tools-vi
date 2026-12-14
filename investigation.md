@@ -12877,3 +12877,43 @@ human is asked to look or to decide; arithmetic is settled by a check. A session
 `AGENTS.md`, `plan.md`, the tail of this journal and the relevant `docs/reference/` page, because the
 summary keeps the shape of the work while the figures and the reasoning live in the files. Notes are
 written in the present tense about what happens: a sentence that describes a failure mode loads it.
+
+## The pose, four bugs deep (2026-12-13)
+
+Posing a **head** with a real clip is now measured against a reference: `sixng outfit
+player_story000_00 --clip … --anim-only` writes the clip's joints, and `tools/glb_skin.py` skins the
+reference's own head mesh at one time so the same drawable can be compared vertex by vertex. Four
+distinct bugs were found and fixed on the way; one question is open at the end.
+
+**1. A clip's frames are a window, not the block.** The animation for `breakout_quick_backleft` is 385
+frames and 12.8 s and holds **three bindings** — 10.467..12.800 s (LOD0, 116 tracks), 7.933..10.267 s (6
+tracks), 2.900..5.300 s at rate 1.029 (38 tracks). Posing raw block frames 0..384 played all five
+sibling takes at once. Frames are now clip time: `seconds = frame * duration / (frames - 1)`, carried
+through each binding's rate.
+
+**2. The tracks are the union of the bindings.** A clip's pose is every binding's tracks, the first
+binding to name a `(bone, kind)` pair winning — which is why the reference reports 145 bone channels for
+a clip whose LOD0 animation has 91 bone tracks. Reading the first binding alone moved **67** bones;
+the union moves **111** (16 orphan track names in a 596-bone fragment).
+
+**3. Class 7 rebuilds a component at `slot & 3`, not at `w`.** Three components are stored and the fourth
+is rebuilt from unit length; which one was dropped is the channel slot's low two bits. Rebuilding at `w`
+when the dropped component was `x` is a different rotation, and when the stored three already exceed unit
+length the rebuild clamps to zero — a half turn, which is exactly what the mismatched bones showed.
+
+**4. Eight influences.** 552 of 2,958 head vertices have weights that do not sum to 255 over four bytes:
+their second four live in sections 9 and 7. `Mesh` now reads both pairs and the skinning loop walks eight
+when they exist. Influences then match the reference **byte for byte** (`BM_Spine5:113 BM_Neck0:64
+BM_Neck1:34 BM_Throat0:19 | BM_Throat1:12 BM_R_Mastoid0:8 BM_R_Clavicle:5` on vertex 0).
+
+**The decode itself is right.** Comparing local rotations against the reference, with the Z-up → Y-up
+conjugation `(x, y, z, w) → (x, z, −y, w)` applied: **median 1.5–1.7° over 109 joints, 60 within 5°**.
+
+**Open question.** The head still shows spikes, and the worst vertices are 2 m out through
+`EarRig_L_Top` / `EarRig_L_Canal` (weights 222–228 of 255). Their chain reads
+`root → 0x9e0fb7af → 0x41e5d6a1 → SKEL_Spine1 → SKEL_Spine2 → … → BM_Head → EarRig_L_Canal →
+EarRig_L_Top`, and every spine translation is **along x** (0.0116, 0.0559, 0.0589, 0.0627, 0.0759,
+0.0941, 0.0999) where a spine that runs up would translate along z. The rest check passes at 1e-6, so
+the skeleton is self-consistent with its inverse binds — which is what a **transposed** read of the bone
+matrix would still give if the inverse bind came from the same wrong layout. Next: read the bone
+matrix's layout in the fragment against the reference's joint positions, translation row versus column.

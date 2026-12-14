@@ -12,7 +12,7 @@ One screen. A session opens here, reads the row that is unfinished, and runs the
 | Skeletons, palette join | 596 bones, bind 7.03e-6; hoodie 132 body + 9 own + 69 extras, rest 1.22e-6 | — | rest check < 1e-5 |
 | Clip dictionaries | 400 dicts · 2,826 clips · 7,824/7,824 slices at their duration | — | slice duration equals clip duration |
 | Animation channels | 116 tracks · descriptors 14,732/14,732 · class-10 gap 0 quanta | — | descriptors == `data_off`; anchors exact |
-| Pose | head shows a face at frame 60; spikes on a subset of vertices | decode packed `u32` joint layouts (low 12 bits) as packed | no vertex further than the mesh's diagonal |
+| Pose | clip frames = slice window (3 bindings, union of tracks, 111 bones); local rotations against the reference median **1.5°** over 109 joints, 60 within 5°; influences byte-identical | read the fragment's bone matrix layout (translation row versus column) — spine translates along x where it should run up | skinned head within 10 mm of `tools/glb_skin.py`'s reference at the same clip time |
 | Viewer | parts composed by depth; render ms and fps from frame one | — | window shows the same frame as the PNG |
 | Writing | store chunk re-encode into existing room, read back exact | write a palette row, swap a copy in, launch | re-read equals written |
 

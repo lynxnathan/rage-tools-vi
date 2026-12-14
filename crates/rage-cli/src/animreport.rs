@@ -23,6 +23,22 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
     };
     println!("dictionary: {}", dictionary.name);
     println!("clip {clip_index}: {} {:.3}s, {} slice(s)", clip.path, clip.duration, clip.slices.len());
+    for slice in &clip.slices {
+        // Each slice can name its own animation: the count of its tracks is what says which one a
+        // pose has to be read from.
+        let named = Pointer::decode(slice.animation).and_then(|pointer| {
+            rage_formats::anim::animation(&pages, pointer.offset)
+                .map(|a| format!("anim {:#x}: {} frames, {:.3}s, {} tracks", pointer.offset, a.frames, a.duration, a.tracks.len()))
+        });
+        println!(
+            "  slice: {:.3}s .. {:.3}s at rate {:.3} -> {:.3}s of clip time{}",
+            slice.start,
+            slice.end,
+            slice.rate,
+            slice.duration(),
+            named.map(|n| format!(" [{n}]")).unwrap_or_default()
+        );
+    }
     let Some(slice) = clip.slices.first() else {
         return Err(std::io::Error::other("this clip binds no slice"));
     };
@@ -43,6 +59,50 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
                 pointer.map(|p| format!("  -> 5:{p:#x}")).unwrap_or_default()
             );
         }
+    }
+    if std::env::var("RAGE_ANIM_SCAN").is_ok_and(|v| !v.is_empty()) {
+        // Every animation header the pages hold, not only the one this slice names: a clip can name
+        // one of several takes and the fuller take is what says whether a track table was
+        // under-read.
+        let mut found = 0;
+        let mut at = 0;
+        while at + 0x80 < pages.len() {
+            let frames = u16::from_le_bytes([pages[at + 0x24], pages[at + 0x25]]);
+            let duration = f32::from_le_bytes([
+                pages[at + 0x28],
+                pages[at + 0x29],
+                pages[at + 0x2A],
+                pages[at + 0x2B],
+            ]);
+            let tracks = u16::from_le_bytes([pages[at + 0x68], pages[at + 0x69]]);
+            let blocks = u16::from_le_bytes([pages[at + 0x58], pages[at + 0x59]]);
+            if frames > 0
+                && tracks > 0
+                && blocks > 0
+                && blocks < 8
+                && duration > 0.1
+                && duration < 120.0
+                && (f32::from(frames) / duration - 30.0).abs() < 2.0
+            {
+                if let Some(parsed) = rage_formats::anim::animation(&pages, at) {
+                    let strides: Vec<String> = parsed
+                        .blocks
+                        .iter()
+                        .map(|b| format!("{}f/{}slot/{}descriptor", b.frames, b.frame_stride, b.descriptors))
+                        .collect();
+                    println!(
+                        "  animation @{at:#08x}: {} frames, {:.3}s, {} tracks, block {}",
+                        parsed.frames,
+                        parsed.duration,
+                        parsed.tracks.len(),
+                        strides.join(" ")
+                    );
+                    found += 1;
+                }
+            }
+            at += 4;
+        }
+        println!("  {found} animation header(s) in these pages");
     }
     let kinds: std::collections::BTreeSet<u32> = animation.tracks.iter().map(|track| track.kind).collect();
     println!(

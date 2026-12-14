@@ -164,6 +164,73 @@ pub struct Animated {
     pub moved: usize,
     /// Tracks whose bone hash names no bone in this skeleton.
     pub orphan_tracks: usize,
+    /// Per bone, the local rotation used at this frame: the clip's where a track named the bone, the
+    /// bind's where none did.
+    pub rotations: std::collections::HashMap<usize, [f32; 4]>,
+    /// Per bone, the angle of the local rotation the clip gave it, in degrees. A bone that turns a
+    /// hundred and seventy degrees while its neighbours turn ten is a track read into the wrong
+    /// slot, and this is what says so.
+    pub angles: Vec<f32>,
+}
+
+/// Applies a clip's tracks to a skeleton at `seconds` of clip time.
+///
+/// Every binding of the clip contributes the tracks its window covers, and the first binding to name
+/// a `(bone, kind)` pair wins — which is how a clip that stores one animation per level of detail
+/// carries a whole pose. Mover tracks (bone 0) and non-bone value types are left out: they describe
+/// the clip's travel over the ground, not the skeleton.
+pub fn animate_clip(
+    skeleton: &Skeleton,
+    pieces: &[crate::anim::Piece],
+    pages: &[u8],
+    seconds: f32,
+) -> Animated {
+    const BONE_ROTATION: u32 = 0x98E1_750C;
+    const BONE_TRANSLATION: u32 = 0xF791_A95F;
+    let mut bone_of = std::collections::HashMap::with_capacity(skeleton.bones.len());
+    for bone in &skeleton.bones {
+        bone_of.entry(bone.name_hash).or_insert(usize::from(bone.index));
+    }
+    let mut rotations: std::collections::HashMap<usize, [f32; 4]> = std::collections::HashMap::new();
+    let mut translations: std::collections::HashMap<usize, [f32; 3]> = std::collections::HashMap::new();
+    let mut orphan_tracks = 0usize;
+    let mut seen: std::collections::HashSet<(usize, u32)> = std::collections::HashSet::new();
+    for piece in pieces {
+        let Some(frame) = piece.frame_at_clip(seconds) else {
+            continue;
+        };
+        let slots = piece.block.values(pages, frame, piece.animation.tracks.len());
+        for (index, track) in piece.animation.tracks.iter().enumerate() {
+            if track.bone == 0 {
+                continue;
+            }
+            let Some(&bone) = bone_of.get(&track.bone) else {
+                orphan_tracks += 1;
+                continue;
+            };
+            let key = (bone, track.kind);
+            if seen.contains(&key) {
+                continue;
+            }
+            match track.kind {
+                BONE_ROTATION => {
+                    if let Some(quaternion) = piece.block.quaternion(pages, frame, piece.animation.tracks.len(), index) {
+                        rotations.insert(bone, quaternion);
+                        seen.insert(key);
+                    }
+                }
+                BONE_TRANSLATION => {
+                    let base = index * 4;
+                    if base + 3 <= slots.len() {
+                        translations.insert(bone, [slots[base], slots[base + 1], slots[base + 2]]);
+                        seen.insert(key);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    compose(skeleton, rotations, translations, orphan_tracks)
 }
 
 /// Applies an animation's tracks to a skeleton at `frame`.
@@ -218,31 +285,15 @@ pub fn animate(
         }
         out
     };
-    let mut world: Vec<[[f32; 4]; 4]> = vec![[[0.0; 4]; 4]; skeleton.bones.len()];
-    let mut moved = 0usize;
-    for (index, bone) in skeleton.bones.iter().enumerate() {
-        let rotation = rotations.get(&index).copied().unwrap_or(bone.rotation);
-        let translation = translations.get(&index).copied().unwrap_or(bone.translation);
-        if rotations.contains_key(&index) || translations.contains_key(&index) {
-            moved += 1;
+    let mut angles = vec![0.0f32; skeleton.bones.len()];
+    for (bone, quaternion) in &rotations {
+        if let Some(angle) = angles.get_mut(*bone) {
+            // q and -q are the same rotation, so the angle is the smaller of the two readings.
+            let turned = 2.0 * quaternion[3].clamp(-1.0, 1.0).acos().to_degrees();
+            *angle = turned.min(360.0 - turned);
         }
-        let [x, y, z, w] = rotation;
-        let (xx, yy, zz) = (x * x, y * y, z * z);
-        let (xy, xz, yz) = (x * y, x * z, y * z);
-        let (wx, wy, wz) = (w * x, w * y, w * z);
-        let scale = bone.scale;
-        let own = [
-            [(1.0 - 2.0 * (yy + zz)) * scale[0], 2.0 * (xy + wz) * scale[0], 2.0 * (xz - wy) * scale[0], 0.0],
-            [2.0 * (xy - wz) * scale[1], (1.0 - 2.0 * (xx + zz)) * scale[1], 2.0 * (yz + wx) * scale[1], 0.0],
-            [2.0 * (xz + wy) * scale[2], 2.0 * (yz - wx) * scale[2], (1.0 - 2.0 * (xx + yy)) * scale[2], 0.0],
-            [translation[0], translation[1], translation[2], 1.0],
-        ];
-        world[index] = match bone.parent.and_then(|parent| world.get(usize::from(parent)).copied()) {
-            Some(parent) if bone.parent.map(usize::from) != Some(index) => multiply(own, parent),
-            _ => own,
-        };
     }
-    Animated { world, moved, orphan_tracks }
+    compose(skeleton, rotations, translations, orphan_tracks)
 }
 
 /// Skins a mesh through a posed skeleton: the same join as [`check_rest`], with the clip's matrices.
@@ -318,4 +369,57 @@ pub fn skin_with(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh, posed: &[(
         out.push(skinned);
     }
     out
+}
+
+/// Turns the local transforms a clip gave bones into world transforms, then into the rotation and
+/// angle tables a caller reports. One implementation, so the single-animation path and the whole-clip
+/// path cannot drift apart.
+fn compose(
+    skeleton: &Skeleton,
+    rotations: std::collections::HashMap<usize, [f32; 4]>,
+    translations: std::collections::HashMap<usize, [f32; 3]>,
+    orphan_tracks: usize,
+) -> Animated {
+    let multiply = |a: [[f32; 4]; 4], b: [[f32; 4]; 4]| -> [[f32; 4]; 4] {
+        let mut out = [[0.0f32; 4]; 4];
+        for (row, line) in out.iter_mut().enumerate() {
+            for (column, cell) in line.iter_mut().enumerate() {
+                *cell = (0..4).map(|k| a[row][k] * b[k][column]).sum();
+            }
+        }
+        out
+    };
+    let mut angles = vec![0.0f32; skeleton.bones.len()];
+    for (bone, quaternion) in &rotations {
+        if let Some(angle) = angles.get_mut(*bone) {
+            // q and -q are the same rotation, so the angle is the smaller of the two readings.
+            let turned = 2.0 * quaternion[3].clamp(-1.0, 1.0).acos().to_degrees();
+            *angle = turned.min(360.0 - turned);
+        }
+    }
+    let mut world: Vec<[[f32; 4]; 4]> = vec![[[0.0; 4]; 4]; skeleton.bones.len()];
+    let mut moved = 0usize;
+    for (index, bone) in skeleton.bones.iter().enumerate() {
+        let rotation = rotations.get(&index).copied().unwrap_or(bone.rotation);
+        let translation = translations.get(&index).copied().unwrap_or(bone.translation);
+        if rotations.contains_key(&index) || translations.contains_key(&index) {
+            moved += 1;
+        }
+        let [x, y, z, w] = rotation;
+        let (xx, yy, zz) = (x * x, y * y, z * z);
+        let (xy, xz, yz) = (x * y, x * z, y * z);
+        let (wx, wy, wz) = (w * x, w * y, w * z);
+        let scale = bone.scale;
+        let own = [
+            [(1.0 - 2.0 * (yy + zz)) * scale[0], 2.0 * (xy + wz) * scale[0], 2.0 * (xz - wy) * scale[0], 0.0],
+            [2.0 * (xy - wz) * scale[1], (1.0 - 2.0 * (xx + zz)) * scale[1], 2.0 * (yz + wx) * scale[1], 0.0],
+            [2.0 * (xz + wy) * scale[2], 2.0 * (yz - wx) * scale[2], (1.0 - 2.0 * (xx + yy)) * scale[2], 0.0],
+            [translation[0], translation[1], translation[2], 1.0],
+        ];
+        world[index] = match bone.parent.and_then(|parent| world.get(usize::from(parent)).copied()) {
+            Some(parent) if bone.parent.map(usize::from) != Some(index) => multiply(own, parent),
+            _ => own,
+        };
+    }
+    Animated { world, moved, orphan_tracks, angles, rotations }
 }

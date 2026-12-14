@@ -45,6 +45,66 @@ pub struct Clip {
     pub slices: Vec<Slice>,
 }
 
+/// One binding of a clip: the animation a slice names, the block that carries its frames, and the
+/// window of animation time the slice plays.
+///
+/// A clip's tracks are the **union of all its bindings**, first binding winning for a given
+/// `(bone, kind)`. A single animation is one level of detail of the pose and carries only part of it,
+/// so posing from the first binding alone moves a third of the bones.
+#[derive(Clone, Debug)]
+pub struct Piece {
+    pub animation: Animation,
+    pub block: Block,
+    pub slice: Slice,
+}
+
+impl Piece {
+    /// Seconds between two stored frames: the samples are the endpoints, `frames - 1` intervals.
+    pub fn step(&self) -> f32 {
+        if self.animation.frames > 1 {
+            self.animation.duration / f32::from(self.animation.frames - 1)
+        } else {
+            0.0
+        }
+    }
+
+    /// The clock the clip states turns animation seconds into clip seconds; the window is in
+    /// animation time, so a clip second has to be carried through the rate first.
+    pub fn frame_at_clip(&self, clip_seconds: f32) -> Option<usize> {
+        let rate = if self.slice.rate.abs() > 1e-6 { self.slice.rate } else { 1.0 };
+        self.frame_at(self.slice.start + clip_seconds * rate)
+    }
+
+    /// The stored frame that plays at `seconds` of animation time, when the window covers it.
+    pub fn frame_at(&self, seconds: f32) -> Option<usize> {
+        let step = self.step();
+        if step <= 0.0 || seconds < self.slice.start - 1e-4 || seconds > self.slice.end + 1e-4 {
+            return None;
+        }
+        let frame = ((seconds - self.slice.start) / step).round();
+        let frame = frame.max(0.0).min(f32::from(self.animation.frames.saturating_sub(1)));
+        Some(frame as usize)
+    }
+}
+
+/// The pieces a clip plays, in binding order.
+pub fn pieces(pages: &[u8], clip: &Clip) -> Vec<Piece> {
+    let mut out = Vec::with_capacity(clip.slices.len());
+    for slice in &clip.slices {
+        let Some(pointer) = crate::Pointer::decode(slice.animation) else {
+            continue;
+        };
+        let Some(animation) = animation(pages, pointer.offset) else {
+            continue;
+        };
+        let Some(block) = animation.blocks.first().cloned() else {
+            continue;
+        };
+        out.push(Piece { animation, block, slice: *slice });
+    }
+    out
+}
+
 /// A whole clip dictionary.
 #[derive(Clone, Debug, Default)]
 pub struct Dictionary {
@@ -690,16 +750,34 @@ impl Block {
             if base + 4 > slots.len() {
                 continue;
             }
-            let (x, y, z) = (slots[base], slots[base + 1], slots[base + 2]);
-            let w = (1.0 - x * x - y * y - z * z).max(0.0).sqrt();
-            slots[base + 3] = w;
-            let length = (x * x + y * y + z * z + w * w).sqrt();
-            if length > 1e-6 {
-                for component in 0..4 {
-                    slots[base + component] /= length;
+            // Three components are stored; the fourth is rebuilt from the unit length. **Which**
+            // component was dropped is the channel slot's low two bits, not always `w`: a rotation
+            // rebuilt in the wrong position is a different rotation, and one whose stored three
+            // already exceed unit length clamps to a half turn.
+            let stored = [slots[base], slots[base + 1], slots[base + 2]];
+            let rebuilt = (1.0 - (stored[0] * stored[0] + stored[1] * stored[1] + stored[2] * stored[2]))
+                .max(0.0)
+                .sqrt();
+            let mut quaternion = [0.0f32; 4];
+            let mut next = 0;
+            for component in 0..4 {
+                if component == missing.min(3) {
+                    quaternion[component] = rebuilt;
+                } else {
+                    quaternion[component] = stored[next];
+                    next += 1;
                 }
             }
-            let _ = missing;
+            let length = quaternion.iter().map(|value| value * value).sum::<f32>().sqrt();
+            if length > 1e-6 {
+                for component in 0..4 {
+                    slots[base + component] = quaternion[component] / length;
+                }
+            } else {
+                for component in 0..4 {
+                    slots[base + component] = quaternion[component];
+                }
+            }
         }
         for slot in needs_index {
             // The index bits for class 5 come after the class-4 fields, per frame.

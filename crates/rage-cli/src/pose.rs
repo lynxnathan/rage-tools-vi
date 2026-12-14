@@ -39,6 +39,16 @@ pub fn run(
     let Some(block) = animation.blocks.first() else {
         return Err(std::io::Error::other("that animation has no sequence block"));
     };
+    let pieces = rage_formats::anim::pieces(&clip_pages, clip);
+    println!(
+        "clip: {} piece(s) [{}]",
+        pieces.len(),
+        pieces
+            .iter()
+            .map(|p| format!("{} tracks over {:.3}..{:.3}s", p.animation.tracks.len(), p.slice.start, p.slice.end))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     println!(
         "clip {}: {} frames, {:.3}s, {} tracks; block {} frames",
         clip.path,
@@ -46,6 +56,26 @@ pub fn run(
         animation.duration,
         animation.tracks.len(),
         block.frames
+    );
+
+    // A frame number is clip time. The animation it plays holds several slices, each a window of the
+    // same block: clip frame 0 is the first block frame inside the slice, so a pose taken at clip
+    // frame n is taken at block frame `base + n`. Posing block frame n instead plays the block's
+    // other takes, which is neither this clip nor a pose.
+    let fps = if animation.duration > 0.0 {
+        f32::from(animation.frames) / animation.duration
+    } else {
+        30.0
+    };
+    let base = (slice.start * fps).round() as usize;
+    let window = ((slice.end - slice.start) * fps).round() as usize + 1;
+    println!(
+        "slice: {:.3}s..{:.3}s at rate {:.3} -> block frames {base}..{} of {} at {fps:.2} fps",
+        slice.start,
+        slice.end,
+        slice.rate,
+        base + window - 1,
+        animation.frames
     );
 
     // The model side, and the skeleton the caller names.
@@ -82,6 +112,36 @@ pub fn run(
                 worst_sum = worst_sum.max((sum - 255).abs());
             }
         }
+        println!(
+            "  sections: {}",
+            part.mesh
+                .sections
+                .iter()
+                .map(|(slot, format)| format!("{slot:#04x}:{format:#04x}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        if let Ok(count) = std::env::var("RAGE_POSE_INFLUENCE_DUMP").map(|v| v.parse::<usize>().unwrap_or(0)) {
+            for vertex in 0..count.min(part.mesh.weights.len()) {
+                let palette = |joint: u8| {
+                    part.palette
+                        .get(usize::from(joint))
+                        .map(|bone| format!("{bone:08x}"))
+                        .unwrap_or_else(|| "--------".into())
+                };
+                let first: Vec<String> = (0..4)
+                    .map(|c| format!("{}:{}", palette(part.mesh.joints[vertex][c]), part.mesh.weights[vertex][c]))
+                    .collect();
+                let second: Vec<String> = if part.mesh.joints2.is_empty() {
+                    Vec::new()
+                } else {
+                    (0..4)
+                        .map(|c| format!("{}:{}", palette(part.mesh.joints2[vertex][c]), part.mesh.weights2[vertex][c]))
+                        .collect()
+                };
+                println!("    v{vertex}: {} | {}", first.join(" "), second.join(" "));
+            }
+        }
         let out_of_range = part
             .mesh
             .joints
@@ -94,10 +154,17 @@ pub fn run(
             part.mesh.weights.len()
         );
         for &frame in frames {
-            let frame = frame.min(usize::from(animation.frames.saturating_sub(1)));
+            // The clip's own time line: frame numbers run 0 .. clip_frames-1 over the clip's duration.
+            let _ = (base, window);
+            let frame = if std::env::var("RAGE_POSE_RAW").is_ok_and(|v| !v.is_empty()) {
+                frame.min(usize::from(animation.frames.saturating_sub(1)))
+            } else {
+                frame.min(window.saturating_sub(1))
+            };
+            let seconds = frame as f32 * clip.duration / (window.saturating_sub(1).max(1)) as f32;
             // Quaternion sign continuity: a reconstructed or delta-coded component can flip
             // hemispheres between frames, which is a 360° snap for one frame if it is not corrected.
-            let posed = rage_formats::skin::animate(&skeleton, &animation, block, &clip_pages, frame);
+            let posed = rage_formats::skin::animate_clip(&skeleton, &pieces, &clip_pages, seconds);
             let positions = rage_formats::skin::skin_with(&skeleton, &binding, &part.mesh, &posed.world);
             let mut travelled = 0.0f32;
             let mut finite = true;
@@ -109,6 +176,216 @@ pub fn run(
                 let rest = part.mesh.positions[index];
                 travelled = travelled.max((0..3).map(|k| (position[k] - rest[k]).abs()).fold(0.0, f32::max));
             }
+            // Which vertices leave the mesh's own box: the diagonal is the largest distance any
+            // legitimate pose can put a vertex from rest on a rigid part, so a vertex past it is
+            // driven by the wrong bone rather than moved by the clip.
+            let diagonal = {
+                let mut low = [f32::MAX; 3];
+                let mut high = [f32::MIN; 3];
+                for position in &part.mesh.positions {
+                    for k in 0..3 {
+                        low[k] = low[k].min(position[k]);
+                        high[k] = high[k].max(position[k]);
+                    }
+                }
+                ((high[0] - low[0]).powi(2) + (high[1] - low[1]).powi(2) + (high[2] - low[2]).powi(2)).sqrt()
+            };
+            let mut out_of_box = 0usize;
+            let mut worst = (0usize, 0.0f32);
+            for (index, position) in positions.iter().enumerate() {
+                if !position.iter().all(|value| value.is_finite()) {
+                    continue;
+                }
+                let rest = part.mesh.positions[index];
+                let away = ((0..3).map(|k| (position[k] - rest[k]).powi(2)).sum::<f32>()).sqrt();
+                if away > diagonal {
+                    out_of_box += 1;
+                }
+                if away > worst.1 {
+                    worst = (index, away);
+                }
+            }
+            // Shape preservation: skinning rotates and translates, so triangle edge lengths come
+            // through unchanged. A ratio far from one is a vertex pulled by a bone that does not
+            // belong to it, whatever the overall transform does.
+            let mut ratios: Vec<f32> = Vec::with_capacity(part.mesh.triangles.len() * 3);
+            for triangle in &part.mesh.triangles {
+                for (a, b) in [(triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[2], triangle[0])] {
+                    let (a, b) = (a as usize, b as usize);
+                    let rest = {
+                        let (p, q) = (part.mesh.positions[a], part.mesh.positions[b]);
+                        ((0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f32>()).sqrt()
+                    };
+                    if rest < 1e-5 {
+                        continue;
+                    }
+                    let posed_length = {
+                        let (p, q) = (positions[a], positions[b]);
+                        ((0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f32>()).sqrt()
+                    };
+                    ratios.push(posed_length / rest);
+                }
+            }
+            // Which bones the stretched edges belong to, by palette entry then skeleton bone.
+            let mut stretched: Vec<(f32, usize, usize)> = Vec::new();
+            for triangle in &part.mesh.triangles {
+                for (a, b) in [(triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[2], triangle[0])] {
+                    let (a, b) = (a as usize, b as usize);
+                    let rest = {
+                        let (p, q) = (part.mesh.positions[a], part.mesh.positions[b]);
+                        ((0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f32>()).sqrt()
+                    };
+                    if rest < 1e-5 {
+                        continue;
+                    }
+                    let posed_length = {
+                        let (p, q) = (positions[a], positions[b]);
+                        ((0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f32>()).sqrt()
+                    };
+                    let ratio = posed_length / rest;
+                    if ratio > 2.0 {
+                        stretched.push((ratio, a, b));
+                    }
+                }
+            }
+            stretched.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+            let bones_of = |vertex: usize| -> Vec<u32> {
+                let mut out = Vec::new();
+                let pairs = [
+                    (part.mesh.joints.get(vertex), part.mesh.weights.get(vertex)),
+                    (part.mesh.joints2.get(vertex), part.mesh.weights2.get(vertex)),
+                ];
+                for (joints, weights) in pairs {
+                    if let (Some(joints), Some(weights)) = (joints, weights) {
+                        for corner in 0..4 {
+                            let weight = weights[corner];
+                            if weight < 8 {
+                                continue;
+                            }
+                            if let Some(entry) = part.palette.get(usize::from(joints[corner])) {
+                                out.push(*entry);
+                            }
+                        }
+                    }
+                }
+                out
+            };
+            println!(
+                "    stretched: {} edge(s) past 2x; the worst: {}",
+                stretched.len(),
+                stretched
+                    .iter()
+                    .take(4)
+                    .map(|(ratio, a, b)| format!("{ratio:.1}x v{a}{:?}-v{b}{:?}", bones_of(*a), bones_of(*b)))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            ratios.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let at = |f: f32| ratios.get(((ratios.len() - 1) as f32 * f).round() as usize).copied().unwrap_or(f32::NAN);
+            // Bones that ended far from where their bind put them: the ones a wrong track lands on.
+            let mut flown: Vec<(f32, usize)> = Vec::new();
+            for (index, bone) in skeleton.bones.iter().enumerate() {
+                let posed_at = posed.world[index][3];
+                // The bind's own world position, composed the same way the pose composes.
+                let rest_at = {
+                    let mut at = [bone.translation[0], bone.translation[1], bone.translation[2], 1.0];
+                    let mut parent = bone.parent;
+                    let mut guard = 0;
+                    while let Some(up) = parent {
+                        if guard > 64 || usize::from(up) == index {
+                            break;
+                        }
+                        let up = usize::from(up);
+                        let above = &skeleton.bones[up];
+                        let [x, y, z, w] = above.rotation;
+                        let (xx, yy, zz) = (x * x, y * y, z * z);
+                        let (xy, xz, yz) = (x * y, x * z, y * z);
+                        let (wx, wy, wz) = (w * x, w * y, w * z);
+                        let (s0, s1, s2) = (above.scale[0], above.scale[1], above.scale[2]);
+                        let rotation = [
+                            [(1.0 - 2.0 * (yy + zz)) * s0, 2.0 * (xy + wz) * s0, 2.0 * (xz - wy) * s0, 0.0],
+                            [2.0 * (xy - wz) * s1, (1.0 - 2.0 * (xx + zz)) * s1, 2.0 * (yz + wx) * s1, 0.0],
+                            [2.0 * (xz + wy) * s2, 2.0 * (yz - wx) * s2, (1.0 - 2.0 * (xx + yy)) * s2, 0.0],
+                            [above.translation[0], above.translation[1], above.translation[2], 1.0],
+                        ];
+                        at = [
+                            at[0] * rotation[0][0] + at[1] * rotation[1][0] + at[2] * rotation[2][0] + rotation[3][0],
+                            at[0] * rotation[0][1] + at[1] * rotation[1][1] + at[2] * rotation[2][1] + rotation[3][1],
+                            at[0] * rotation[0][2] + at[1] * rotation[1][2] + at[2] * rotation[2][2] + rotation[3][2],
+                            1.0,
+                        ];
+                        parent = above.parent;
+                        guard += 1;
+                    }
+                    at
+                };
+                let away = (0..3)
+                    .map(|k| (posed_at[k] - rest_at[k]).powi(2))
+                    .sum::<f32>()
+                    .sqrt();
+                flown.push((away, index));
+            }
+            flown.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+            for wanted in std::env::var("RAGE_POSE_TRACE").unwrap_or_default().split(',').filter_map(|h| u32::from_str_radix(h.trim().trim_start_matches("0x"), 16).ok()) {
+                if let Some(bone) = skeleton.bones.iter().position(|bone| bone.name_hash == wanted) {
+                    let mut chain = Vec::new();
+                    let mut at = Some(bone);
+                    while let Some(index) = at {
+                        let b = &skeleton.bones[index];
+                        chain.push(format!(
+                            "{index}:0x{:08x}(parent {:?}, t {:?}, w {:.3},{:.3},{:.3})",
+                            b.name_hash, b.parent, b.translation, posed.world[index][3][0], posed.world[index][3][1], posed.world[index][3][2]
+                        ));
+                        at = b.parent.map(usize::from).filter(|&up| up != index);
+                    }
+                    println!("    trace 0x{wanted:08x}: {}", chain.join(" <- "));
+                }
+            }
+            println!(
+                "    flown: {}",
+                flown
+                    .iter()
+                    .take(6)
+                    .map(|(away, index)| format!("{index}:{away:.2}m/0x{:08X}", skeleton.bones[*index].name_hash))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            println!(
+                "    edges: ratio median {:.3}, p95 {:.3}, p99 {:.3}, max {:.1} over {} edges",
+                at(0.5),
+                at(0.95),
+                at(0.99),
+                ratios.last().copied().unwrap_or(f32::NAN),
+                ratios.len()
+            );
+            let mut turned: Vec<(f32, usize)> = posed
+                .angles
+                .iter()
+                .enumerate()
+                .filter(|(_, angle)| **angle > 25.0)
+                .map(|(bone, angle)| (*angle, bone))
+                .collect();
+            turned.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+            println!(
+                "    turned: {} bone(s) over 25 deg; the largest: {}",
+                turned.len(),
+                turned
+                    .iter()
+                    .take(6)
+                    .map(|(angle, bone)| format!("{bone}:{angle:.0}/0x{:08X}", skeleton.bones[*bone].name_hash))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            println!(
+                "    box: diagonal {diagonal:.3} m, {out_of_box} of {} vertices past it, worst vertex {} at {:.3} m (joints {:?} weights {:?} / {:?} {:?})",
+                positions.len(),
+                worst.0,
+                worst.1,
+                part.mesh.joints.get(worst.0),
+                part.mesh.weights.get(worst.0),
+                part.mesh.joints2.get(worst.0),
+                part.mesh.weights2.get(worst.0),
+            );
             let mut obj = String::new();
             for position in &positions {
                 obj.push_str(&format!("v {} {} {}\n", position[0], position[1], position[2]));
@@ -137,6 +414,30 @@ pub fn run(
                 out.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "pose".into())
             ));
             std::fs::write(&path, obj)?;
+            // The joints too: a bone's world position is the number a reference pose can be compared
+            // against without a picture in the way.
+            let mut joints = String::from("hash\tx\ty\tz\n");
+            for (index, bone) in skeleton.bones.iter().enumerate() {
+                let at = posed.world[index][3];
+                joints.push_str(&format!(
+                    "{:08x}\t{:.6}\t{:.6}\t{:.6}\n",
+                    bone.name_hash, at[0], at[1], at[2]
+                ));
+            }
+            let joints_path = path.with_extension("joints.tsv");
+            std::fs::write(&joints_path, joints)?;
+            // The local rotation each bone was given: the clip's where a track named it, the bind's
+            // otherwise. A reference decoder's per-joint rotation is the one number that does not
+            // depend on which skeleton the two sides assembled.
+            let mut turns = String::from("hash\tx\ty\tz\tw\n");
+            for (index, bone) in skeleton.bones.iter().enumerate() {
+                let rotation = posed.rotations.get(&index).copied().unwrap_or(bone.rotation);
+                turns.push_str(&format!(
+                    "{:08x}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\n",
+                    bone.name_hash, rotation[0], rotation[1], rotation[2], rotation[3]
+                ));
+            }
+            std::fs::write(path.with_extension("rot.tsv"), turns)?;
             println!(
                 "  part {parts} frame {frame}: {} bone(s) moved, {} orphan track(s), vertices travel {:.4} m, finite {finite} -> {}",
                 posed.moved,
