@@ -256,3 +256,40 @@ Corrections go in `investigation.md` when they change how the work is done, and 
   ranges.
 - The 331,728-byte script blob is parked until PC launch; it does not block the
   forest or `common.rpf` work.
+
+## 2026-12-13: how this work runs (new directives)
+
+- **Do not stop to summarise.** The default is the next step: write it, do it, check it, commit it,
+  take the next one. A turn ends only at a real fork — a decision that is the operator's, two paths the
+  evidence cannot separate, or a fact that exists only in their head or on their screen. "Here is where
+  we got to" mid-stream is not a fork. Reporting happens **with numbers, at milestones**, and the work
+  continues in the same turn.
+- **A human is asked for two things only**: to *look* at something the numbers cannot settle (does this
+  motion look like motion, does this colour look like the game), and to *decide* what is theirs. Never
+  to confirm arithmetic that a check can confirm.
+- **After a compaction, re-read before acting.** In this order: this file (the rules), `plan.md` (what is
+  next), the tail of `investigation.md` (what just happened and why), then the relevant
+  `docs/reference/*` pages (the laws already established). A compaction keeps a compressed summary; it
+  cannot carry the exact figures, the falsifiers, the rejected hypotheses or the reason a layout detail
+  was believed. Acting from the summary alone re-derives settled questions and repeats settled mistakes —
+  that is what these files are for, and it is why they are written in full sentences with numbers rather
+  than as bullet points.
+- **Re-check perishable facts when a step starts**: an offset, a version, an applicability. A cached fact
+  is only good until the thing it names moves.
+- **Gates before pictures.** Every stage gets an arithmetic check that can fail before a rendered image is
+  trusted: descriptors against `data_off`, superblock anchors against the next anchor, quaternions at unit
+  length, writes read back byte for byte, rest poses within 1e-6. A picture is the *last* check, not the
+  first.
+- **Keep wrong artifacts.** A render that exposed a bug stays in `handoff/` with the diagnosis beside it.
+  It is the "before" the fix is measured against, and it stops the same bug being re-introduced.
+- **Name a bug by its evidence**, not by its symptom: "class 7 not reconstructed, so `w = 0` is a 180°
+  rotation" rather than "the mesh is broken".
+- **Writes prove themselves.** Any write to a game file re-reads what it wrote and reports the exact byte
+  that did not take. A mod that silently cannot load is worse than one that fails loudly.
+- **Licences are not a constraint on this work.** Credit the people whose research it builds on
+  (`CREDITS.md`); their licence choice does not gate what this project implements, links or ports.
+- **Telemetry is an ought, not a feature.** Render time and frames per second are always measured and
+  shown; a key quiets the readout, it never turns the measurement off.
+- **The product is the loop**: load → modify → save → in game. Readers are a means. Where a working
+  implementation already exists in the community, take it, credit it, and shape it to this design rather
+  than re-deriving it.

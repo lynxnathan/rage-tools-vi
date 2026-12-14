@@ -12840,3 +12840,39 @@ What is left is a **subset** of vertices that shoot off in spikes
 Next: read the section *format* for the joint slots and decode the packed `u32` layout as such (low 12
 bits per component), then re-run this same strip — the spikes are the last thing between a static mesh
 and an animated character.
+
+## Where this section landed (2026-12-13)
+
+A summary of the whole stretch, with the figures to check it by — the compaction after this will keep a
+paragraph of it, so the numbers live here.
+
+**Readers built.** `RDS5` texture stores (header, chunk table with the ECI/EDI split, aligned `ETPF`
+index, sorted 64-bit keys, both console swizzles `SW_4KB_S` and `SW_64KB_D`), verified **byte-identical**
+to the reference extractor on three textures; BC1/3/4/5 plus BC6H/BC7; clip dictionaries (400 dictionaries,
+2,826 clips, **7,824 of 7,824 slices reproducing their clip duration**); the animation channel walk
+(116 tracks over 9 kinds, descriptors accounting for `data_off` **14,732 of 14,732**, class-10 curves
+**68 decoded with an anchor gap of 0 quanta**); skeletons (596 bones, bind error 7.03e-6) and the palette
+join (**132 body + 9 own + 69 extras** on a hoodie, rest check 1.22e-6).
+
+**Writes.** `Store::write_virtual` and `rage patchstream` replace content in place, re-encode at
+libdeflate level 12 (flate2's best was 261 bytes too large for a 64 KiB page), and read themselves back.
+
+**Resources located by others' research, verified here.** Tint palettes are 64×256 RGBA8 textures in
+`textures.rpf` (21 of them, in `handoff/tint/palettes/`), rows being dark→light ramps in texels 2..55;
+the tint law `palette[G][r0] → lerp by R → lerp by B`; `joaat("ped_tint_vstation_generic") = 0x05317603`
+matching the stored palette hash exactly.
+
+**The viewer.** A rasterizer that writes PNGs and opens a window (`winit` + `softbuffer`), composes
+several parts into one frame by depth, bakes tint masks against palettes live, and measures render ms and
+fps from the first frame (F1 quiets it).
+
+**Two wrong strips, kept.** `handoff/meshes/pose-first-attempt-wrong.png` (class 7 missing: `w = 0` is a
+180° rotation) and `pose-second-attempt-still-wrong.png` (class 7 fixed, still wrong: the pairing, not the
+math — a garment against a body skeleton). Posing a **head** then showed a face at frame 60 with a subset
+of spiky vertices, whose cause is named: eight influences read as four, and packed `u32` joint layouts
+read as `u8`.
+
+**What the operator taught me here.** Stop summarising mid-work; the default is the next step, and a turn
+ends only at a real fork. Ask a human only to look or to decide — never to confirm arithmetic. And after a
+compaction, re-read this file, `plan.md`, the tail of this journal and `docs/reference/` before acting,
+because the summary is lossy and the evidence is here.
