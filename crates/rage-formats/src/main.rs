@@ -190,7 +190,18 @@ fn main() {
                 Ok(store) => {
                     println!("store {}: chunk codecs {:?}", args[1], store.chunk_census());
                     if let Some(at) = args.get(2).and_then(|v| u64::from_str_radix(v.trim_start_matches("0x"), 16).ok()) {
-                        println!("chunks at 0x{at:x}: {:?}", store.chunks_in(at, 0x9000));
+                        if let Some(spans) = store.texture_spans(at) {
+                            for (level, start, length) in spans {
+                                let chunks = store.chunks_in(start, length);
+                                println!(
+                                    "  level {level}: 0x{start:x} +{length} over {} chunk(s) {:?}",
+                                    chunks.len(),
+                                    chunks.iter().map(|(codec, virt, _)| format!("{codec}@0x{virt:x}")).collect::<Vec<_>>()
+                                );
+                            }
+                        } else {
+                            println!("chunks at 0x{at:x}: {:?}", store.chunks_in(at, 0x9000));
+                        }
                     }
                 }
                 Err(error) => eprintln!("storeinfo: {error}"),

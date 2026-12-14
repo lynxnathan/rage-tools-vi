@@ -13659,3 +13659,20 @@ and the verifier reports them correctly — the texture simply is not stored con
 
 So the save half needs the texture's **level-aware** span (which chunk holds which mip), not a flat range.
 That is the next step, and it is a decoding question about the chunk table, not a compression one.
+
+### The palette's levels, mapped
+
+`storeinfo <store> <key>` now prints a texture's level spans and the chunks each one touches:
+
+```
+level 0: 0x3d3b000 +64     over 1 chunk  8@0x3d3b000
+level 1: 0x3d3c000 +256    over 1 chunk  8@0x3d3b000
+level 2: 0x3d3d000 +1024   over 1 chunk  8@0x3d3b000
+level 3: 0x3d3e000 +4096   over 1 chunk  8@0x3d3e000
+level 4: 0x3d40000 +16384  over 2 chunks 8@0x3d3e000, 8@0x3d42000
+```
+
+So the chain is 0x3d3b000 .. 0x3d44000 across three 16 KiB chunks, and the last level straddles two of them.
+`ttpdpatch` writes the *whole texture* as one 36,864-byte range, which is why its verifier reports 9,408 bytes
+that did not take: the range includes bytes that belong to no chunk. Writing level by level — each level
+inside the chunks that actually hold it — is the fix, and the spans above are what it needs.

@@ -109,6 +109,11 @@ impl Store {
         counts.into_iter().collect()
     }
 
+    /// A texture's levels and where each one starts in the virtual space.
+    pub fn texture_spans(&self, hash: u64) -> Option<Vec<(u32, u64, u64)>> {
+        level_spans(self.textures.get(&hash)?)
+    }
+
     /// The chunks a virtual range touches, as `(codec, virtual start, file offset)`.
     pub fn chunks_in(&self, offset: u64, length: u64) -> Vec<(u8, u64, u64)> {
         let end = offset + length;
@@ -522,6 +527,23 @@ pub fn block_bytes(dxgi_format: u32) -> Option<u32> {
         28 | 29 | 74 => Some(16),
         _ => None,
     }
+}
+
+/// Where a texture's levels live in the virtual space: `(level, virtual start, length)`.
+///
+/// A store's chunks need not be contiguous, and a texture's chain crosses them level by level, so a write
+/// has to know which level it is touching rather than a flat byte range.
+pub fn level_spans(texture: &Texture) -> Option<Vec<(u32, u64, u64)>> {
+    let block_bytes = block_bytes(texture.dxgi_format)?;
+    let block = if texture.tile_mode == 0 { 0x10000usize } else { 0x1000 };
+    let chain = crate::swizzle::levels_blocked(texture.width, texture.height, texture.mips, block_bytes, block);
+    let base = texture.page * 0x1000;
+    let mut out = Vec::with_capacity(chain.len());
+    for (level, entry) in chain.iter().enumerate() {
+        let bytes = entry.blocks_x as u64 * entry.blocks_y as u64 * u64::from(block_bytes);
+        out.push((level as u32, base + entry.offset as u64, bytes));
+    }
+    Some(out)
 }
 
 /// Decodes one texture out of its store: the chain from the descriptor's page, untiled by the tile
