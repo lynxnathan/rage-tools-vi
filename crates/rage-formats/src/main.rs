@@ -268,6 +268,13 @@ fn main() {
         // one-row textures, which the game stores linear rather than swizzled.
         Some("list") if args.len() >= 2 => {
             let directory = std::path::Path::new(&args[1]);
+            if !directory.is_dir() {
+                eprintln!(
+                    "rage-formats list: {} is not a directory of `.ttpf` stores; this reads the store directory (e.g. data/ttdb/peds), not an archive",
+                    directory.display()
+                );
+                std::process::exit(2);
+            }
             let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(directory)
                 .expect("a directory of stores")
                 .filter_map(|e| e.ok().map(|e| e.path()))

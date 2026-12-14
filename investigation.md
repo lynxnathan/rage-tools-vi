@@ -13620,3 +13620,21 @@ their crate, which is the opposite of the instruction.
 
 So the division stands: **their binary does the character** (`tools/character.sh`), and this repository does
 what they do not — the viewer, the edits, and the write-back into the game's own stores.
+
+### The tint palettes are in `peds_loose.ttpf`, and that store will not re-encode
+
+`rage-formats list data/ttdb/peds 64` finds two 64x256 BC7 palettes in **`peds_loose.ttpf`**:
+
+```
+27656dfbe0443a4b  64x256  fmt 98  tile 2  mips 5  page 15675
+d53abd3370b9050b  64x256  fmt 98  tile 2  mips 5  page 83661
+```
+
+so the tint loop's write target is that store, not `textures.rpf`. (And `list` now says so plainly when handed
+an archive instead of a store directory, which is what sent me looking in the wrong file.)
+
+The write itself fails there: `ttpdpatch peds_loose.ttpf 27656dfbe0443a4b 100 0xff` →
+*"write did not take at virtual 0x3d3e000 (9408 of 36864 bytes differ)"*. The chunk does not re-encode to the
+same bytes, so the patch cannot be proven. That is the next concrete blocker on the save half — the same
+class of problem as the earlier `flate2`-vs-`libdeflate` one, but this chunk is 36,864 bytes and differs by a
+quarter of itself, which is not a level mismatch: it is a different codec or a different chunk boundary.
