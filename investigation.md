@@ -12917,3 +12917,27 @@ EarRig_L_Top`, and every spine translation is **along x** (0.0116, 0.0559, 0.058
 the skeleton is self-consistent with its inverse binds — which is what a **transposed** read of the bone
 matrix would still give if the inverse bind came from the same wrong layout. Next: read the bone
 matrix's layout in the fragment against the reference's joint positions, translation row versus column.
+
+### Composition order: row-vector, measured
+
+`own × parent` against `parent × own`, same frame, same reference: shape error median **19.9 mm** against
+**34.4 mm**, p95 598 mm against 780 mm. Row-vector composition stands. The switch stays in
+`skin::compose` as `RAGE_POSE_COMPOSE_COLUMN` because the rest pose cannot tell the two apart — at rest
+both give the identity — so this number is the only evidence there is.
+
+### The bind rotations the rest pose cannot vouch for
+
+`RAGE_POSE_BIND=1` composes the skeleton with no clip at all: `BM_Head` sits at z **0.5551**, inside the
+head mesh's own box (0.423…0.712), and `EarRig_L_Top` at z 0.6029. The **positions** are right.
+
+The **rotations** are another matter. Local rotations of animated bones match the reference to a median
+1.5°, but bones the clip does not animate fall back to the fragment's bind rotation, and there
+`SKEL_Spine2` reads **179.9°** where the reference has **≈ identity**. A wrong local rotation on a spine
+bone turns everything above it about the wrong axis — the head drops 0.66 m at clip frame 0 — while
+leaving every rest position correct, because at rest the pose is the identity whatever the local
+rotations are.
+
+So the fragment's stored bone rotations carry a convention we have not pinned: local-as-stored, its
+inverse, or the transpose of the 3×3 the translation row lives beside. The check that settles it is a
+**world** rotation comparison, which `tools/glb_skin.py` already computes for the reference and only has
+to print.

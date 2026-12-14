@@ -417,7 +417,16 @@ fn compose(
             [translation[0], translation[1], translation[2], 1.0],
         ];
         world[index] = match bone.parent.and_then(|parent| world.get(usize::from(parent)).copied()) {
-            Some(parent) if bone.parent.map(usize::from) != Some(index) => multiply(own, parent),
+            // Row-vector composition (`own × parent`) is what the skeleton's own positions at rest
+            // agree with; the other order is kept behind a switch because only an animated frame can
+            // tell the two apart — at rest both give the identity.
+            Some(parent) if bone.parent.map(usize::from) != Some(index) => {
+                if std::env::var("RAGE_POSE_COMPOSE_COLUMN").is_ok_and(|v| !v.is_empty()) {
+                    multiply(parent, own)
+                } else {
+                    multiply(own, parent)
+                }
+            }
             _ => own,
         };
     }

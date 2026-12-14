@@ -326,6 +326,23 @@ pub fn run(
                 flown.push((away, index));
             }
             flown.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+            if std::env::var("RAGE_POSE_BIND").is_ok_and(|v| !v.is_empty()) {
+                // The skeleton at rest, composed the same way: if this already sits away from the
+                // mesh's own box, the bone matrix layout is what is wrong, not the clip.
+                let rest = rage_formats::skin::animate_clip(
+                    &skeleton,
+                    &[],
+                    &clip_pages,
+                    0.0,
+                );
+                for wanted in ["89ea2ed6", "6686685c", "f242374f", "e07293b0", "3394b95b"] {
+                    let hash = u32::from_str_radix(wanted, 16).unwrap_or(0);
+                    if let Some(index) = skeleton.bones.iter().position(|bone| bone.name_hash == hash) {
+                        let at = rest.world[index][3];
+                        println!("    bind {wanted}: {:.4} {:.4} {:.4}", at[0], at[1], at[2]);
+                    }
+                }
+            }
             for wanted in std::env::var("RAGE_POSE_TRACE").unwrap_or_default().split(',').filter_map(|h| u32::from_str_radix(h.trim().trim_start_matches("0x"), 16).ok()) {
                 if let Some(bone) = skeleton.bones.iter().position(|bone| bone.name_hash == wanted) {
                     let mut chain = Vec::new();
