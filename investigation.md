@@ -13279,3 +13279,24 @@ intermediate face bones (`251 d98e1b63`, `285 bac32845`, `286 FB_Teeth_Main_Top`
 given a local rotation the others do not have. They are all unanimated, so they are all fed by the bind
 fallback: the next probe is those four by name, their local rotation from the record against the one their
 inverse bind implies.
+
+### Everything about that seam matches, and the edge still grows
+
+Three checks, all clean, on the two vertices whose edge grows 0.41 m:
+
+* **influences** — ours are byte-identical to the reference's: `v4820 FB_Teeth_Additive_Bot:158
+  FB_R_MouthBag:97`, `v4821 BM_Head:244 BM_R_Cheek:10 FB_Teeth_Additive_Bot:1`;
+* **chain** — both bones run to `BM_Head` and up, and every local rotation in that chain the inverse binds
+  imply equals the one the records state (0.0° at eight depths);
+* **rest** — the same mesh at rest is reproduced exactly, 0.0 mm over 8,983 vertices.
+
+Identical influences, identical chain, identical rest, and the two vertices still separate by 0.41 m once
+the clip plays. So the difference is in the **posed world transform of `FB_Teeth_Additive_Bot` against
+`BM_Head`** — a relationship that is fixed in the skeleton and can only change if a local rotation on that
+path changes between bind and the animated frame, or if the teeth are being driven by a track while its
+parent is not. The teeth bone's name says which: **`…_Additive_…`**. An additive bone's track is a delta
+against its base pose, applied on top of the facial graph's output; read as an absolute local rotation it
+puts the jaw where nothing else is.
+
+With no clip, the same bone is exact — so the next probe is the teeth's own track, if it has one: print
+whether `0xb995b182` appears in the clip's union, and with which kind and channels.
