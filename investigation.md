@@ -13906,3 +13906,20 @@ Before (`local/benchmark/20261214-173646-rt/screenshot.png`) the top is a plain 
 tee; after (`local/benchmark/20261214-174050-rt/screenshot.png`) it is a hooded garment (hood under the
 hair, thick collar). The garment band differs in 265,209 of 330,000 pixels after alignment. The loop
 load → modify → save → in game is closed on the top slot.
+
+### Dials 4/5: the bottom did not move
+
+Dial 4 swapped the red leggings item `0x080c9f97` (`pantsleggings_fr1_008_compression_hw_long_full`,
+tag red, preset `2e0d21` — the maroon on screen) to the jeans `0xc80deeac` in 9 of 2,696 entries: bottom
+unchanged, top back to the tee (the stream loaded). Dial 5 swapped **all 72 bottom-slot items** from the
+wardrobe dump (240 more entries, `0xc80deeac` count 2 → 254): bottom still the same maroon leggings,
+top tee. The tee's kit `0xaf8363` includes `0x2b5ab8c1` (`pantsjeans_fr1_004_slim_hw_mid_full`) and
+that entry was among the patched ones — so the visible bottom comes from another path.
+
+Found on the way: the kit (`a9d57751`) structure is **nested**. Kit `0xaf8363` (the tee's) includes
+`0xc3705dc9` (hair), `0x3a30a5f3` (itself a kit of 17: brows, lashes, hands, body parts, 4 nested
+kits `0xbf1ad68`, `0xee5ba3e6`, `0x9a87447a`, `0x6e31f6b6`), `0x2b5ab8c1`, `0xd205d43a` (sneakers),
+`0xcce4d608` (tee), `0xc3a087dc` (necklace). The four nested kit hashes are variation ids that appear in
+`ped-parts` (`d67acc2d, 0bf1ad68, ee5ba3e6, 9a87447a, 6e31f6b6`). So an item in a nested kit (or the
+selected variation) decides the bottom — the next map is the nested kits' included items and which
+variation the player is on.
