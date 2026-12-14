@@ -13574,3 +13574,14 @@ The garment's own 9-bone rig is not it: its hashes (`0xc53b2364`, `0xc2613554`, 
 different and unnamed. So the right skeleton is one of the resources in that cluster range, and the next step
 is to cut one open the way the per-item fragment was cut — two streams, page map at the head — and read its
 bone count.
+
+### The cluster at `0xf26e_a010` is not a skeleton
+
+It cuts as a two-system-page resource (65,536 + 3,472 = 69,008 bytes, page map at `0x10d40`), and it holds
+the jacket's unresolved names densely — but no skeleton: the only plausible bone counts in it (648 at
+`0x28`, 408 at `0x248`) are refused by `rage-formats skeleton`. So the clusters are a **name table**, not a
+rig: the resource names the bones, it does not carry their transforms.
+
+Which is still useful: if it is a name table, then the 46 hashes have *names*, and names can be matched
+against the 596-bone body skeleton by hash rather than guessed by proximity. Next: read its strings and see
+whether any name hashes back to a body bone we already have.
