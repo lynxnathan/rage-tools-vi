@@ -12775,3 +12775,29 @@ looks like.
 Two fixes, in order: reconstruct the class-7 component before normalising; then carry quaternion sign
 continuity across frames (dot with the previous frame, negate when negative), because a delta curve on a
 reconstructed component can flip hemispheres and put a one-frame snap into an otherwise smooth motion.
+
+### Class 7 reconstructed: not the whole story
+
+Reconstructing the missing quaternion component (`w = √(1 − x² − y² − z²)` at `slot % 4`, then
+normalising) changed the picture and did not fix it — `handoff/meshes/pose-second-attempt-still-wrong.png`
+is still a garment folding through itself, and the travel is still a metre-class number:
+
+```
+frame 0:   travel 1.15 m    frame 40: 1.37 m    frame 80: 1.12 m    frame 120: 1.85 m
+```
+
+So class 7 was a real bug and not the cause of this. The next suspects, in order:
+
+1. **translation slots.** `animate` reads a `bonetranslation` track's three components at `track * 4`,
+   the same mistake the rotations had before class 7 was reconstructed: a channel's components live at
+   **its slot**, and a track's translation may well be at a slot that is not `track * 4`. A bone moved by
+   the wrong metre is a bone moved by a *translation* bug, not a rotation one.
+2. **the clip's rig.** 20 of 116 tracks name bones this skeleton does not have, and the clip is an
+   armchair reaction authored for a ped, not this garment; before blaming the reader, drive a clip whose
+   skeleton is the one being posed (a female locomotion clip against the female body fragment).
+3. **space.** The bind pose puts feet at `z = −1.0 m` while modular parts are authored in stand space
+   (`+1.0 m`); the pose math is in bind space, so any part authored in stand space will move about the
+   wrong origin.
+
+The order matters: 1 is arithmetic and cheap; 2 is a different clip; 3 is a one-line offset. Checking 1
+and 2 before touching 3 is what keeps this from becoming guesswork.

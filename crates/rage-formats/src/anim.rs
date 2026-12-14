@@ -623,6 +623,7 @@ impl Block {
     pub fn values(&self, pages: &[u8], frame: usize, tracks: usize) -> Vec<f32> {
         let mut slots = vec![0.0f32; tracks * 4];
         let mut needs_index: Vec<usize> = Vec::new();
+        let mut reconstruct: Vec<(usize, usize)> = Vec::new();
         // Static and curve channels first: they do not touch the bitstream.
         for channel in &self.channels {
             match channel {
@@ -658,6 +659,10 @@ impl Block {
                     }
                 }
                 Channel::Lookup { slot, .. } => needs_index.push(usize::from(*slot)),
+                // Class 7 stores no descriptor: the missing component is computed from the other
+                // three once they are known, then the four are normalised. Without this a rotation
+                // track carries `w = 0`, which is a 180° rotation about the other three.
+                Channel::Reconstruct { slot, .. } => reconstruct.push((usize::from(*slot), usize::from(*slot) % 4)),
                 _ => {}
             }
         }
@@ -678,6 +683,23 @@ impl Block {
                     }
                 }
             }
+        }
+        // Reconstructed components, after every other read has filled the three stored ones.
+        for (slot, missing) in reconstruct {
+            let base = slot - missing;
+            if base + 4 > slots.len() {
+                continue;
+            }
+            let (x, y, z) = (slots[base], slots[base + 1], slots[base + 2]);
+            let w = (1.0 - x * x - y * y - z * z).max(0.0).sqrt();
+            slots[base + 3] = w;
+            let length = (x * x + y * y + z * z + w * w).sqrt();
+            if length > 1e-6 {
+                for component in 0..4 {
+                    slots[base + component] /= length;
+                }
+            }
+            let _ = missing;
         }
         for slot in needs_index {
             // The index bits for class 5 come after the class-4 fields, per frame.

@@ -73,6 +73,8 @@ pub fn run(
         let binding = rage_formats::skin::bind(&part.palette, &skeleton);
         for &frame in frames {
             let frame = frame.min(usize::from(animation.frames.saturating_sub(1)));
+            // Quaternion sign continuity: a reconstructed or delta-coded component can flip
+            // hemispheres between frames, which is a 360° snap for one frame if it is not corrected.
             let posed = rage_formats::skin::animate(&skeleton, &animation, block, &clip_pages, frame);
             let positions = rage_formats::skin::skin_with(&skeleton, &binding, &part.mesh, &posed.world);
             let mut travelled = 0.0f32;
