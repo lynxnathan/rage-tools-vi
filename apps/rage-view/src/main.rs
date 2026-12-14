@@ -351,8 +351,21 @@ fn main() {
             let palette = fields.get(3).copied().unwrap_or("");
             let rows = fields.get(4).copied().unwrap_or("");
             let tag = fields.get(5).copied().unwrap_or("").trim();
+            let preset_hex = fields.get(6).copied().unwrap_or("").trim();
             let mut swatch_colour: Option<[u8; 3]> = None;
-            let swatch = if !palette.is_empty() && !rows.is_empty() && !catalog_palettes.is_empty() {
+            if preset_hex.len() == 6 {
+                if let (Ok(r), Ok(g), Ok(b)) = (
+                    u8::from_str_radix(&preset_hex[0..2], 16),
+                    u8::from_str_radix(&preset_hex[2..4], 16),
+                    u8::from_str_radix(&preset_hex[4..6], 16),
+                ) {
+                    swatch_colour = Some([r, g, b]);
+                }
+            }
+            let swatch = if swatch_colour.is_some() {
+                let colour = swatch_colour.unwrap_or([0, 0, 0]);
+                format!("  #{:02x}{:02x}{:02x} preset", colour[0], colour[1], colour[2])
+            } else if !palette.is_empty() && !rows.is_empty() && !catalog_palettes.is_empty() {
                 let values: Vec<u8> = rows.split(',').filter_map(|v| v.trim().parse().ok()).collect();
                 match (palette_image(palette, &catalog_palettes), values.len() == 3) {
                     (Some((_, image)), true) => {
@@ -391,7 +404,7 @@ fn main() {
                 swatch
             );
         }
-        if catalog_palettes.is_empty() {
+        if catalog_palettes.is_empty() && tagged == 0 {
             println!("\n{items} items listed from {path}");
         } else {
             println!("\n{items} items listed from {path}, {tinted} with a palette and rows, swatch printed");

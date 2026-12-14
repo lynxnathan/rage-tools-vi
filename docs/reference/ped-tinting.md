@@ -209,3 +209,32 @@ reading it corrected our own bake:
 `rage-view --catalog <tsv> --palette-dir handoff/tint/palettes` prints the swatch and, for tagged
 items, the nearest word: on `player_story000_00`'s 106 tinted-and-tagged items **32 match (30 %)** —
 this character's sample, not SixNG's 48 K corpus.
+
+## Where a preset-only item gets its colour (SixNG's `materials`, 2026-12-14)
+
+205 of the 302 items of `player_story000_00` store no tint bytes but do store a `GarmentPreset` hash.
+SixNG's `sixng materials` decodes the layered-material PSO libraries in `data.rpf` (root struct
+`8419ab01`) into `<work>/index/material_presets.json`:
+
+```
+data.rpf@1b95b000  7994 base materials  13071 presets
+data.rpf@1cab4000   556 base materials   2635 presets
+total 15705 presets
+```
+
+A preset is **8 sub-materials × 4 colour entries**, each `rrggbbaa` sRGB, entry 0 the base colour.
+The hoodie's preset `50b0ef8e` gives `494b3e` (73,75,62) — the olive its tag names. The same preset
+also carries the layered `tintmasktint`/`tiletint` colours (e.g. `#4c6260`, `#809290`, `#4e6b66`),
+three `tintmaskmap` texture keys and the tiled detail materials.
+
+With `--presets material_presets.json`, `tools/character_catalog.py` fills the base colour for every
+preset-only item (205 rows) and `rage-view --catalog` counts the nearest colour word against the tag:
+
+| source | tagged items | word matches tag |
+|---|---|---|
+| tint rows (swatch at mid shade) | 106 | 32 (30 %) |
+| preset base colour | 192 | 105 (55 %) |
+| all tinted or preset rows | 298 | 137 (46 %) |
+
+SixNG's own figure for tint rows over its 48 K-tagged corpus is 61 %; on this character's 106 it is
+30 %. The preset base colour is the better predictor of the tag (55 % vs 30 %).

@@ -13797,3 +13797,18 @@ from the layer/preset, and only 4 of 205 untinted items have a tinted sibling on
 
 Ported the bake into `tint.rs`; triptych swatches moved 1–2 levels; tag agreement on this character's
 106 tinted tagged items is 30 % (32/106), against SixNG's 61 % over 48 K tagged items.
+
+### Preset-only garments: SixNG's `materials` gives them a colour
+
+SixNG's binary was re-fetched (v0.49.0, 32 MB, release asset) and run against the install:
+
+```
+sixng index data --game /mnt/nvme/gta6-source --work cache/sixng-work   # data.rpf, 9.4 s, 22,761 entries
+sixng materials --game ... --work ... --preset 50b0ef8e                 # 15,705 presets, 3.6 s
+```
+
+`material_presets.json` maps each preset hash to 8 sub-materials × 4 colours (`rrggbbaa`, entry 0 =
+base). The hoodie's `50b0ef8e` is `#494b3e` and carries `tintmasktint` `#4c6260`/`#809290`/`#4e6b66`
+and three `tintmaskmap` keys. `tools/character_catalog.py --presets` fills the 205 preset-only items;
+nearest colour word vs `colour_tag`: tint rows 32/106 (30 %), preset base colour 105/192 (55 %),
+combined 137/298 (46 %). The work dir lives at `cache/sixng-work/` (gitignored).
