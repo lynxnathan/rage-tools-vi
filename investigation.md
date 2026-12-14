@@ -13102,3 +13102,30 @@ Next probe, written down rather than guessed: for each of the 43, print the rota
 implies and the rotation the **bone records** imply for the same joint, side by side. Where the two
 differ by a quarter turn the convention is in the record; where they are equal and the product is still
 90°, the parent chain is.
+
+### Two readings that should agree, and what that leaves
+
+The probe found something better than an answer: for `BM_Stomach_L_low` the walk up the parent chain
+prints
+
+```
+depth 0 0x793b3153 local ib vs record differ by 0.0 deg
+depth 1 0x798b726c local ib vs record differ by 0.0 deg
+depth 2 0x4919fb05 local ib vs record differ by 0.0 deg
+depth 3 0x8133de19 local ib vs record differ by 0.0 deg
+depth 4 0x6686685c local ib vs record differ by 0.0 deg
+```
+
+Every local from the inverse binds equals the local from the bone records, all the way to the root — and
+the *product* at the end is still 90°. Those two cannot both be true of the same chain and the same
+matrices, so the defect is not in either reading: it is in **which inverse bind belongs to which bone in
+the product**. A shifted, aliased or re-indexed association leaves every local comparison intact (the
+same shift applies to parent and child) while the product for the family it affects is a quarter turn out.
+That is exactly the shape of these 43 `HH_*`/`BM_*` bones.
+
+The full 4×4 transpose is refuted as well: median 90°, 553 of 596 at 180°. So the stored layout stands and
+the association is what to read next — the inverse-bind table's length against the bone count, and whether
+the 43 sit past a boundary in it.
+
+Everything above is kept: `RAGE_POSE_REST=1`, `RAGE_POSE_REST_LIST=1`, `RAGE_IB_LOCAL=1`,
+`RAGE_IB_WALK=0x…`, `RAGE_IB_TRANSPOSE=1`, `RAGE_IB_TRANSPOSE_ALL=1`.

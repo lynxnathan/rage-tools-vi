@@ -384,12 +384,215 @@ pub fn run(
                         t
                     };
                     let swapped = std::env::var("RAGE_IB_TRANSPOSE").is_ok_and(|v| !v.is_empty());
-                    let m = multiply(rest.world[index], if swapped { flat_t } else { flat });
+                    let all = std::env::var("RAGE_IB_TRANSPOSE_ALL").is_ok_and(|v| !v.is_empty());
+                    let mut flat_a = flat;
+                    if all {
+                        for row in 0..4 {
+                            for column in 0..4 {
+                                flat_a[row][column] = flat[column][row];
+                            }
+                        }
+                    }
+                    let m = multiply(
+                        rest.world[index],
+                        if all {
+                            flat_a
+                        } else if swapped {
+                            flat_t
+                        } else {
+                            flat
+                        },
+                    );
                     let trace = m[0][0] + m[1][1] + m[2][2];
                     let angle = (trace - 1.0).div_euclid(2.0).clamp(-1.0, 1.0).acos().to_degrees();
                     worst.push((angle.abs(), bone.name_hash));
                 }
                 worst.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                    // Decompose the quarter turn: the world rotation a stored inverse bind implies,
+                    // then the local it implies for each bone, beside the local the records state.
+                    // Equal locals with a 90 degree product name the parent chain; unequal locals name
+                    // the record itself.
+                    let inverse = |m: [[f32; 4]; 4]| -> [[f32; 4]; 4] {
+                        // Row-vector affine inverse: [[A, 0], [t, 1]] inverse is [[A^-1, 0], [-t A^-1, 1]].
+                        let (a00, a01, a02) = (m[0][0], m[0][1], m[0][2]);
+                        let (a10, a11, a12) = (m[1][0], m[1][1], m[1][2]);
+                        let (a20, a21, a22) = (m[2][0], m[2][1], m[2][2]);
+                        let det = a00 * (a11 * a22 - a12 * a21) - a01 * (a10 * a22 - a12 * a20)
+                            + a02 * (a10 * a21 - a11 * a20);
+                        let d = if det.abs() < 1e-12 { 1.0 } else { 1.0 / det };
+                        let i00 = (a11 * a22 - a12 * a21) * d;
+                        let i01 = (a02 * a21 - a01 * a22) * d;
+                        let i02 = (a01 * a12 - a02 * a11) * d;
+                        let i10 = (a12 * a20 - a10 * a22) * d;
+                        let i11 = (a00 * a22 - a02 * a20) * d;
+                        let i12 = (a02 * a10 - a00 * a12) * d;
+                        let i20 = (a10 * a21 - a11 * a20) * d;
+                        let i21 = (a01 * a20 - a00 * a21) * d;
+                        let i22 = (a00 * a11 - a01 * a10) * d;
+                        let (tx, ty, tz) = (m[3][0], m[3][1], m[3][2]);
+                        [
+                            [i00, i01, i02, 0.0],
+                            [i10, i11, i12, 0.0],
+                            [i20, i21, i22, 0.0],
+                            [
+                                -(tx * i00 + ty * i10 + tz * i20),
+                                -(tx * i01 + ty * i11 + tz * i21),
+                                -(tx * i02 + ty * i12 + tz * i22),
+                                1.0,
+                            ],
+                        ]
+                    };
+                    let world_ib: Vec<[[f32; 4]; 4]> = skeleton
+                        .bones
+                        .iter()
+                        .enumerate()
+                        .map(|(index, _)| {
+                            skeleton
+                                .inverse_bind
+                                .get(index)
+                                .map(|stored| {
+                                    let flat = [
+                                        [stored[0], stored[1], stored[2], stored[3]],
+                                        [stored[4], stored[5], stored[6], stored[7]],
+                                        [stored[8], stored[9], stored[10], stored[11]],
+                                        [stored[12], stored[13], stored[14], stored[15]],
+                                    ];
+                                    inverse(flat)
+                                })
+                                .unwrap_or([[0.0; 4]; 4])
+                        })
+                        .collect();
+                if std::env::var("RAGE_IB_LOCAL").is_ok() || std::env::var("RAGE_IB_WALK").is_ok() {
+                    // Decompose the quarter turn: the world rotation a stored inverse bind implies,
+                    // then the local it implies for each bone, beside the local the records state.
+                    // Equal locals with a 90 degree product name the parent chain; unequal locals name
+                    // the record itself.
+                    let inverse = |m: [[f32; 4]; 4]| -> [[f32; 4]; 4] {
+                        // Row-vector affine inverse: [[A, 0], [t, 1]] inverse is [[A^-1, 0], [-t A^-1, 1]].
+                        let (a00, a01, a02) = (m[0][0], m[0][1], m[0][2]);
+                        let (a10, a11, a12) = (m[1][0], m[1][1], m[1][2]);
+                        let (a20, a21, a22) = (m[2][0], m[2][1], m[2][2]);
+                        let det = a00 * (a11 * a22 - a12 * a21) - a01 * (a10 * a22 - a12 * a20)
+                            + a02 * (a10 * a21 - a11 * a20);
+                        let d = if det.abs() < 1e-12 { 1.0 } else { 1.0 / det };
+                        let i00 = (a11 * a22 - a12 * a21) * d;
+                        let i01 = (a02 * a21 - a01 * a22) * d;
+                        let i02 = (a01 * a12 - a02 * a11) * d;
+                        let i10 = (a12 * a20 - a10 * a22) * d;
+                        let i11 = (a00 * a22 - a02 * a20) * d;
+                        let i12 = (a02 * a10 - a00 * a12) * d;
+                        let i20 = (a10 * a21 - a11 * a20) * d;
+                        let i21 = (a01 * a20 - a00 * a21) * d;
+                        let i22 = (a00 * a11 - a01 * a10) * d;
+                        let (tx, ty, tz) = (m[3][0], m[3][1], m[3][2]);
+                        [
+                            [i00, i01, i02, 0.0],
+                            [i10, i11, i12, 0.0],
+                            [i20, i21, i22, 0.0],
+                            [
+                                -(tx * i00 + ty * i10 + tz * i20),
+                                -(tx * i01 + ty * i11 + tz * i21),
+                                -(tx * i02 + ty * i12 + tz * i22),
+                                1.0,
+                            ],
+                        ]
+                    };
+                    let world_ib: Vec<[[f32; 4]; 4]> = skeleton
+                        .bones
+                        .iter()
+                        .enumerate()
+                        .map(|(index, _)| {
+                            skeleton
+                                .inverse_bind
+                                .get(index)
+                                .map(|stored| {
+                                    let flat = [
+                                        [stored[0], stored[1], stored[2], stored[3]],
+                                        [stored[4], stored[5], stored[6], stored[7]],
+                                        [stored[8], stored[9], stored[10], stored[11]],
+                                        [stored[12], stored[13], stored[14], stored[15]],
+                                    ];
+                                    inverse(flat)
+                                })
+                                .unwrap_or([[0.0; 4]; 4])
+                        })
+                        .collect();
+                    for (angle, hash) in worst.iter().filter(|w| w.0 > 1.0).take(6) {
+                        let Some(bone) = skeleton.bones.iter().find(|b| b.name_hash == *hash) else {
+                            continue;
+                        };
+                        let index = usize::from(bone.index);
+                        let own_ib = world_ib[index];
+                        let local_ib = match bone.parent {
+                            Some(parent) if usize::from(parent) != index => {
+                                multiply(own_ib, inverse(world_ib[usize::from(parent)]))
+                            }
+                            _ => own_ib,
+                        };
+                        let trace = local_ib[0][0] + local_ib[1][1] + local_ib[2][2];
+                        let told = (trace - 1.0).div_euclid(2.0).clamp(-1.0, 1.0).acos().to_degrees();
+                        let ours = &skeleton.bones[index].rotation;
+                        let dot = ours[3].abs().clamp(-1.0, 1.0);
+                        let recorded = 2.0 * dot.acos().to_degrees();
+                        println!(
+                            "      {angle:.0}deg 0x{hash:08x} local from inverse bind {:.1}deg, local from record {:.1}deg  (ib t {:?} vs record t {:?})",
+                            told.abs(),
+                            recorded,
+                            [local_ib[3][0], local_ib[3][1], local_ib[3][2]],
+                            bone.translation
+                        );
+                    }
+                }
+                if let Ok(wanted) = std::env::var("RAGE_IB_WALK") {
+                    // Walk up from a joint and name the first bone whose local rotation the inverse
+                    // binds and the records disagree about: that bone's record is the convention.
+                    if let Some(start) = skeleton
+                        .bones
+                        .iter()
+                        .position(|b| b.name_hash == u32::from_str_radix(wanted.trim().trim_start_matches("0x"), 16).unwrap_or(0))
+                    {
+                        let mut at = Some(start);
+                        let mut depth = 0;
+                        while let Some(index) = at {
+                            let bone = &skeleton.bones[index];
+                            let own_ib = world_ib[index];
+                            let local_ib = match bone.parent {
+                                Some(parent) if usize::from(parent) != index => {
+                                    multiply(own_ib, inverse(world_ib[usize::from(parent)]))
+                                }
+                                _ => own_ib,
+                            };
+                            let [x, y, z, w] = bone.rotation;
+                            let recorded = [
+                                [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)],
+                                [2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)],
+                                [2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)],
+                            ];
+                            let mut trace = 0.0;
+                            for row in 0..3 {
+                                for column in 0..3 {
+                                    let mut sum = 0.0;
+                                    for k in 0..3 {
+                                        sum += local_ib[k][row] * recorded[k][column];
+                                    }
+                                    if row == column {
+                                        trace += sum;
+                                    }
+                                }
+                            }
+                            let apart = ((trace - 1.0) / 2.0).clamp(-1.0, 1.0).acos().to_degrees();
+                            println!(
+                                "      depth {depth} 0x{:08x} local ib vs record differ by {apart:.1} deg",
+                                bone.name_hash
+                            );
+                            at = bone.parent.map(usize::from).filter(|&up| up != index);
+                            depth += 1;
+                            if depth > 12 {
+                                break;
+                            }
+                        }
+                    }
+                }
                 if let Ok(list) = std::env::var("RAGE_POSE_REST_LIST") {
                     let _ = list;
                     let over: Vec<String> = worst
