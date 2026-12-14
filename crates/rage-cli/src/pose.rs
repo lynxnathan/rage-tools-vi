@@ -101,6 +101,28 @@ pub fn run(
     };
     println!("skeleton: {} bones at {at:#x}", skeleton.bones.len());
     {
+        // Scale multiplies the rotation's rows in the composition; anything but 1 distorts, and it
+        // only shows once a bone is animated.
+        let mut off = Vec::new();
+        for bone in &skeleton.bones {
+            let s = bone.scale;
+            if (s[0] - 1.0).abs() > 1e-4 || (s[1] - 1.0).abs() > 1e-4 || (s[2] - 1.0).abs() > 1e-4 {
+                off.push(format!("0x{:08x}:{:?}", bone.name_hash, s));
+            }
+        }
+        println!("scale: {} bone(s) not unit{}", off.len(), if off.is_empty() { String::new() } else { format!(" [{}]", off.iter().take(6).cloned().collect::<Vec<_>>().join(" ")) });
+        // A child before its parent in storage would compose against a world that is still zero.
+        let mut late = 0usize;
+        for (position, bone) in skeleton.bones.iter().enumerate() {
+            if let Some(parent) = bone.parent {
+                if usize::from(parent) > position {
+                    late += 1;
+                }
+            }
+        }
+        println!("order: {late} bone(s) whose parent sits later in the array");
+    }
+    {
         // Two bones under one name hash: a clip track naming that hash drives whichever came first in
         // the palette join, and the other keeps its bind — a limb that flies apart while the rest of
         // the pose is right.

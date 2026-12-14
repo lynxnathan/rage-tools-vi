@@ -13180,3 +13180,17 @@ tears, differs from the reference in **how the local rotations are composed into
 animation** — not in what they are. The composition is `own × parent` with the bone's scale applied to the
 rotation's rows; a scale that is not 1 on an animated bone, or a parent's world reused across a level of
 the hierarchy, would do exactly this and would be invisible at rest.
+
+### Two composition suspects cleared
+
+* **Scale** — every one of the 596 bones has unit scale, so multiplying the rotation's rows by a bone's
+  scale is a no-op here and cannot be the difference.
+* **Storage order** — no bone's parent sits later in the array, so every parent world is already composed
+  when its children read it; the composition cannot be reading a world that is still zero.
+
+With rest exact, scales unit, order sound, influences byte-identical and local rotations within 1.5°, the
+remaining difference between our frame and the reference's is in the *values* of the few dozen joints the
+reference disagrees with us about — the ones whose local angles differ by more than five degrees — and the
+head's tear is the ear and teeth vertices that hang off them. The next step is those joints by name, side
+by side, with the class that drives each: a bone at 140° in ours against 20° in the reference is a track
+read from the wrong class or slot, and naming it closes the gap.
