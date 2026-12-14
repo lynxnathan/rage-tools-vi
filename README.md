@@ -1,230 +1,113 @@
 # Rage Tools VI
 
-RPF9 archive extraction, entry reconstruction and identifier recovery for
-**GTA VI / Leonida** — built as an evidence problem, not a guessing game.
+A workbench for looking at — and editing — the contents of GTA VI: models, textures, tint palettes,
+skeletons, animations. It reads the game's own archives and containers, draws them, and writes changes
+back into the game's files.
 
-> **Goal:** enumerate every archive entry, locate its stored bytes, decode it, and
-> say what it is.
+Not a mod loader and not a game. The output is somebody's creation: a recoloured garment, a dressed
+character, an animation to copy — and the tool's job is to show it honestly and save it verifiably.
 
-## The idea in three lines
+## What works today
 
-The metadata records in an RPF9 pack are unidentified, so entries are reconstructed
-from the **payload**, with the metadata used only as a cross-check:
-
-- every payload range is found by scanning and **verified by zlib checksum**;
-- every pack declares an entry count `N`, so the count is an **oracle**: an entry
-  model that does not reproduce `N` exactly is rejected;
-- every identifier met so far is **`JOAAT(lowercase name)`**, so names are
-  recoverable by vocabulary instead of by key.
-
-Two things are now taken from the **game executable** rather than inferred: the
-script metadata chunk format (read out of its writer) and the pack's front-region
-layout (read out of its loader). Where the bytes and the code disagreed, the code
-settled it.
-
-Full walkthrough: **[From first principles](docs/explained.md)**.
-
-## How the code is laid out
-
-Libraries first, command lines second, UIs as consumers — see
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). `crates/rage-rpf` (archives),
-`crates/rage-formats` (the title's containers), `crates/rage-scene` (neutral meshes and
-glTF), `crates/rage-cli` (`rage`), and `apps/rage-view` (the viewer: a software rasterizer that
-writes PNGs and opens a window, on `winit` + `softbuffer`).
-
-## The loop this project is for
-
-Readers are a means; the product is **load → modify → save → in game**:
-
-| step | state | what does it |
-|---|---|---|
-| load | working | `rage resource`, `rage-formats scene`, `ttdb`, `rage clips` |
-| modify | working | tint palettes baked in the viewer; `rage-formats ttpdpatch` |
-| save | working | `Store::write_virtual` (in-place, self-verifying), `rage patchstream` |
-| in game | next | patch a palette row on a copy of the archive and launch |
-
-Licences are not a constraint on this work; the people whose research it builds on are credited in
-[CREDITS.md](CREDITS.md).
+- **Archives.** RPF9 indexing, stream carving, and resource assembly, with every stream verified by
+  re-inflation. Covers the whole corpus installed here (161 GB, 22 archives).
+- **Models.** Drawable dictionaries → models → geometries → mesh blobs and meshlet triangles: positions,
+  UVs, normals and skin streams, for world props and characters.
+- **Materials and textures.** A drawable's shader group, its parameters and texture slots; the 64-bit
+  keys those slots bind; the `RDS5` texture stores (`zlib` chunks, both console swizzles) and the block
+  formats (BC1/3/4/5/6/7).
+- **Clothing colour.** Ped garments don't store a colour: the albedo is a **tint mask**, and the colour
+  comes from a palette row. Both are read, the palette rows can be walked live, and the bake matches the
+  game's law.
+- **Skeletons and skinning.** The humanoid skeleton (596 bones on the female body), a garment's own
+  local bones, and the palette join — with the bones a skeleton doesn't name kept as rest-pose extras
+  rather than given invented names.
+- **Animations.** Clip dictionaries (names, durations, slices), and the channel walk behind them:
+  static values, per-frame quantised fields, lookup tables and the class-10 delta curves.
+- **Writing.** In-place stream and store writes that read themselves back, so a write either verifies
+  or reports the exact byte that did not take.
 
 ## Look at something
 
 ```sh
-# one archive model, with its own textures and palette rows, in a window
-README=apps/rage-view/target/release/rage-view
-$README handoff/meshes/hoodiezip_fr1_002_7d41d010.obj \
-        --albedo /tmp/hood-albedo.raw --normal /tmp/hood-normal.raw \
-        --tint-palette handoff/tint/palettes/ped_tint_vstation_generic.png \
-        --tint-rows 69,69,69 --window
+# a garment from the archive, in its own textures and a palette row, in a window
+apps/rage-view/target/release/rage-view handoff/meshes/hoodiezip_fr1_002_7d41d010.obj \
+    --albedo hood-albedo.raw --normal hood-normal.raw \
+    --tint-palette handoff/tint/palettes/ped_tint_vstation_generic.png \
+    --tint-rows 69,69,69 --window
 ```
 
-`--tint-rows` walks the palette live: `1`-`3` pick a layer, `[`/`]` step the row, `{`/`}` step 16,
-`R` clears. Drag orbits, the wheel zooms. `F1` quiets the readout — render milliseconds and frames per
-second are measured and shown from the first frame, because a tool that will not say what it costs is
-lying to the person making the thing.
+Drag to orbit, wheel to zoom. `1`-`3` pick a tint layer, `[` `]` step its row, `{` `}` step 16, `R`
+clears the tint. `F1` quiets the readout — render milliseconds and frames per second are measured from
+the first frame, because a tool that won't say what it costs is lying to the person making the thing.
 
-## Results
+A character is several parts, each with its own paint. A scene file is one line per part:
 
-| Area | Result |
-| --- | --- |
-| Corpus index | **22 archives · 4,415,868 ranges · 161.3 GB stored** — every index tiles its archive exactly |
-| Corpus pass | one command indexes, fits an entry model and emits manifests for all 22 archives in **4 minutes** |
-| Entry manifests | **188,298 entries** with exact boundaries across 14 archives (packs whose count verifies exactly) |
-| `core_bvh4` | **1,253 of 1,261 packs** whose declared count is reproduced exactly; 109,301 entries |
-| Audio | **93,344 Opus + 1,818 XMA2 + 73 ACE1** streams, zero failures; every stream reaches its declared length |
-| Names | one registry of **36,952** hash→name pairs, with a flag for JOAAT collisions |
-| Script metadata | chunk chain `PSIN→LSCH→LENM→LSNS→LGID→LRSC→CHKS` recovered from the writer in the executable; **1,012/1,012** records parse, and the chain lands on the last byte of every body (zero slack). 63,288 typed rows with the type word **last**, 42 % naming their property |
-| Pack layout | every header field is code-confirmed; buffer A is a 0x40-byte header plus four sections sized by a formula from the binary, which fits **654/654** headers; buffer B is a suffix of buffer A, `align16(N × stride)` |
-| Provenance | `handoff/` carries 121 tables with an enforced manifest — **112 generated, 4 curated, 5 legacy**, 0 unclassified |
-| GPU | shader decompilation lives in its own repository, [`rdna2-spirv`](rdna2-spirv/) |
-
-## What is solved, and what is not
-
-**Solved.** Payload coverage and verification for the whole corpus, at 100 % union
-coverage per pack; entry boundaries for 14 archives; the `core_bvh4` descriptor
-format; the `ADAT` audio container including Opus, XMA2 and PCM; the script
-metadata chunk format and the `PSIN` row layout; the pack front-region layout; a
-merged name registry; and the archive/stream accounting above.
-
-**Not solved, and why.** The *contents* of the metadata records are unidentified:
-no 32-bit or 64-bit hash of any known name appears in them, and the loader copies
-them verbatim, so any transform would have to sit in the stream's `Read` — the one
-link not yet read. There are therefore still no original file names or paths;
-everything is payload-derived and offset-addressed. The compiled script bytecode is
-not in a plaintext section either. The executable is now in hand, so these are
-code-tracing problems rather than waiting problems.
-
-Details and the failures that led here are in [investigation.md](investigation.md);
-open work is in [plan.md](plan.md).
-
-## Checking the repository
-
-```bash
-tools/check.sh          # the full gate, see below
-tools/check.sh --fast   # skip the docs build and the shader suite
 ```
-
-The gate is deliberately boring and specific: every script must compile, 33
-analysis assertions must pass, the generated tool index and the handoff manifest
-must be current, the counts published in the docs must match the committed
-artifacts, every index must tile its archive, every pack's payload window must be
-covered, and the docs must build.
-
-Tools run through **uv** (`pyproject.toml`, `uv.lock`), so their dependencies
-(numpy for the XMA2 wrapper) are declared rather than assumed. Anything needing
-the source archives reports `skipped` instead of failing.
-
-## Using the names
-
-```bash
-python3 tools/name_registry.py --build            # rebuild from every name table
-python3 tools/name_registry.py --lookup 0x01166164
-python3 tools/name_registry.py --annotate handoff/script-bones.tsv \
-    --column bone_hash --out handoff/script-bones-named.tsv
-python3 tools/annotate_handoff.py                 # every handoff table at once
+model.obj<TAB>albedo.raw<TAB>normal.raw<TAB>palette.png<TAB>rows<TAB>stand-lift
 ```
-
-`handoff/names.tsv` is `hash, name, kind, confidence, source, also_known_as,
-ambiguous`, with confidence `curated > meta > grammar > corpus > candidate`. Where
-two real strings share a 32-bit JOAAT the row is marked ambiguous rather than
-picking one.
-
-## The corpus pass
-
-```bash
-tools/corpus_pass.sh /path/to/archives --entries
-python3 tools/corpus_table.py
-python3 tools/corpus_report.py --write docs/extraction/corpus.md
-```
-
-It indexes each `*.rpf`, fits the entry models per pack (`single`, `pairs`,
-`chains`, `structs-1`, `pos-pairs`) and, with `--entries`, emits a manifest for the
-unit the archive's stream/declared ratio implies. The result is
-[`docs/extraction/corpus.md`](docs/extraction/corpus.md).
-
-## Single-purpose tools
-
-```bash
-python3 tools/stream_index.py ARCHIVE --out output/index/name.tsv
-python3 tools/extract_entry.py --archive A --kind zlib --start 0x0 --end 0x1000 --output out.bin
-python3 tools/psin_extract.py script.rpf           # PSIN schema from the archive
-python3 tools/psin_segment.py --describe 1054      # a script's records, as entries
-python3 tools/awc_chunk_table.py FILE              # ADAT chunk table for any variant
-python3 tools/lsns_tables.py                       # LSNS tables and record counts
-```
-
-Formats recovered from the executable have first-class readers, all runnable without
-any reverse-engineering setup:
-
-```bash
-python3 tools/script_meta.py script.rpf --index output/index/script.tsv --dump 1
-python3 tools/script_meta.py script.rpf --index output/index/script.tsv --verify
-python3 tools/psin_blocks.py --index output/index/script.tsv --show 1
-python3 tools/pack_layout.py data.rpf --offset 0        # draw one pack from its header
-python3 tools/pack_extent_check.py --all                # payload windows vs the index
-```
-
-`tools/pe_scan.py` and `tools/vtable_scan.py` are the static-analysis entry points:
-the first proves negatives about a PE image with a correct section map, the second
-resolves a vtable slot to the classes that could be calling it.
-
-The Rust CLI in `src/` covers inspection, pack mapping and partition work:
-
-```bash
-cargo build && target/debug/rage-tools-vi --help
-```
-
-## Layout
-
-| Path | Purpose |
-| --- | --- |
-| `src/` | Rust CLI: inspect, map, packs, partition, sections, extract |
-| `tools/` | Python indexing, extraction, verification, naming and format probes |
-| `handoff/` | Verified manifests and measurements — see [handoff/README.md](handoff/README.md) |
-| `docs/` | MkDocs Material site with Mermaid diagrams |
-| `tests/` | Smoke tests over the committed data |
-| `plan.md` | Live check/todo list |
-| `investigation.md` | Append-only research journal |
-| `rdna2-spirv/` | Submodule: RDNA2 shader decompiler (separate repository) |
-
-## Data and paths
-
-No game data is stored here; `*.rpf`, `output/`, `cache/`, `site/` and `target/` are
-ignored. Tools take the archive directory as an argument (`SRC=/path/to/archives` in
-the shell scripts), so nothing depends on where the archives are kept.
-
-The decoded corpus is 365 GB against 161 GB stored, so extraction streams: decompress a
-range, measure it, record the manifest entry, discard the bytes. Only manifests and
-measurements are committed.
-
-## Prior art and credits
-
-| Project | What this repository uses |
-| --- | --- |
-| [ItsNotRexed/Leonida](https://github.com/ItsNotRexed/Leonida) | the `ADAT` layout — `tools/awc_parse.py` implements it and cites it |
-| [TrinitronClient/GTA6-Asset-Info](https://github.com/TrinitronClient/GTA6-Asset-Info) | byte-level notes on `PSIN`/`LSNS` framing and the object graph |
-| [dexyfex/CodeWalker](https://github.com/dexyfex/CodeWalker) | the metadata name table used as a hash vocabulary |
-| [GPUOpen isa_spec_manager](https://github.com/GPUOpen-Tools/isa_spec_manager) | the machine-readable RDNA2 ISA behind `rdna2-spirv` |
-
-Where those notes contradicted earlier conclusions, the journal
-records the correction instead of quietly changing the number.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
-
-## A character is several parts
-
-A ped is a body, a head, hair, several clothing layers and accessories — each its own drawable with its
-own palette, materials and textures — placed on one skeleton in **stand space** (`SKEL_ROOT` at
-`z = +1.0 m`). The viewer composes parts in one frame with one depth buffer, so a body and the trousers
-over it resolve by depth rather than by the order they were read:
 
 ```sh
-# one line per part: model, albedo, normal, tint palette, rows, stand-space lift
-printf 'body.obj\tbody.raw\t\ttint.png\t69,69,69\t1.0\n' > parts.tsv
-printf 'hoodie.obj\thoodie.raw\thoodie_n.raw\ttint.png\t69,69,69\t1.0\n' >> parts.tsv
 apps/rage-view/target/release/rage-view --scene parts.tsv --window
 ```
 
-`handoff/meshes/scene-two-parts-composed.png` is the first composition: two parts, one of them tinted,
-occluding each other correctly.
+`--catalog catalog.tsv` lists what a character can wear, grouped by slot; `tools/character_catalog.py`
+builds that list from a wardrobe dump.
+
+## How it fits together
+
+```
+rage-rpf      archives: RPF9 index, stream carving, resource ranges
+rage-formats  containers: drawables, textures, stores, materials, skeletons, skinning, animations
+rage-scene    neutral meshes, and glTF for debugging
+rage-cli      `rage`, the front door, and the pipelines the viewer calls
+apps/rage-view the viewer: a rasterizer that writes PNGs and opens a window
+```
+
+Libraries first, command lines second, the viewer as a consumer. The viewer draws what the libraries
+decoded; there is no second reading of the formats anywhere in the UI.
+
+## Where it is going
+
+- **Animation on screen.** The channels decode; what's missing is per-frame reads and the pose, then
+  playback.
+- **Ray tracing** over the same scene, with the rasterizer's visibility as its first gate.
+- **Editing.** Slot swaps and shader constants first, geometry last — each a few bytes into a structure
+  already parsed, written through the same verified path.
+
+## The archive work underneath
+
+Before any of this, the repository was an extraction problem, and that part is still here and still
+checked: 22 archives and 4,415,868 ranges indexed (161.3 GB), 188,298 entry boundaries across 14
+archives, `core_bvh4`'s declared pack counts reproduced for 1,253 of 1,261 packs, 93,344 Opus + 1,818
+XMA2 audio streams decoded with zero failures, and a name registry of 37,449 hash→name pairs where a
+name counts only if `joaat(name)` is the stored hash.
+
+Details in [docs/COVERAGE.md](docs/COVERAGE.md) and [investigation.md](investigation.md); open work in
+[plan.md](plan.md).
+
+## Checks
+
+```sh
+tools/check.sh          # the full gate
+tools/check.sh --fast   # skip the docs build
+cargo test --offline    # the Rust crates
+```
+
+`rage` and the libraries are plain Rust with no network at build time. Tools run through **uv**
+(`pyproject.toml`, `uv.lock`); anything needing the original archives reports `skipped` rather than
+failing.
+
+## Reference notes
+
+- [docs/reference/skinning.md](docs/reference/skinning.md) — the palette join, extra joints, rest checks
+- [docs/reference/ped-tinting.md](docs/reference/ped-tinting.md) — the tint mask law and the palettes
+- [docs/reference/community-2026-12.md](docs/reference/community-2026-12.md) — what the community's tools
+  established, and where our numbers agree or part company
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the crates relate
+- [docs/explained.md](docs/explained.md) — the archive work from first principles
+
+## Credits
+
+The people whose research this builds on are named in [CREDITS.md](CREDITS.md). Licences are not a
+constraint on this work; the credit is the point.
