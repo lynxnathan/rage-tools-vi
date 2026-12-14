@@ -13823,3 +13823,13 @@ ends (mask 0 → base exactly, mask 255 @1.0 → tint exactly, 0.5 → midpoint)
 at base, mean `#4b4d3f` against base `#494b3e` (2–3 levels). Nearest colour word of base/mean is
 **brown**, not the tag's olive — corrected in `docs/reference/ped-tinting.md`. Picture:
 `handoff/tint/hoodie-preset-look.png`.
+
+### SixNG's glTF export does not bake the fabric colour
+
+`sixng outfit player_story000_00 --parts hoodiezip_fr1_002 --tex png` (packs indexed in ~45 s, 80,406
+entries; outfit 0.28 s) writes one material for the hoodie with `baseColorTexture` =
+`eb7bfca9c9b63fd0_g_shade.png` — the *shade map* (`mean_rgba 30,126,104`), not a tinted albedo — plus
+its normal map (`35c1989fbfbd7bc4.png`). So there is no SixNG-exported colour texture to compare the
+preset look against: SixNG's fabric colour exists only in its shader port (`fabric.rs`), not in a file.
+What the export does confirm is the three keys of the preset's `tintmaskmap` layers are its shade/detail
+maps, matching `50b0ef8e`'s `tintmaskmap` list.
