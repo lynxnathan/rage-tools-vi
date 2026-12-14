@@ -13715,3 +13715,23 @@ cleanly. What differs is the *content* after the round trip — 4,560 of 16,384 
 page the writer reconstructs (it inflates each chunk, patches, re-encodes) rather than at the addressing.
 Next probe: inflate the third chunk before and after a write and diff the two pages byte for byte; the first
 differing offset names whether the patch moved or the re-encode lost bytes.
+
+### Root cause of the level-4 write: the chain is ordered smallest-first
+
+Inflating the three chunks of the palette by hand:
+
+```
+c1 stored 1,024 -> 12,288 bytes
+c2 stored   512 -> 16,384 bytes
+c3 stored 9,984 -> 12,288 bytes
+```
+
+and our chain reports level 0 as **64 bytes** for a 64x256 BC7 texture — but a 64x256 BC7 level 0 is
+16x64 blocks x 16 = **16,384 bytes**. So `levels_blocked` hands the levels back **smallest first**, which is
+why `decode` takes `chain.last()` as the big one, and why my `level_spans` labelled them backwards: what it
+called "level 4, +16,384" is really level 0, and it was written at the *smallest* level's offset. The write
+then landed 12 KiB past where that data lives and the verifier said so.
+
+That is the whole of the level-4 failure: not a hole, not a codec, not the addressing — a **reversed label**.
+The fix is one line in `level_spans` (label by `mips - 1 - index`, or reverse the list), and then the
+level-by-level writer addresses the right chunk by construction.
