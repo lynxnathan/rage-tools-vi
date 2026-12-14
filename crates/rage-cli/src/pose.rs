@@ -364,6 +364,28 @@ pub fn run(
                     }
                 }
             }
+            if let Ok(wanted) = std::env::var("RAGE_POSE_TRACK") {
+                let hash = u32::from_str_radix(wanted.trim().trim_start_matches("0x"), 16).unwrap_or(0);
+                for (index, track) in animation.tracks.iter().enumerate() {
+                    if track.bone != hash {
+                        continue;
+                    }
+                    let callers: Vec<String> = block
+                        .channels
+                        .iter()
+                        .filter(|channel| channel.track() == index)
+                        .map(|channel| format!("{channel:?}"))
+                        .collect();
+                    let values = block.values(&clip_pages, 315.min(usize::from(animation.frames) - 1), animation.tracks.len());
+                    let base = index * 4;
+                    let slots = values.get(base..base + 4).map(|s| format!("{s:?}")).unwrap_or_default();
+                    let quaternion = block.quaternion(&clip_pages, 315.min(usize::from(animation.frames) - 1), animation.tracks.len(), index);
+                    println!("    track {index} kind {:#010x} slots {slots} quat {quaternion:?}", track.kind);
+                    for channel in callers {
+                        println!("      driven by {channel}");
+                    }
+                }
+            }
             for wanted in std::env::var("RAGE_POSE_TRACE").unwrap_or_default().split(',').filter_map(|h| u32::from_str_radix(h.trim().trim_start_matches("0x"), 16).ok()) {
                 if let Some(bone) = skeleton.bones.iter().position(|bone| bone.name_hash == wanted) {
                     let mut chain = Vec::new();

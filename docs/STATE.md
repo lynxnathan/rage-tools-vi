@@ -12,7 +12,7 @@ One screen. A session opens here, reads the row that is unfinished, and runs the
 | Skeletons, palette join | 596 bones, bind 7.03e-6; hoodie 132 body + 9 own + 69 extras, rest 1.22e-6 | — | rest check < 1e-5 |
 | Clip dictionaries | 400 dicts · 2,826 clips · 7,824/7,824 slices at their duration | — | slice duration equals clip duration |
 | Animation channels | 116 tracks · descriptors 14,732/14,732 · class-10 gap 0 quanta | — | descriptors == `data_off`; anchors exact |
-| Pose | four bugs fixed (slice window, union of bindings, class-7 component position, eight influences); influences byte-identical; row-vector composition measured; **shape p95 15.97 against the reference's 1.17**, so the tearing is ours | conjugate the rotation applied to every bone (`q⁻¹`) — rest reproduces either way, so only an animated frame can tell, and a conjugation is what a wrong stored-rotation convention looks like | shape p95 within 1.30 of the reference's 1.17 |
+| Pose | four bugs fixed (slice window, union of bindings, class-7 component position, eight influences); influences byte-identical; conjugation, composition order, duplicate names and `w` rebuild all refuted by measurement; **shape p95 15.97 against the reference's 1.17** | find the bones whose *world* transform tears the mesh: the worst vertices hang on `EarRig_L_Top`/`EarRig_L_Canal`, whose parents are `BM_Head` and the spine | shape p95 within 1.30 of the reference's 1.17 |
 | Viewer | parts composed by depth; render ms and fps from frame one | — | window shows the same frame as the PNG |
 | Writing | store chunk re-encode into existing room, read back exact | write a palette row, swap a copy in, launch | re-read equals written |
 

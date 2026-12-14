@@ -12971,3 +12971,25 @@ Self-consistency at rest is exactly what hides a conjugation: `q` and `q⁻¹` b
 an animated frame tells them apart. The next step is to conjugate the rotation applied to every bone
 (`q⁻¹` for the bind-derived ones, and for tracked ones the same), re-skin, and read the shape p95 against
 the reference's 1.17 — a number, not a picture.
+
+### Four more refutations, and the layout that explains the noise
+
+Each is a number, so none of them is re-tried:
+
+* **Conjugation of every bone's rotation** (`q⁻¹`) — shape p95 17.94 against 15.97. The stored convention
+  is not an inversion.
+* **Clamping a channel whose slot is past `4 × tracks` onto the last track** — removed; the reference
+  ignores those slots as extra data (a block's slot table can run past the tracks: slot 464 exists in a
+  116-track block, and `nslots` in the reference is `max(4·tracks, highest + 4)`). No measurable change
+  here, but the clamp was making extra slots drive bone 115.
+* **Rebuilding `w` from unit length whenever it is stored as zero** — shape p95 24.39 against 15.97, so
+  `w = 0` is sometimes a real half turn. Kept behind `RAGE_QUAT_REBUILD_W`, off by default.
+* **`SKEL_Spine2`'s track** — three class-10 delta curves at slots 304..306 and no fourth component, so
+  the value is `(0.0914, −0.0250, ~0, 0)`; read as stored it is a half turn, read through the unit
+  length it is a 10.6° turn. Which of the two is right is exactly what the rebuild test above decided:
+  as stored, for this clip.
+
+Two layout facts came out of the comparison and are worth keeping: a block is
+**descriptors (`0x20 .. 0x20 + data_off`), then `frames × stride` of per-frame bits, then an eleven-entry
+count table, then eleven slot tables each padded to four entries**, ending at the header's `index_end`;
+and a slot is not a track — slots past `4 × tracks` are extra data, not a bone.

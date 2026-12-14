@@ -400,7 +400,15 @@ fn compose(
     let mut world: Vec<[[f32; 4]; 4]> = vec![[[0.0; 4]; 4]; skeleton.bones.len()];
     let mut moved = 0usize;
     for (index, bone) in skeleton.bones.iter().enumerate() {
+        // A stored rotation and its inverse reproduce the rest pose identically, because the inverse
+        // binds are read the same way. Only an animated frame separates them, so the convention is a
+        // switch and the measurement decides.
         let rotation = rotations.get(&index).copied().unwrap_or(bone.rotation);
+        let rotation = if std::env::var("RAGE_POSE_CONJUGATE").is_ok_and(|v| !v.is_empty()) {
+            [-rotation[0], -rotation[1], -rotation[2], rotation[3]]
+        } else {
+            rotation
+        };
         let translation = translations.get(&index).copied().unwrap_or(bone.translation);
         if rotations.contains_key(&index) || translations.contains_key(&index) {
             moved += 1;

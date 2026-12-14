@@ -438,19 +438,19 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
                 0 => {
                     // Static quaternion: three floats, `w` reconstructed from unit length.
                     let (x, y, z) = (f32_at(pages, cursor)?, f32_at(pages, cursor + 4)?, f32_at(pages, cursor + 8)?);
-                    block.channels.push(Channel::StaticQuaternion { track: track.min(tracks.saturating_sub(1)), x, y, z });
+                    block.channels.push(Channel::StaticQuaternion { track, x, y, z });
                     cursor += 12;
                     block.descriptors += 12;
                 }
                 1 => {
                     let value = [f32_at(pages, cursor)?, f32_at(pages, cursor + 4)?, f32_at(pages, cursor + 8)?];
-                    block.channels.push(Channel::StaticVector { track: track.min(tracks.saturating_sub(1)), value });
+                    block.channels.push(Channel::StaticVector { track, value });
                     cursor += 12;
                     block.descriptors += 12;
                 }
                 2 => {
                     let value = f32_at(pages, cursor)?;
-                    block.channels.push(Channel::StaticFloat { track: track.min(tracks.saturating_sub(1)), value });
+                    block.channels.push(Channel::StaticFloat { track, value });
                     cursor += 4;
                     block.descriptors += 4;
                 }
@@ -458,7 +458,7 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
                     let bits = u32le(pages, cursor)?;
                     let quantum = f32_at(pages, cursor + 4)?;
                     let offset = f32_at(pages, cursor + 8)?;
-                    block.channels.push(Channel::Quantized { track: track.min(tracks.saturating_sub(1)), slot, bits, quantum, offset });
+                    block.channels.push(Channel::Quantized { track, slot, bits, quantum, offset });
                     cursor += 12;
                     block.descriptors += 12;
                 }
@@ -481,21 +481,21 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
                             break;
                         }
                     }
-                    block.channels.push(Channel::Lookup { track: track.min(tracks.saturating_sub(1)), index_bits, value_bits, quantum, offset, table, slot });
+                    block.channels.push(Channel::Lookup { track, index_bits, value_bits, quantum, offset, table, slot });
                     cursor += 20 + lut_dwords * 4;
                     block.descriptors += 20 + lut_dwords * 4;
                 }
                 7 => {
                     // Reconstructed component: the descriptor is empty; the index table names the
                     // missing component.
-                    block.channels.push(Channel::Reconstruct { track: track.min(tracks.saturating_sub(1)), slot });
+                    block.channels.push(Channel::Reconstruct { track, slot });
                 }
                 8 | 9 => {}
                 10 => {
                     // A self-contained curve: decode it at its own length.
                     let total_dwords = u32le(pages, cursor)? as usize;
                     match curve(pages, cursor, frames) {
-                        Some(curve) => block.channels.push(Channel::Delta { track: track.min(tracks.saturating_sub(1)), slot, curve }),
+                        Some(curve) => block.channels.push(Channel::Delta { track, slot, curve }),
                         None => block.undecoded.push((class as u8, total_dwords)),
                     }
                     cursor += total_dwords.saturating_mul(4).max(16);
@@ -802,7 +802,17 @@ impl Block {
     pub fn quaternion(&self, pages: &[u8], frame: usize, tracks: usize, track: usize) -> Option<[f32; 4]> {
         let slots = self.values(pages, frame, tracks);
         let base = track * 4;
-        let components: [f32; 4] = slots.get(base..base + 4)?.try_into().ok()?;
+        let mut components: [f32; 4] = slots.get(base..base + 4)?.try_into().ok()?;
+        // Three stored components and a fourth left at zero: the rotation is the unit quaternion
+        // through those three, and the missing one is rebuilt from the length. Normalising alone
+        // turns `(0.09, -0.03, 0, 0)` into a *half turn*, which is a different rotation by 170
+        // degrees — the shape of every "spine bone turned 180" that showed up in the pose.
+        if components[3] == 0.0 && std::env::var("RAGE_QUAT_REBUILD_W").is_ok_and(|v| !v.is_empty()) {
+            let squared = components[0] * components[0] + components[1] * components[1] + components[2] * components[2];
+            if squared > 1e-12 && squared < 1.0 {
+                components[3] = (1.0 - squared).sqrt();
+            }
+        }
         let length = (components[0] * components[0]
             + components[1] * components[1]
             + components[2] * components[2]

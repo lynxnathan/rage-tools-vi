@@ -104,6 +104,27 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
         }
         println!("  {found} animation header(s) in these pages");
     }
+    if std::env::var("RAGE_ANIM_CHANNELS").is_ok_and(|v| !v.is_empty()) {
+        let blocks = &animation.blocks;
+        let block = blocks.first().expect("a block");
+        let mut by_class: std::collections::BTreeMap<&str, Vec<u16>> = std::collections::BTreeMap::new();
+        for channel in &block.channels {
+            let (kind, slot) = match channel {
+                rage_formats::anim::Channel::StaticQuaternion { track: _, .. } => ("static quat", 0),
+                rage_formats::anim::Channel::StaticVector { .. } => ("static vec3", 0),
+                rage_formats::anim::Channel::StaticFloat { .. } => ("static float", 0),
+                rage_formats::anim::Channel::Quantized { slot, .. } => ("quantised", *slot),
+                rage_formats::anim::Channel::Lookup { slot, .. } => ("lookup", *slot),
+                rage_formats::anim::Channel::Reconstruct { slot, .. } => ("reconstruct", *slot),
+                rage_formats::anim::Channel::Delta { slot, .. } => ("delta", *slot),
+            };
+            by_class.entry(kind).or_default().push(slot);
+        }
+        for (kind, slots) in by_class {
+            let head: Vec<String> = slots.iter().take(12).map(|s| format!("{s}")).collect();
+            println!("  {kind}: {} slot(s), first {head:?}", slots.len());
+        }
+    }
     let kinds: std::collections::BTreeSet<u32> = animation.tracks.iter().map(|track| track.kind).collect();
     println!(
         "animation: {} frames, {:.3}s, {} tracks ({} kinds: {:x?}), {} block(s)",
