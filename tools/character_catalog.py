@@ -51,22 +51,23 @@ def main(argv):
         drawable = part.get("drawable") or part.get("name") or ""
         variants = part.get("variants") or []
         if not variants:
-            rows.append((slot, drawable, "", "", ""))
+            rows.append((slot, drawable, "", "", "", ""))
         for variant in variants:
             tint = variant.get("tint") or {}
             palette = tint.get("palette_name") or tint.get("palette") or ""
             rows_list = tint.get("rows") or []
             rows_text = ",".join(str(r) for r in rows_list) if rows_list else ""
-            rows.append((slot, drawable, str(variant.get("item", "")), palette, rows_text))
+            tag = variant.get("colour_tag") or ""
+            rows.append((slot, drawable, str(variant.get("item", "")), palette, rows_text, tag))
 
     if tsv:
         for row in rows:
             print("\t".join(row))
         return 0
     width = max((len(r[0]) for r in rows), default=8)
-    print(f"{'slot'.ljust(width)}  {'drawable':44}  {'item':9}  {'palette':28}  rows")
-    for slot, drawable, item, palette, rows_text in rows:
-        print(f"{slot.ljust(width)}  {drawable[:44]:44}  {item:9}  {palette[:28]:28}  {rows_text}")
+    print(f"{'slot'.ljust(width)}  {'drawable':44}  {'item':9}  {'palette':28}  {'rows':12}  tag")
+    for slot, drawable, item, palette, rows_text, tag in rows:
+        print(f"{slot.ljust(width)}  {drawable[:44]:44}  {item:9}  {palette[:28]:28}  {rows_text:12}  {tag}")
     print(f"\n{len(rows)} items over {len({r[1] for r in rows})} drawables")
     return 0
 

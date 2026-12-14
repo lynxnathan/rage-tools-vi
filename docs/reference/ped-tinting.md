@@ -175,3 +175,37 @@ Two notes on what the viewer is and is not: it is a **rasterizer preview**, so l
 placeholder (real-time ray tracing is a later stage that will reuse the same scene), and its
 **supersampling is not the game's anti-aliasing** — the title resolves in shaders (temporal and
 upscalers), which is why it carries no MSAA setting at all.
+
+## The bake SixNG ships, ported whole (2026-12-14)
+
+SixNG's `crates/sixng-core/src/pedtint.rs` (fetched from `holdmysocks/SixNG`) is the reference, and
+reading it corrected our own bake:
+
+* **Palette sampling is hardware-direct, not a 2..=55 remap.** `Palette::sample_direct` samples the
+  64-wide palette at `u = G / 255` across the **whole width** (clamp-to-edge bilinear) and converts
+  sRGB → linear per texel. The 2..=55 ramp sampler is for the *shade map* (`R = 255` grey-shade
+  garments); 3-channel tint masks use the direct one.
+* **The blend is in linear RGB, then back to sRGB.** `bake_tint_3row` builds a 256-entry LUT per row
+  (`palette(G, r0)`, plus r1 unless `r1 == 255 || r1 == r0`, plus r2), lerps toward r1 by `R/255` and
+  toward r2 by `B/255`, and writes `linear_to_srgb`.
+* **The colour tag is a word, not a row.** `COLOUR_WORDS` holds 18 words (`black` (28,28,30) …
+  `beige` (212,196,164)); `nearest_word` maps an sRGB colour back to one. SixNG measured row tint 0 at
+  mid shade against the colour tags of 48 K tagged items in `packs.rpf`: **61 %** agree (68 % for
+  `ped_tint_vstation_generic`).
+* **Where the tints live.** A wardrobe item (`f795e8ba`) names a palette by the joaat of its texture
+  name (`5ecf9331`) and three tint bytes (`c4d75d79`, `f4fb3dec`, `ab5d2a85`); the first item in the
+  `TemplateName` (`080eec39`) chain whose bytes are not 255,255,255 (inherit) or 0,0,0 (unset) gives
+  the rows, with `ped_tint_vstation_generic` as the default palette.
+
+`apps/rage-view` now ports `sample_direct`, `bake_tint_3row`, `nearest_word` and `COLOUR_WORDS` into
+`tint.rs` (credited to SixNG). The swatch for the documented triptych rows moves by 1–2 levels:
+
+| rows | ramp sample (old) | hardware direct (ported) |
+|---|---|---|
+| `69,69,69` | `#5e7b3a` (94,123,58) | `#5f7c3c` (95,124,60) |
+| `120,120,120` | `#a23e35` (162,62,53) | `#a34138` (163,65,56) |
+| `180,180,180` | `#1fa0ca` (31,160,202) | `#23a2cb` (35,162,203) |
+
+`rage-view --catalog <tsv> --palette-dir handoff/tint/palettes` prints the swatch and, for tagged
+items, the nearest word: on `player_story000_00`'s 106 tinted-and-tagged items **32 match (30 %)** —
+this character's sample, not SixNG's 48 K corpus.

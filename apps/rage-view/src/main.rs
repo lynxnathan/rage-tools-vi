@@ -336,6 +336,8 @@ fn main() {
         let mut current = String::new();
         let mut items = 0usize;
         let mut tinted = 0usize;
+        let mut tagged = 0usize;
+        let mut agreed = 0usize;
         for line in listing.lines() {
             let fields: Vec<&str> = line.split('\t').collect();
             if fields.len() < 3 {
@@ -348,6 +350,8 @@ fn main() {
             items += 1;
             let palette = fields.get(3).copied().unwrap_or("");
             let rows = fields.get(4).copied().unwrap_or("");
+            let tag = fields.get(5).copied().unwrap_or("").trim();
+            let mut swatch_colour: Option<[u8; 3]> = None;
             let swatch = if !palette.is_empty() && !rows.is_empty() && !catalog_palettes.is_empty() {
                 let values: Vec<u8> = rows.split(',').filter_map(|v| v.trim().parse().ok()).collect();
                 match (palette_image(palette, &catalog_palettes), values.len() == 3) {
@@ -362,6 +366,7 @@ fn main() {
                             layer: 0,
                         };
                         let swatch = tint.swatch(0);
+                        swatch_colour = Some(swatch);
                         format!("  #{:02x}{:02x}{:02x}", swatch[0], swatch[1], swatch[2])
                     }
                     _ => "  (palette not in the catalog)".to_string(),
@@ -369,12 +374,20 @@ fn main() {
             } else {
                 String::new()
             };
+            if let (Some(colour), true) = (swatch_colour, !tag.is_empty()) {
+                tagged += 1;
+                let nearest = rage_view::tint::nearest_word(colour);
+                if nearest == tag {
+                    agreed += 1;
+                }
+            }
             println!(
-                "  {:44} {:9} {:28} {:12}{}",
+                "  {:44} {:9} {:28} {:12} {:8} {}",
                 fields[1],
                 fields[2],
                 palette,
                 rows,
+                tag,
                 swatch
             );
         }
@@ -382,6 +395,12 @@ fn main() {
             println!("\n{items} items listed from {path}");
         } else {
             println!("\n{items} items listed from {path}, {tinted} with a palette and rows, swatch printed");
+            if tagged > 0 {
+                println!(
+                    "swatch nearest colour word matches the colour tag on {agreed} of {tagged} tinted tagged items ({:.0} %)",
+                    100.0 * agreed as f32 / tagged as f32
+                );
+            }
         }
         return;
     }

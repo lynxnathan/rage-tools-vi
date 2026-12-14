@@ -8,7 +8,7 @@ One screen. A session opens here, reads the row that is unfinished, and runs the
 | Drawables → meshes | 8 meshes · 35,207 v · 42,745 tri on the test dictionary | — | 0 dropped triangles |
 | Materials, texture slots | 37 bound slots over 2 shaders | — | keys resolve in a store |
 | Stores, block formats | 3 textures byte-identical to the reference extractor | — | re-decode equals reference |
-| Tint palettes | 21 palettes; window steps palettes (`P`) through `--palette-dir`; scene palette-by-name bakes byte-identical to `--tint-palette`; row 69 of `ped_tint_vstation_generic` = `#5e7b3a` (olive) | find the preset → rows table so the 205 untinted items (and the hoodie's olive) bake from their tag | baked colour matches the item's tag |
+| Tint palettes | 21 palettes; SixNG's `sample_direct`/`bake_tint_3row` ported (linear RGB, u = G over the full width, sRGB out); swatch row 69 = `#5f7c3c`; tag word matches swatch on 32 of 106 tinted tagged items (30 %) | read the wardrobe items (`f795e8ba`) in `packs.rpf` for the 205 untinted items (tint bytes `c4d75d79`/`f4fb3dec`/`ab5d2a85`, `TemplateName` chain) | baked colour matches the item's tag (SixNG: 61 % over 48 K tagged items) |
 | Skeletons, palette join | 596 bones, bind 7.03e-6; hoodie 132 body + 9 own + 69 extras, rest 1.22e-6 | — | rest check < 1e-5 |
 | Clip dictionaries | 400 dicts · 2,826 clips · 7,824/7,824 slices at their duration | — | slice duration equals clip duration |
 | Animation channels | 116 tracks · descriptors 14,732/14,732 · class-10 gap 0 quanta | — | descriptors == `data_off`; anchors exact |

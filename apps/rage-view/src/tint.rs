@@ -7,24 +7,44 @@
 
 use crate::render::Image;
 
-/// Where a row's colour ramp starts and ends inside the palette.
-const RAMP: (usize, usize) = (2, 55);
+fn srgb_to_linear(v: u8) -> f32 {
+    let c = f32::from(v) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
 
-/// One palette texel at `(row, shade)`, sampled with clamping inside the ramp.
-fn sample(palette: &Image, row: u8, shade: u8) -> [f32; 3] {
+fn linear_to_srgb(v: f32) -> u8 {
+    let c = v.clamp(0.0, 1.0);
+    let s = if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    };
+    (s.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+/// One palette texel at `(row, u)` sampled the way the hardware samples the palette:
+/// direct `u` across the full palette width, clamp-to-edge bilinear, in linear RGB.
+///
+/// Ported from SixNG `pedtint::Palette::sample_direct` (GPL-3.0, credited in CREDITS.md):
+/// the game samples the palette as an sRGB texture at `u = G` with no `2..=55` remapping.
+pub fn sample_direct(palette: &Image, row: u8, shade: u8) -> [f32; 3] {
     if palette.width == 0 || palette.height == 0 {
         return [1.0; 3];
     }
     let y = usize::from(row).min(palette.height as usize - 1);
-    let (from, to) = RAMP;
-    let x = from as f32 + f32::from(shade) * (to - from) as f32 / 255.0;
+    let u = f32::from(shade) / 255.0;
+    let x = (u * palette.width as f32 - 0.5).clamp(0.0, (palette.width - 1) as f32);
     let x0 = x.floor() as usize;
-    let x1 = (x0 + 1).min(to);
+    let x1 = (x0 + 1).min(palette.width as usize - 1);
     let weight = x - x0 as f32;
     let at = |x: usize| -> [f32; 3] {
-        let offset = (y * palette.width as usize + x.min(palette.width as usize - 1)) * 4;
+        let offset = (y * palette.width as usize + x) * 4;
         match palette.rgba.get(offset..offset + 4) {
-            Some(px) => [px[0] as f32 / 255.0, px[1] as f32 / 255.0, px[2] as f32 / 255.0],
+            Some(px) => [srgb_to_linear(px[0]), srgb_to_linear(px[1]), srgb_to_linear(px[2])],
             None => [1.0; 3],
         }
     };
@@ -32,37 +52,78 @@ fn sample(palette: &Image, row: u8, shade: u8) -> [f32; 3] {
     [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * weight)
 }
 
-/// The mask, coloured by the palette's three rows.
+/// The mask, coloured by the palette's three rows, the way `PS_DeferredPedTexturedNC` does it:
+/// linear RGB, `col = palette(G, r0)`, lerp toward `palette(G, r1)` by R, toward `palette(G, r2)`
+/// by B, then back to sRGB. Ported from SixNG `pedtint::bake_tint_3row`.
 pub fn bake(mask: &Image, palette: &Image, rows: [u8; 3]) -> Image {
     let mut out = Image { width: mask.width, height: mask.height, rgba: vec![255; mask.rgba.len()] };
-    for (index, texel) in mask.rgba.chunks_exact(4).enumerate() {
-        let (r, g, b) = (texel[0], texel[1], texel[2]);
-        // A row of 255 means the item stores no colour on that layer.
-        if rows[0] == 255 {
-            out.rgba[index * 4..index * 4 + 3].copy_from_slice(&[r, g, b]);
-            continue;
+    if rows[0] == 255 {
+        for (index, texel) in mask.rgba.chunks_exact(4).enumerate() {
+            out.rgba[index * 4..index * 4 + 4].copy_from_slice(&[texel[0], texel[1], texel[2], texel[3]]);
         }
-        let mut colour = sample(palette, rows[0], g);
-        if rows[1] != 255 && rows[1] != rows[0] {
-            let weight = f32::from(r) / 255.0;
-            let toward = sample(palette, rows[1], g);
+        return out;
+    }
+    let lut = |row: u8| -> Vec<[f32; 3]> { (0..=255u8).map(|g| sample_direct(palette, row, g)).collect() };
+    let lut0 = lut(rows[0]);
+    let lut1 = (rows[1] != 255 && rows[1] != rows[0]).then(|| lut(rows[1]));
+    let lut2 = (rows[2] != 255).then(|| lut(rows[2]));
+    for (index, texel) in mask.rgba.chunks_exact(4).enumerate() {
+        let g = usize::from(texel[1]);
+        let mut colour = lut0[g];
+        if let Some(toward) = &lut1 {
+            let weight = f32::from(texel[0]) / 255.0;
             for k in 0..3 {
-                colour[k] += (toward[k] - colour[k]) * weight;
+                colour[k] += (toward[g][k] - colour[k]) * weight;
             }
         }
-        if rows[2] != 255 {
-            let weight = f32::from(b) / 255.0;
-            let toward = sample(palette, rows[2], g);
+        if let Some(toward) = &lut2 {
+            let weight = f32::from(texel[2]) / 255.0;
             for k in 0..3 {
-                colour[k] += (toward[k] - colour[k]) * weight;
+                colour[k] += (toward[g][k] - colour[k]) * weight;
             }
         }
         for k in 0..3 {
-            out.rgba[index * 4 + k] = (colour[k].clamp(0.0, 1.0) * 255.0).round() as u8;
+            out.rgba[index * 4 + k] = linear_to_srgb(colour[k]);
         }
         out.rgba[index * 4 + 3] = texel[3];
     }
     out
+}
+
+/// The colour words an item's colour tag uses, with the sRGB colour each names:
+/// SixNG `pedtint::COLOUR_WORDS`.
+pub const COLOUR_WORDS: &[(&str, [u8; 3])] = &[
+    ("black", [28, 28, 30]),
+    ("blue", [52, 84, 150]),
+    ("white", [235, 235, 232]),
+    ("brown", [104, 72, 48]),
+    ("gold", [201, 162, 74]),
+    ("grey", [128, 130, 133]),
+    ("khaki", [176, 158, 116]),
+    ("red", [170, 36, 40]),
+    ("silver", [186, 188, 192]),
+    ("navy", [30, 42, 84]),
+    ("pink", [224, 140, 168]),
+    ("green", [56, 118, 70]),
+    ("purple", [110, 62, 140]),
+    ("olive", [98, 104, 58]),
+    ("yellow", [224, 196, 64]),
+    ("orange", [220, 120, 40]),
+    ("cream", [236, 226, 198]),
+    ("beige", [212, 196, 164]),
+];
+
+/// The colour word nearest to an sRGB colour: SixNG `pedtint::nearest_word`.
+pub fn nearest_word(colour: [u8; 3]) -> &'static str {
+    COLOUR_WORDS
+        .iter()
+        .min_by_key(|(_, word)| {
+            (0..3)
+                .map(|k| (i32::from(word[k]) - i32::from(colour[k])).pow(2))
+                .sum::<i32>()
+        })
+        .map(|(name, _)| *name)
+        .unwrap_or("grey")
 }
 
 /// Reads a palette PNG.
@@ -129,8 +190,8 @@ impl Tint {
     /// The colour a layer currently resolves to, for the title bar.
     pub fn swatch(&self, layer: usize) -> [u8; 3] {
         let row = self.rows[layer.min(2)];
-        let colour = sample(&self.palette, row, 128);
-        [0, 1, 2].map(|k| (colour[k].clamp(0.0, 1.0) * 255.0).round() as u8)
+        let colour = sample_direct(&self.palette, row, 128);
+        [0, 1, 2].map(|k| linear_to_srgb(colour[k]))
     }
 
     pub fn rows_text(&self) -> String {
