@@ -39,6 +39,25 @@ pub fn run(
     let Some(block) = animation.blocks.first() else {
         return Err(std::io::Error::other("that animation has no sequence block"));
     };
+    // The ported decoder's view of the same clip: union over bindings, windows, mover, facial.
+    let port_tracks = if std::env::var("RAGE_POSE_NO_CLIP").is_ok_and(|v| !v.is_empty()) {
+        Vec::new()
+    } else {
+        match rage_formats::anim_sixng::ClipDictionary::parse(&clip_pages)
+            .ok()
+            .and_then(|dictionary| rage_formats::anim_sixng::tracks_of(&dictionary, None))
+        {
+            Some(tracks) => {
+                println!("ported decoder: {} track(s) over the clip's bindings", tracks.len());
+                tracks
+            }
+            None => {
+                println!("ported decoder: that dictionary did not parse; using this crate's own reader");
+                Vec::new()
+            }
+        }
+    };
+
     // A pose with no clips at all: the rest pose, whose ground truth is the mesh itself.
     let pieces = if std::env::var("RAGE_POSE_NO_CLIP").is_ok_and(|v| !v.is_empty()) {
         Vec::new()
@@ -274,7 +293,11 @@ pub fn run(
             let seconds = frame as f32 * clip.duration / (window.saturating_sub(1).max(1)) as f32;
             // Quaternion sign continuity: a reconstructed or delta-coded component can flip
             // hemispheres between frames, which is a 360° snap for one frame if it is not corrected.
-            let posed = rage_formats::skin::animate_clip(&skeleton, &pieces, &clip_pages, seconds);
+            let posed = if std::env::var("RAGE_POSE_OWN_DECODER").is_ok_and(|v| !v.is_empty()) {
+                rage_formats::skin::animate_clip(&skeleton, &pieces, &clip_pages, seconds)
+            } else {
+                rage_formats::skin::animate_tracks(&skeleton, &port_tracks, seconds)
+            };
             let positions = rage_formats::skin::skin_with(&skeleton, &binding, &part.mesh, &posed.world);
             let mut travelled = 0.0f32;
             let mut finite = true;

@@ -13,6 +13,7 @@ name = "rage-formats"
 path = "src/main.rs"
 
 [dependencies]
+anyhow = "1"
 flate2 = "1"
 # A stronger deflate than flate2's level 9. The stores' chunks are packed tightly, so re-encoding a
 # page in place only fits if the compressor is at least as good as the one that wrote it.

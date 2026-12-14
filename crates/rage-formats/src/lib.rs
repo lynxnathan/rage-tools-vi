@@ -10,6 +10,7 @@
 //! scene, `rage-scene` carries it, and the viewer draws it.
 
 pub mod anim;
+pub mod anim_sixng;
 pub mod block;
 pub mod drawable;
 pub mod material;

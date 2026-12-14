@@ -173,6 +173,46 @@ pub struct Animated {
     pub angles: Vec<f32>,
 }
 
+/// Applies a clip's tracks — as the ported decoder hands them over — to a skeleton at `seconds`.
+///
+/// The tracks are already unioned over the clip's bindings and mapped onto the clip's timeline, so this
+/// only resolves bone hashes, samples, and composes.
+pub fn animate_tracks(
+    skeleton: &Skeleton,
+    tracks: &[crate::anim_sixng::ClipTrack],
+    seconds: f32,
+) -> Animated {
+    const BONE_ROTATION: u32 = 0x98E1_750C;
+    const BONE_TRANSLATION: u32 = 0xF791_A95F;
+    let mut bone_of = std::collections::HashMap::with_capacity(skeleton.bones.len());
+    for bone in &skeleton.bones {
+        bone_of.entry(bone.name_hash).or_insert(usize::from(bone.index));
+    }
+    let mut rotations: std::collections::HashMap<usize, [f32; 4]> = std::collections::HashMap::new();
+    let mut translations: std::collections::HashMap<usize, [f32; 3]> = std::collections::HashMap::new();
+    let mut orphan_tracks = 0usize;
+    for track in tracks {
+        if track.bone == 0 {
+            continue;
+        }
+        let Some(&bone) = bone_of.get(&track.bone) else {
+            orphan_tracks += 1;
+            continue;
+        };
+        let value = crate::anim_sixng::sample(track, seconds);
+        match track.kind {
+            BONE_ROTATION => {
+                rotations.insert(bone, value);
+            }
+            BONE_TRANSLATION => {
+                translations.insert(bone, [value[0], value[1], value[2]]);
+            }
+            _ => {}
+        }
+    }
+    compose(skeleton, rotations, translations, orphan_tracks)
+}
+
 /// Applies a clip's tracks to a skeleton at `seconds` of clip time.
 ///
 /// Every binding of the clip contributes the tracks its window covers, and the first binding to name

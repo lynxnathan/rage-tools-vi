@@ -13317,3 +13317,28 @@ wrong while its pose is not, and the inverse binds are what to read next.
 
 Everything else about this seam is now known to match, which is why the next step is that one measurement
 and not another hypothesis.
+
+## SixNG's decoder ported whole (2026-12-13)
+
+`crates/rage-formats/src/anim_sixng.rs` is SixNG's `anim.rs` core taken as one unit — the clip dictionary,
+clip, binding, animation, block, channel and `clip_tracks` model, lines 1–994 of theirs — with its three
+`crate::` dependencies replaced by ours (`crate::joaat`, a local `FACIAL_TRANSLATION`) and nothing else
+altered. `tracks_of` and `sample` are the only additions, and `skin::animate_tracks` consumes them.
+
+The result is the measurement that ends a long thread:
+
+| | our reader | the ported decoder |
+|---|---|---|
+| tracks over the clip's bindings | 160 | **145** |
+| orphan tracks against a 596-bone fragment | 16 | **5** |
+| local rotations against the reference, conjugated | median 1.7°, 60 of 109 within 5° | **median 0.0°, 109 of 109 within 5°** |
+
+**Every animated joint's local rotation now equals the reference's.** The animation decode is settled, by
+substitution rather than by argument: the port produces exactly what the reference produces.
+
+That moves the whole remaining error into the skeleton and the skinning, where the earlier evidence already
+points: influences byte-identical, rest exact, and yet the posed mesh differs (shape median 34.5 mm, p95
+1.04 m against the reference's 1.17). With the rotations now identical, only three things can carry that
+difference — the palette-to-bone join (checked by hash), the inverse binds, and the parent chain. The next
+measurement is the one that was never made: our composed joint **world positions** at clip time 0 against the
+reference's, joint by joint.
