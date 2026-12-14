@@ -219,9 +219,11 @@ pub fn render(corners: &[Corner], paint: &Paint, camera: Camera, width: u32, hei
             continue;
         }
         let minimum_x = screen.iter().map(|p| p.x).fold(f32::INFINITY, f32::min).max(0.0).floor() as i64;
-        let maximum_x = screen.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max).min(w as f32 - 0.001).ceil() as i64;
+        // `ceil` of `h - 0.001` is `h`, one row past the buffer: a triangle touching the bottom edge
+        // indexed out of range and took the window down. The last addressable pixel is `h - 1`.
+        let maximum_x = screen.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max).min((w.saturating_sub(1)) as f32) as i64;
         let minimum_y = screen.iter().map(|p| p.y).fold(f32::INFINITY, f32::min).max(0.0).floor() as i64;
-        let maximum_y = screen.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max).min(h as f32 - 0.001).ceil() as i64;
+        let maximum_y = screen.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max).min((h.saturating_sub(1)) as f32) as i64;
 
         for y in minimum_y..=maximum_y {
             for x in minimum_x..=maximum_x {
