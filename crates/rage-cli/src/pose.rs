@@ -243,7 +243,10 @@ pub fn run(
         // cloth would stay where it was while the limb moved out of it. Place each one on the bound
         // bone whose weighted vertices sit nearest: the cloth then rides the limb it hangs from, which
         // is what the game's cloth bones do with a hierarchy we do not have here.
-        if std::env::var("RAGE_NO_NEAREST_BONE").is_err() {
+        // Measured: no palette bone of a garment is animated by this clip, so a part is rigid with its
+        // ancestors unless the mapping puts its vertices on bones from different branches — which is
+        // what sheared the panels. The mapping is opt-in now.
+        if std::env::var("RAGE_NEAREST_BONE").is_ok() {
             let entries = part.palette.len();
             let mut sum = vec![[0.0f64; 3]; entries];
             let mut weight = vec![0.0f64; entries];
@@ -392,6 +395,11 @@ pub fn run(
                     .take(200)
                     .collect();
                 println!("  palette all: {}", missing.join(" "));
+            }
+            {
+                let animated: std::collections::HashSet<u32> = port_tracks.iter().map(|t| t.bone).collect();
+                let hits = part.palette.iter().filter(|hash| animated.contains(hash)).count();
+                println!("  animated: {hits} of {} palette bone(s) are driven by this clip", part.palette.len());
             }
             println!(
                 "  palette: {} entries, {resolved} bound, {} unresolved; weight off the skeleton {:.1}% of {total}",

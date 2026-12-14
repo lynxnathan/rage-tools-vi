@@ -113,7 +113,9 @@ pub fn check_rest(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh) -> RestCh
                 }
             }
         }
-        let nearest_bone = {
+        let nearest_bone = if std::env::var("RAGE_NO_VERTEX_FALLBACK").is_ok() {
+            None
+        } else {
             let mut best: Option<(f32, usize)> = None;
             for (bone, at) in positions.iter().enumerate() {
                 if at[0] == f32::MAX {
