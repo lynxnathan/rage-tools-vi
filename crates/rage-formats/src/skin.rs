@@ -155,3 +155,155 @@ pub fn check_rest(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh) -> RestCh
     }
     check
 }
+
+/// What a clip does to a skeleton at one frame.
+pub struct Animated {
+    /// Every bone's world transform with the clip's tracks applied.
+    pub world: Vec<[[f32; 4]; 4]>,
+    /// Bones the clip moved.
+    pub moved: usize,
+    /// Tracks whose bone hash names no bone in this skeleton.
+    pub orphan_tracks: usize,
+}
+
+/// Applies an animation's tracks to a skeleton at `frame`.
+///
+/// A track's bone hash names the bone; its kind names which part of the local transform to replace
+/// (`bonerotation`, `bonetranslation`); the rest of the local transform is the skeleton's own bind
+/// value. Everything else that has to happen — parent composition — is the same as at rest, which is
+/// why this reuses the skeleton's own convention rather than introducing a second one.
+pub fn animate(
+    skeleton: &Skeleton,
+    animation: &crate::anim::Animation,
+    block: &crate::anim::Block,
+    pages: &[u8],
+    frame: usize,
+) -> Animated {
+    const BONE_ROTATION: u32 = 0x98E1_750C;
+    const BONE_TRANSLATION: u32 = 0xF791_A95F;
+    let mut bone_of = std::collections::HashMap::with_capacity(skeleton.bones.len());
+    for bone in &skeleton.bones {
+        bone_of.entry(bone.name_hash).or_insert(usize::from(bone.index));
+    }
+    let mut rotations: std::collections::HashMap<usize, [f32; 4]> = std::collections::HashMap::new();
+    let mut translations: std::collections::HashMap<usize, [f32; 3]> = std::collections::HashMap::new();
+    let mut orphan_tracks = 0usize;
+    for (index, track) in animation.tracks.iter().enumerate() {
+        let Some(&bone) = bone_of.get(&track.bone) else {
+            orphan_tracks += 1;
+            continue;
+        };
+        match track.kind {
+            BONE_ROTATION => {
+                if let Some(quaternion) = block.quaternion(pages, frame, animation.tracks.len(), index) {
+                    rotations.insert(bone, quaternion);
+                }
+            }
+            BONE_TRANSLATION => {
+                let slots = block.values(pages, frame, animation.tracks.len());
+                let base = index * 4;
+                if base + 3 <= slots.len() {
+                    translations.insert(bone, [slots[base], slots[base + 1], slots[base + 2]]);
+                }
+            }
+            _ => {}
+        }
+    }
+    let multiply = |a: [[f32; 4]; 4], b: [[f32; 4]; 4]| -> [[f32; 4]; 4] {
+        let mut out = [[0.0f32; 4]; 4];
+        for (row, line) in out.iter_mut().enumerate() {
+            for (column, cell) in line.iter_mut().enumerate() {
+                *cell = (0..4).map(|k| a[row][k] * b[k][column]).sum();
+            }
+        }
+        out
+    };
+    let mut world: Vec<[[f32; 4]; 4]> = vec![[[0.0; 4]; 4]; skeleton.bones.len()];
+    let mut moved = 0usize;
+    for (index, bone) in skeleton.bones.iter().enumerate() {
+        let rotation = rotations.get(&index).copied().unwrap_or(bone.rotation);
+        let translation = translations.get(&index).copied().unwrap_or(bone.translation);
+        if rotations.contains_key(&index) || translations.contains_key(&index) {
+            moved += 1;
+        }
+        let [x, y, z, w] = rotation;
+        let (xx, yy, zz) = (x * x, y * y, z * z);
+        let (xy, xz, yz) = (x * y, x * z, y * z);
+        let (wx, wy, wz) = (w * x, w * y, w * z);
+        let scale = bone.scale;
+        let own = [
+            [(1.0 - 2.0 * (yy + zz)) * scale[0], 2.0 * (xy + wz) * scale[0], 2.0 * (xz - wy) * scale[0], 0.0],
+            [2.0 * (xy - wz) * scale[1], (1.0 - 2.0 * (xx + zz)) * scale[1], 2.0 * (yz + wx) * scale[1], 0.0],
+            [2.0 * (xz + wy) * scale[2], 2.0 * (yz - wx) * scale[2], (1.0 - 2.0 * (xx + yy)) * scale[2], 0.0],
+            [translation[0], translation[1], translation[2], 1.0],
+        ];
+        world[index] = match bone.parent.and_then(|parent| world.get(usize::from(parent)).copied()) {
+            Some(parent) if bone.parent.map(usize::from) != Some(index) => multiply(own, parent),
+            _ => own,
+        };
+    }
+    Animated { world, moved, orphan_tracks }
+}
+
+/// Skins a mesh through a posed skeleton: the same join as [`check_rest`], with the clip's matrices.
+pub fn skin_with(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh, posed: &[([[f32; 4]; 4])]) -> Vec<[f32; 3]> {
+    let identity = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+    let multiply = |a: [[f32; 4]; 4], b: [[f32; 4]; 4]| -> [[f32; 4]; 4] {
+        let mut out = [[0.0f32; 4]; 4];
+        for (row, line) in out.iter_mut().enumerate() {
+            for (column, cell) in line.iter_mut().enumerate() {
+                *cell = (0..4).map(|k| a[row][k] * b[k][column]).sum();
+            }
+        }
+        out
+    };
+    let mut out = Vec::with_capacity(mesh.positions.len());
+    for (index, position) in mesh.positions.iter().enumerate() {
+        let mut skinned = [0.0f32; 3];
+        let mut total = 0.0f32;
+        for corner in 0..4 {
+            let weight = f32::from(*mesh.weights.get(index).and_then(|w| w.get(corner)).unwrap_or(&0)) / 255.0;
+            if weight == 0.0 {
+                continue;
+            }
+            let palette_index = usize::from(*mesh.joints.get(index).and_then(|j| j.get(corner)).unwrap_or(&0));
+            let matrix = match binding.joints.get(palette_index).copied().flatten() {
+                Some(joint) => {
+                    let bone = usize::from(joint);
+                    let flat = skeleton.inverse_bind.get(bone).copied().unwrap_or([
+                        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                    ]);
+                    let inverse = [
+                        [flat[0], flat[1], flat[2], flat[3]],
+                        [flat[4], flat[5], flat[6], flat[7]],
+                        [flat[8], flat[9], flat[10], flat[11]],
+                        [flat[12], flat[13], flat[14], flat[15]],
+                    ];
+                    match posed.get(bone) {
+                        Some(world) => multiply(*world, inverse),
+                        None => identity,
+                    }
+                }
+                None => identity,
+            };
+            let transformed = [
+                position[0] * matrix[0][0] + position[1] * matrix[1][0] + position[2] * matrix[2][0] + matrix[3][0],
+                position[0] * matrix[0][1] + position[1] * matrix[1][1] + position[2] * matrix[2][1] + matrix[3][1],
+                position[0] * matrix[0][2] + position[1] * matrix[1][2] + position[2] * matrix[2][2] + matrix[3][2],
+            ];
+            for axis in 0..3 {
+                skinned[axis] += transformed[axis] * weight;
+            }
+            total += weight;
+        }
+        if total > 0.0 {
+            for axis in 0..3 {
+                skinned[axis] /= total;
+            }
+        } else {
+            skinned = *position;
+        }
+        out.push(skinned);
+    }
+    out
+}

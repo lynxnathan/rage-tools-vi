@@ -12750,3 +12750,28 @@ Unit length to 1.2e-7 and real motion between frames, so the values are rotation
 next step is the pose: a track's bone hash names the bone, its kind names which local transform to
 replace, and the rest-pose composition (`own × parent`) plus `skin::bind`'s join turn the values into
 moved vertices.
+
+### First posed frames: the motion is real and the mesh explodes — class 7 is missing
+
+`rage pose` runs the whole chain (clip → animation → channels → track values → skeleton world →
+skinned vertices → OBJ). Numbers looked plausible: 67 bones moved, 20 tracks naming no bone in this
+skeleton, vertices travelling 1.0–1.5 m, everything finite. The picture says otherwise —
+`handoff/meshes/pose-first-attempt-wrong.png`, four frames, shredded:
+
+```
+frame 0:   67 bones moved, travel 1.33 m
+frame 40:  67 bones moved, travel 1.04 m
+frame 80:  67 bones moved, travel 1.33 m
+frame 120: 67 bones moved, travel 1.49 m
+```
+
+A hoodie's sleeve does not move 1.3 m, and the mesh is folded through itself. The cause is the one
+piece still missing from the value assembly: **class 7**. A rotation track that stores three components
+and relies on the fourth being *reconstructed* (`w = √(1 − x² − y² − z²)`, inserted at `slot % 4`, then
+normalised) is read here as four components with `w = 0` — a 180° rotation about whatever axis the three
+values describe, applied to every such bone, every frame. That is exactly what a shredded skinned mesh
+looks like.
+
+Two fixes, in order: reconstruct the class-7 component before normalising; then carry quaternion sign
+continuity across frames (dot with the previous frame, negate when negative), because a delta curve on a
+reconstructed component can flip hemispheres and put a one-frame snap into an otherwise smooth motion.

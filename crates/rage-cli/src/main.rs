@@ -5,7 +5,7 @@
 
 mod scan;
 
-use rage_cli::{animreport, clips, hashscan, patchstream, resource, skelscan};
+use rage_cli::{animreport, clips, hashscan, patchstream, pose, resource, skelscan};
 
 use std::env;
 
@@ -43,6 +43,29 @@ fn main() {
                 std::path::Path::new(&args[5]),
             ) {
                 eprintln!("rage resource: {error}");
+                std::process::exit(1);
+            }
+        }
+        Some("pose") if args.len() >= 10 => {
+            let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
+            let dictionary = u64::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("dictionary offset");
+            let clip: usize = args[4].parse().expect("clip index");
+            let frames: Vec<usize> = args[5].split(',').filter_map(|v| v.trim().parse().ok()).collect();
+            let skeleton_blob = std::path::PathBuf::from(&args[6]);
+            let drawable = usize::from_str_radix(args[9].trim_start_matches("0x"), 16).expect("drawable offset");
+            if let Err(error) = pose::run(
+                std::path::Path::new(&args[1]),
+                &ranges,
+                dictionary,
+                clip,
+                &frames,
+                std::path::Path::new(&args[7]),
+                std::path::Path::new(&args[8]),
+                drawable,
+                &skeleton_blob,
+                std::path::Path::new("/tmp/pose"),
+            ) {
+                eprintln!("rage pose: {error}");
                 std::process::exit(1);
             }
         }

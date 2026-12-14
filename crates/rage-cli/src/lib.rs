@@ -8,5 +8,6 @@ pub mod animreport;
 pub mod clips;
 pub mod hashscan;
 pub mod patchstream;
+pub mod pose;
 pub mod resource;
 pub mod skelscan;

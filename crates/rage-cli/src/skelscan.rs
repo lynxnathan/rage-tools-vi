@@ -39,9 +39,12 @@ pub fn read(archive: &std::path::Path, ranges: &str, start: u64) -> Option<rage_
     let index = stored.iter().position(|stream| stream.start == start)?;
     let mut file = std::fs::File::open(archive).ok()?;
     let mut blob = Vec::new();
+    // Grow the run until the header's tables fit: a fragment's skeleton can reach several streams
+    // past the one it starts in, so stopping at the first header that merely *looks* like one finds
+    // nothing when its record table is still ahead.
     for stream in stored.iter().skip(index).take(8) {
         blob.extend_from_slice(&rage_rpf::decode_stream_in(&mut file, stream.start, stream.end).ok()?);
-        if rage_formats::skeleton::find(&blob).is_some() {
+        if rage_formats::skeleton::find(&blob).is_some() && rage_formats::skeleton::looks_like(&blob[rage_formats::skeleton::find(&blob).unwrap()..]) {
             break;
         }
     }
