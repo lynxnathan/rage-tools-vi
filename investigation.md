@@ -13962,3 +13962,15 @@ offset = v >> 20):
   the previous look. The tee-only dial resolves (hoodie drawn); the bottom change poisons it.
 * Open: why a bottom item with template state `0x44e21c90` fails where the same state worked on the
   tee, and where the fallback look comes from (maybe the outfit-list resource, not this wardrobe).
+
+### The outfit list for `player_story000_00` (PSO at packs.rpf@11cfbf000)
+
+`sixng pso packs` decoded 586 PSO files; one (`11cfbf000.json`, 3 struct groups) holds the variation
+lists: map `78262a67` with 4096 model entries, each a list of `a5ea6310` items
+{`fc7eaa76` variation id, `fee182a6` outfit type, `3cba3fe6` Scale, `548de055` flag (bool),
+`7b250976`}. Model hash `joaat("player_story000_00") = 0xe472b687` → **272 items**, all scale
+`0.942`; exactly **one** has the bool True — the first, variation `0xd67acc2d` (outfit 0, label
+"tanktop cropped, shorts jeans, bra balcony"). The variation on screen, `0xaf8363` ("pants jeans,
+tshirt crop, bra balcony"), is item **index 238**, bool False, outfit type `0x2fbf...` = `0x2fbf...`
+(801164204). So the worn outfit is not the "listed" one; the game must pick it from elsewhere (the
+save/script), and this PSO only names variations/types/scales.
