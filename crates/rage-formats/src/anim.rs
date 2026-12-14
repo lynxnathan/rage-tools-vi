@@ -214,7 +214,7 @@ pub enum Channel {
     /// Class 7: a quaternion component reconstructed from the three stored ones, then normalised.
     Reconstruct { track: usize, slot: u16 },
     /// Class 10: a self-contained second-order delta curve, one value per frame.
-    Delta { track: usize, curve: Curve },
+    Delta { track: usize, slot: u16, curve: Curve },
 }
 
 impl Channel {
@@ -435,7 +435,7 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
                     // A self-contained curve: decode it at its own length.
                     let total_dwords = u32le(pages, cursor)? as usize;
                     match curve(pages, cursor, frames) {
-                        Some(curve) => block.channels.push(Channel::Delta { track: track.min(tracks.saturating_sub(1)), curve }),
+                        Some(curve) => block.channels.push(Channel::Delta { track: track.min(tracks.saturating_sub(1)), slot, curve }),
                         None => block.undecoded.push((class as u8, total_dwords)),
                     }
                     cursor += total_dwords.saturating_mul(4).max(16);
@@ -612,4 +612,110 @@ pub fn curve(pages: &[u8], at: usize, frames: u16) -> Option<Curve> {
         quantum,
         offset,
     })
+}
+
+impl Block {
+    /// Every slot's value at `frame`: four slots per track, in track order.
+    ///
+    /// The per-frame bitstream holds, for each frame, the class-4 fields in descriptor order (that is
+    /// `bits_per_frame` bits) and then the class-5 index fields. Everything else — static values,
+    /// reconstructed components and the class-10 curves — is known without the bitstream.
+    pub fn values(&self, pages: &[u8], frame: usize, tracks: usize) -> Vec<f32> {
+        let mut slots = vec![0.0f32; tracks * 4];
+        let mut needs_index: Vec<usize> = Vec::new();
+        // Static and curve channels first: they do not touch the bitstream.
+        for channel in &self.channels {
+            match channel {
+                Channel::StaticQuaternion { track, x, y, z } => {
+                    let base = track * 4;
+                    let w = (1.0 - x * x - y * y - z * z).max(0.0).sqrt();
+                    if base + 3 < slots.len() {
+                        slots[base] = *x;
+                        slots[base + 1] = *y;
+                        slots[base + 2] = *z;
+                        slots[base + 3] = w;
+                    }
+                }
+                Channel::StaticVector { track, value } => {
+                    let base = track * 4;
+                    for (index, component) in value.iter().enumerate() {
+                        if base + index < slots.len() {
+                            slots[base + index] = *component;
+                        }
+                    }
+                }
+                Channel::StaticFloat { track, value } => {
+                    if track * 4 < slots.len() {
+                        slots[track * 4] = *value;
+                    }
+                }
+                Channel::Delta { slot, curve, .. } => {
+                    if let Some(value) = curve.values.get(frame) {
+                        let index = usize::from(*slot);
+                        if index < slots.len() {
+                            slots[index] = *value;
+                        }
+                    }
+                }
+                Channel::Lookup { slot, .. } => needs_index.push(usize::from(*slot)),
+                _ => {}
+            }
+        }
+        // Then the bitstream: class 4 in descriptor order, then class 5's indices.
+        let Some(start) = self.stream_at.checked_add(frame * usize::from(self.frame_stride)) else {
+            return slots;
+        };
+        if start + usize::from(self.frame_stride) > pages.len() {
+            return slots;
+        }
+        let mut reader = BitReader::new(&pages[start..], usize::from(self.frame_stride));
+        for channel in &self.channels {
+            if let Channel::Quantized { slot, bits, quantum, offset, .. } = channel {
+                if let Some(raw) = reader.read(*bits) {
+                    let index = usize::from(*slot);
+                    if index < slots.len() {
+                        slots[index] = offset + raw as f32 * quantum;
+                    }
+                }
+            }
+        }
+        for slot in needs_index {
+            // The index bits for class 5 come after the class-4 fields, per frame.
+            let lookup = self.channels.iter().find_map(|channel| match channel {
+                Channel::Lookup { slot: s, index_bits, table, .. } if usize::from(*s) == slot => Some((*index_bits, table)),
+                _ => None,
+            });
+            if let Some((width, table)) = lookup {
+                if let Some(index) = reader.read(width) {
+                    if let Some(value) = table.get(index as usize) {
+                        if slot < slots.len() {
+                            slots[slot] = *value;
+                        }
+                    }
+                }
+            }
+        }
+        slots
+    }
+
+    /// A track's quaternion at `frame`, normalised — or `None` when the track is not a rotation.
+    pub fn quaternion(&self, pages: &[u8], frame: usize, tracks: usize, track: usize) -> Option<[f32; 4]> {
+        let slots = self.values(pages, frame, tracks);
+        let base = track * 4;
+        let components: [f32; 4] = slots.get(base..base + 4)?.try_into().ok()?;
+        let length = (components[0] * components[0]
+            + components[1] * components[1]
+            + components[2] * components[2]
+            + components[3] * components[3])
+            .sqrt();
+        if length < 1e-6 {
+            return None;
+        }
+        Some([
+            components[0] / length,
+            components[1] / length,
+            components[2] / length,
+            components[3] / length,
+        ])
+    }
 }

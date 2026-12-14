@@ -12729,3 +12729,24 @@ What remains before a pose:
 * **a pose**: each track's bone hash and kind (`bonerotation`, `bonetranslation`) name the local
   transform to replace, then the same `own × parent` composition the rest pose already uses, then
   `skin::bind`'s join to move the vertices.
+
+### Per-frame values: the bitstream reads, and the quaternions are unit
+
+`Block::values(frame)` assembles one value per slot: the static channels and the class-10 curves come
+from memory, the class-4 fields from the frame's bitstream in descriptor order, and the class-5 indices
+from the bits after them. The one detail that mattered was the *slot*: a channel's target is a float
+slot, so its component is `slot % 4` — writing to `track * 4` for every channel put all three
+components of a rotation on the same slot, which made every rotation constant.
+
+With that fixed, on `ambient@ai_react@breakouts@…@quick` clip 0:
+
+```
+rotation tracks: 66, worst unit-length error after normalising 1.19e-7
+  rotation track 17 (bone 0x052EA8FA): largest step between sampled frames 171.0°
+  first sampled quaternion: [0.4918, -0.5925, -0.6380, 0.0000]
+```
+
+Unit length to 1.2e-7 and real motion between frames, so the values are rotations and not noise. The
+next step is the pose: a track's bone hash names the bone, its kind names which local transform to
+replace, and the rest-pose composition (`own × parent`) plus `skin::bind`'s join turn the values into
+moved vertices.

@@ -68,6 +68,7 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
                 rage_formats::anim::Channel::Quantized { .. } => "4 quantised",
                 rage_formats::anim::Channel::Lookup { .. } => "5 lookup",
                 rage_formats::anim::Channel::Delta { .. } => "10 delta curve",
+                rage_formats::anim::Channel::Reconstruct { .. } => "7 reconstruct",
             };
             *classes.entry(name).or_insert(0usize) += 1;
             if let rage_formats::anim::Channel::Delta { curve, .. } = channel {
@@ -100,6 +101,50 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
         );
         if block.descriptors != block.data_off {
             println!("     descriptor walk does not match data_off — the class sizes are wrong");
+        }
+    }
+    // The per-frame reads: assemble each rotation track's quaternion and see whether it behaves like
+    // one — unit length in, unit length out, and no frame where the value explodes.
+    if let Some(block) = animation.blocks.first() {
+        let rotation_tracks: Vec<usize> = animation
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| track.kind == 0x98e1750c)
+            .map(|(index, _)| index)
+            .collect();
+        let mut worst = 0.0f32;
+        let mut samples: Vec<[f32; 4]> = Vec::new();
+        for track in rotation_tracks.iter().copied().take(3) {
+            let mut previous: Option<[f32; 4]> = None;
+            let mut biggest_step = 0.0f32;
+            for frame in (0..usize::from(animation.frames)).step_by(7) {
+                let Some(quaternion) = block.quaternion(&pages, frame, animation.tracks.len(), track) else {
+                    continue;
+                };
+                let length = (quaternion[0] * quaternion[0]
+                    + quaternion[1] * quaternion[1]
+                    + quaternion[2] * quaternion[2]
+                    + quaternion[3] * quaternion[3])
+                    .sqrt();
+                worst = worst.max((length - 1.0).abs());
+                if let Some(last) = previous {
+                    let dot = (0..4).map(|k| last[k] * quaternion[k]).sum::<f32>().abs();
+                    biggest_step = biggest_step.max(2.0 * dot.min(1.0).acos().to_degrees());
+                }
+                if samples.len() < 4 {
+                    samples.push(quaternion);
+                }
+                previous = Some(quaternion);
+            }
+            println!(
+                "  rotation track {track} (bone {:#010x}): largest step between sampled frames {biggest_step:.1}°",
+                animation.tracks[track].bone
+            );
+        }
+        println!("rotation tracks: {}, worst unit-length error after normalising {worst:.3e}", rotation_tracks.len());
+        if let Some(first) = samples.first() {
+            println!("  first sampled quaternion: [{:.4}, {:.4}, {:.4}, {:.4}]", first[0], first[1], first[2], first[3]);
         }
     }
     println!("worst static-quaternion length error: {worst_quaternion:.3e}");
