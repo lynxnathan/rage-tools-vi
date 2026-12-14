@@ -40,6 +40,18 @@ fn streams(ranges: &str) -> Vec<Stored> {
 }
 
 /// Opens the resource that starts at `start`, with the split the parse chose.
+/// The page counts a resource states at its page map: `(system, graphics)`.
+fn page_map_counts(first_page: &[u8]) -> Option<(u8, u8)> {
+    let pointer = u64::from_le_bytes(first_page.get(8..16)?.try_into().ok()?);
+    if pointer >> 28 != 5 {
+        return None;
+    }
+    let at = (pointer & 0x0FFF_FFFF) as usize;
+    let system = *first_page.get(at + 8)?;
+    let graphics = *first_page.get(at + 9)?;
+    (1..=32).contains(&system).then_some((system, graphics))
+}
+
 pub fn open(archive: &std::path::Path, ranges: &str, start: u64) -> std::io::Result<rage_formats::open::Opened> {
     let stored = streams(ranges);
     let Some(first) = stored.iter().position(|s| s.start == start) else {
@@ -55,6 +67,27 @@ pub fn open(archive: &std::path::Path, ranges: &str, start: u64) -> std::io::Res
     }
     if decoded.is_empty() {
         return Err(std::io::Error::other("the first stream did not inflate"));
+    }
+    // The resource states its own extent: a page map pointer at `+8` names a table whose byte `+8` is
+    // the number of system pages and byte `+9` the number of graphics pages, and those pages are the
+    // streams that follow, back to back. Cutting by the counts instead of by "does it parse" is what
+    // separates one resource from the next — the brute-force search over splits is the fallback.
+    if let Some((system_pages, graphics_pages)) = page_map_counts(&decoded[0]) {
+        let wanted = usize::from(system_pages) + usize::from(graphics_pages);
+        if wanted > 0 && wanted <= LONGEST && wanted <= decoded.len() {
+            let system: Vec<u8> = decoded[..usize::from(system_pages)].concat();
+            let graphics: Vec<u8> = decoded[usize::from(system_pages)..wanted].concat();
+            let opened = rage_formats::open::Opened {
+                system,
+                graphics,
+                consumed: wanted,
+                system_streams: usize::from(system_pages),
+            };
+            // The page map is the resource's own statement of where it ends, so the cut stands even
+            // when this project cannot yet name what it cut: a fragment (bounds plus skeleton) is
+            // exactly such a shape.
+            return Ok(opened);
+        }
     }
     // A dictionary parses as one; a fragment does not, so the skeleton header is the second way a
     // resource recognises itself — without it a fragment is never cut out of its neighbours.
