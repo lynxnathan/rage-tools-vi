@@ -103,6 +103,22 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
             println!("     descriptor walk does not match data_off — the class sizes are wrong");
         }
     }
+    // The bind rotations, keyed by bone hash, for the component-order check below.
+    let rest_rotations = std::env::var("RAGE_ANIM_SKELETON").ok().and_then(|path| {
+        let blob = std::fs::read(path).ok()?;
+        let at = rage_formats::skeleton::find(&blob)?;
+        let skeleton = rage_formats::skeleton::skeleton_at(
+            &Resource { system: &blob, graphics: &[] },
+            Pointer { segment: Segment::System, offset: at },
+        )?;
+        Some(
+            skeleton
+                .bones
+                .iter()
+                .map(|bone| (bone.name_hash, bone.rotation))
+                .collect::<std::collections::HashMap<u32, [f32; 4]>>(),
+        )
+    });
     // The per-frame reads: assemble each rotation track's quaternion and see whether it behaves like
     // one — unit length in, unit length out, and no frame where the value explodes.
     if let Some(block) = animation.blocks.first() {
@@ -141,6 +157,37 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
                 "  rotation track {track} (bone {:#010x}): largest step between sampled frames {biggest_step:.1}°",
                 animation.tracks[track].bone
             );
+        }
+        // Which component order do these quaternions use? Compare both readings against the skeleton's
+        // own bind rotation: the right order is the one whose rotations sit closer to rest.
+        if let Some(rest) = &rest_rotations {
+            let (mut as_xyzw, mut as_wxyz, mut checked) = (0.0f32, 0.0f32, 0usize);
+            let slots = block.values(&pages, 0, animation.tracks.len());
+            for track in rotation_tracks.iter().copied() {
+                let base = track * 4;
+                if base + 4 > slots.len() {
+                    continue;
+                }
+                let Some(&bone) = rest.get(&animation.tracks[track].bone) else {
+                    continue;
+                };
+                let candidate = [slots[base], slots[base + 1], slots[base + 2], slots[base + 3]];
+                let alt = [slots[base + 3], slots[base], slots[base + 1], slots[base + 2]];
+                let distance = |q: [f32; 4]| -> f32 {
+                    let dot = (0..4).map(|k| q[k] * bone[k]).sum::<f32>().abs().min(1.0);
+                    2.0 * dot.acos().to_degrees()
+                };
+                as_xyzw += distance(candidate);
+                as_wxyz += distance(alt);
+                checked += 1;
+            }
+            if checked > 0 {
+                println!(
+                    "  mean angle from the bind rotation at frame 0: as (x,y,z,w) {:.1}°, as (w,x,y,z) {:.1}° over {checked} tracks",
+                    as_xyzw / checked as f32,
+                    as_wxyz / checked as f32
+                );
+            }
         }
         println!("rotation tracks: {}, worst unit-length error after normalising {worst:.3e}", rotation_tracks.len());
         if let Some(first) = samples.first() {

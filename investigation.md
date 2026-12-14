@@ -12801,3 +12801,19 @@ So class 7 was a real bug and not the cause of this. The next suspects, in order
 
 The order matters: 1 is arithmetic and cheap; 2 is a different clip; 3 is a one-line offset. Checking 1
 and 2 before touching 3 is what keeps this from becoming guesswork.
+
+### The quaternion order is settled, so the shredding is not the reader of rotations
+
+Reading a rotation track's four slots as `(x, y, z, w)` puts the frame-0 rotations **38°** from the
+skeleton's own bind rotations, on average over 65 tracks; reading them as `(w, x, y, z)` puts them
+**173°** away. Our order is the right one, and with class 7 reconstructed the frame-0 quaternion of a
+sampled track is `[0.0082, −0.0099, −0.0106, 0.9999]` — near identity, which is what a clip in a rest-ish
+pose should look like.
+
+So the rotations are read correctly and the shredding is downstream of them. The one structural suspect
+left is the pairing, not the math: **the skeleton is the female body's *head* fragment and the mesh is a
+garment**, whose palette splits 132 body bones + 9 of its own + 69 extras. Rotating 132 body bones while
+69 uncompressed extras hold their rest positions will fold a garment exactly the way the strip shows,
+without any rotation being wrong. The test that separates the two: **pose a body drawable with a body
+clip** — same rig on both sides, no extras — and the strip either looks like a body mid-animation or it
+does not.
