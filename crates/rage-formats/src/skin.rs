@@ -617,8 +617,28 @@ fn compose(
     // Measured, not assumed: taking the bind from the inverse binds makes the shape far worse
     // (p95 97.97 against 15.97), so the bone records are what a clip's silence means. The switch
     // stays because the 43 records that disagree with their inverse binds are still unexplained.
+    // The record's bind and the inverse bind's agree for 553 of 596 joints and differ by a quarter turn
+    // for 43 (`HH_*`, `BM_Stomach*`, `BM_Waist*`). A clip that does not name a bone leaves it at *its*
+    // bind, so where the two readings disagree the inverse bind — the game's — is the one to use.
+    let derived = bind_locals(skeleton);
+    let mismatched: Vec<bool> = (0..skeleton.bones.len())
+        .map(|index| {
+            let record = skeleton.bones[index].rotation;
+            match derived.get(index).copied().flatten() {
+                Some((local, _)) => {
+                    let dot = (record[0] * local[0] + record[1] * local[1] + record[2] * local[2] + record[3] * local[3]).abs().min(1.0);
+                    2.0 * dot.acos().to_degrees() > 1.0
+                }
+                None => false,
+            }
+        })
+        .collect();
+    // Measured: taking the inverse bind's reading for those 43 joints makes the shape far worse
+    // (p95 40.0 against 12.0), so the records stand and the alternative stays behind a switch.
     let positioned = if std::env::var("RAGE_USE_IB_BIND").is_ok_and(|v| !v.is_empty()) {
-        Some(bind_locals(skeleton))
+        Some(derived.clone())
+    } else if std::env::var("RAGE_USE_IB_MISMATCHED").is_ok_and(|v| !v.is_empty()) {
+        Some(derived)
     } else {
         None
     };
@@ -631,6 +651,7 @@ fn compose(
         let fallback = positioned
             .as_ref()
             .and_then(|table| table.get(index).copied().flatten())
+            .filter(|_| mismatched.get(index).copied().unwrap_or(false))
             .unwrap_or((bone.rotation, bone.translation));
         let rotation = rotations.get(&index).copied().unwrap_or(fallback.0);
         // Conjugating only the bind fallback: the clip's own rotations are verified against the

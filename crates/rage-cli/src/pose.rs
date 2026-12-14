@@ -388,11 +388,10 @@ pub fn run(
                     .palette
                     .iter()
                     .enumerate()
-                    .filter(|(index, _)| binding.joints.get(*index).copied().flatten().is_none())
                     .map(|(_, hash)| format!("{hash:08x}"))
-                    .take(12)
+                    .take(200)
                     .collect();
-                println!("  palette unresolved: {}", missing.join(" "));
+                println!("  palette all: {}", missing.join(" "));
             }
             println!(
                 "  palette: {} entries, {resolved} bound, {} unresolved; weight off the skeleton {:.1}% of {total}",
