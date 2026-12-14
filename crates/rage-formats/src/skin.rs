@@ -93,15 +93,37 @@ pub fn check_rest(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh) -> RestCh
         out
     };
     for (index, position) in mesh.positions.iter().enumerate() {
+        // A garment can carry bones of its own (the trousers name sixteen) that no body skeleton
+        // holds. Leaving their weight in the sum while they stay at the rest pose drags those
+        // vertices out of the body as the limb moves — the cloth stays and the leg walks out of it.
+        // Redistributing that weight over the same vertex's resolved influences keeps the cloth on
+        // the limb, which is the closest thing to the game's cloth bones a body skeleton can give.
+        let carry = std::env::var("RAGE_KEEP_CLOTH_WEIGHTS").is_err();
+        let mut resolved_weight = 0.0f32;
+        if carry {
+            for corner in 0..4 {
+                let weight = f32::from(mesh.weights[index][corner]) / 255.0;
+                if weight == 0.0 {
+                    continue;
+                }
+                let palette_index = usize::from(mesh.joints[index][corner]);
+                if binding.joints.get(palette_index).copied().flatten().is_some() {
+                    resolved_weight += weight;
+                }
+            }
+        }
         let mut skinned = [0.0f32; 3];
         let mut total = 0.0f32;
         let mut all_extra = true;
         for corner in 0..4 {
-            let weight = f32::from(mesh.weights[index][corner]) / 255.0;
+            let mut weight = f32::from(mesh.weights[index][corner]) / 255.0;
             if weight == 0.0 {
                 continue;
             }
             let palette_index = usize::from(mesh.joints[index][corner]);
+            if carry && resolved_weight > 1e-4 && binding.joints.get(palette_index).copied().flatten().is_some() {
+                weight /= resolved_weight;
+            }
             // A palette entry that bound becomes its joint's rest transform (the identity, up to
             // the stored inverses' precision); an extra leaves the vertex where it is.
             let transformed = match binding.joints.get(palette_index).copied().flatten() {

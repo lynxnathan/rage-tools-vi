@@ -13469,3 +13469,28 @@ head      1 geometry,    51 bone tags, skinned true
 The other model fields confirmed while reading the bytes: `+0x14` u16 local bone count, `+0x28` bone-tag
 pointer, `+0x30` u8 tag count (`0x7d` = 125, so a byte and not a u16), `+0x34` `0xff` and `+0x35` `0x41` not
 yet placed.
+
+### The sheets are packed vertex data read as if it were interleaved
+
+The operator's reading — "packed vertices" — matches what the geometry prints. Every geometry of the jacket
+declares its streams as **element, format, size, offset**:
+
+```
+geometry 0: 6265 vertices stride 4, 15 elements
+  0:16/8@128   4:41/4@2296   9:24/4@3380   11:24/4@4464  16:28/4@5548  17:28/4@6632
+  20:3/16@7716 21:3/16@12052 24:28/4@16388 25:28/4@17472 26:28/4@18556 28:38/4@19640
+  29:38/4@20724 30:16/8@21808 31:38/4@23976
+```
+
+The offsets are not a stride: 128, 2296, 3380, 4464 … increase by the *size of the previous section* (16:8
+at 128 then 41:4 at 2296 is 2168 bytes apart, not 6265 × 4). These are **sections**, each holding one
+attribute for every vertex — a structure-of-arrays buffer — and the "stride 4" we print is one section's
+element size, not the buffer's.
+
+Read as an interleaved buffer with a 4-byte stride, only the section nearest the start decodes as positions
+and every other section lands as garbage — which is exactly the look: a body of correct limbs with flat
+sheets and cones sprayed out of it.
+
+Next, as a gate: positions from the section whose format is the position format (16 at offset 128 here),
+using the vertex count at `+0x58`, and the same for normals/UVs/weights by their own formats; a geometry
+must then render as a closed surface with no sheet whose vertices are more than the part's box away.
