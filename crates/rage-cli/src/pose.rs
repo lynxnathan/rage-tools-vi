@@ -225,8 +225,17 @@ pub fn run(
         );
     }
     let mut parts = 0usize;
+    // One level of detail: the walk lists every LOD of every model, and posing them all puts three
+    // copies of the same garment in the same place — the "bunch of meshes together".
+    let lod_filter: Option<usize> = std::env::var("RAGE_POSE_LOD")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .or(Some(0));
     for part in &walk.parts {
         if part.palette.is_empty() || part.mesh.joints.is_empty() {
+            continue;
+        }
+        if lod_filter.is_some_and(|lod| part.lod != lod) {
             continue;
         }
         let mut binding = rage_formats::skin::bind(&part.palette, &skeleton);
