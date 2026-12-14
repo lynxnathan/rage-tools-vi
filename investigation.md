@@ -13764,3 +13764,19 @@ preset it belongs to (237 of 302 items have a preset; 4 presets share a tint acr
 205 items carry no tint at all), so the gate "baked colour matches the item's tag" needs the preset's
 rows from a tinted sibling, which exists for 4 items of 205 here. The palette step is measured and
 passes; the tag comparison is the open piece.
+
+### Scene palette by name equals the CLI palette, pixel for pixel
+
+A one-line scene naming the palette instead of a path:
+
+```
+hoodiezip_fr1_002_7d41d010.obj <TAB> hood-mask.raw <TAB> <TAB> ped_tint_vstation_generic <TAB> 69,69,69 <TAB> 0
+```
+
+`rage-view --scene scene-tint.tsv --palette-dir handoff/tint/palettes --out baked-scene.png` produces a
+PNG **byte-identical** to the `--tint-palette <path> --tint-rows 69,69,69` path (`cmp` clean), 15,605
+triangles. So the catalog resolution feeds the same bake, and the swatch of row 69 (`#5e7b3a`) is the
+colour the olive garment bakes with. Saved as `handoff/tint/hoodie-baked-from-scene-olive.png`.
+
+The open piece remains the tag: the hoodie is tagged `olive` and stores no rows, so its colour comes
+from the layer/preset, and only 4 of 205 untinted items have a tinted sibling on the same preset.
