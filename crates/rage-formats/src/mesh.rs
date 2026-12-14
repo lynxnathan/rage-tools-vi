@@ -15,6 +15,11 @@ pub struct Mesh {
     pub joints: Vec<[u8; 4]>,
     /// Per vertex, four weights that sum to 255. Empty when not skinned.
     pub weights: Vec<[u8; 4]>,
+    /// A mesh can carry **eight** influences: the second four live in their own sections, and a
+    /// reader that takes only the first four leaves a fifth of the vertices under-weighted. Empty
+    /// when the mesh has four.
+    pub joints2: Vec<[u8; 4]>,
+    pub weights2: Vec<[u8; 4]>,
     pub triangles: Vec<[u32; 3]>,
     /// Triangles the meshlet buffer named outside the vertices.
     pub dropped: usize,
@@ -180,6 +185,17 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
         weights: weights(blob, &parsed, 6, count)
             .or_else(|| weights(blob, &parsed, 7, count))
             .unwrap_or_default(),
+        // The second half of an eight-influence mesh: the same two section kinds, one pair along.
+        joints2: if joints(blob, &parsed, 9, count).is_some() && weights(blob, &parsed, 7, count).is_some() {
+            joints(blob, &parsed, 9, count).unwrap_or_default()
+        } else {
+            Vec::new()
+        },
+        weights2: if weights(blob, &parsed, 7, count).is_some() && joints(blob, &parsed, 9, count).is_some() {
+            weights(blob, &parsed, 7, count).unwrap_or_default()
+        } else {
+            Vec::new()
+        },
         triangles: decoded.triangles,
         dropped: decoded.dropped,
     })

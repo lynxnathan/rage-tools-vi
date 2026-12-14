@@ -12817,3 +12817,26 @@ garment**, whose palette splits 132 body bones + 9 of its own + 69 extras. Rotat
 without any rotation being wrong. The test that separates the two: **pose a body drawable with a body
 clip** — same rig on both sides, no extras — and the strip either looks like a body mid-animation or it
 does not.
+
+### A head posed: the face arrives, and a subset of vertices spikes
+
+Posing a **head** drawable (`head_fc1_cau_000_m`, 2,958 vertices, 51-bone palette) instead of a garment
+took the pairing out of the picture — and frame 60 of the strip now shows a *face*: eyes, nose, jaw.
+So the chain is right for most vertices: track values, quaternion order, class 7, skeleton composition,
+palette join and skinning all behave.
+
+What is left is a **subset** of vertices that shoot off in spikes
+(`handoff/meshes/pose-head-spiky.png`). Two facts point at the cause:
+
+* those vertices' weight bytes often **do not sum to 255** — 552 of 2,958 on this head — which is the
+  signature of a mesh with **eight influences** split across two weight sections and two joint sections
+  (sections 6/7 and 8/9);
+* `Mesh` now reads both pairs (`joints2`/`weights2`) and the skinning loop walks eight influences when
+  they exist, which is a real fix — but the spikes survive it, so *some* of them are packed differently:
+  the spec's "packed" layout stores four joint indices as **u32 with the index in the low 12 bits**, and
+  reading those bytes as `u8` yields small, in-range, wrong indices — exactly what produces a vertex
+  dragged by the wrong bone while every index passes an "in the palette" check.
+
+Next: read the section *format* for the joint slots and decode the packed `u32` layout as such (low 12
+bits per component), then re-run this same strip — the spikes are the last thing between a static mesh
+and an animated character.

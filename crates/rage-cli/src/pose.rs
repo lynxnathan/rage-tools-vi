@@ -71,6 +71,28 @@ pub fn run(
             continue;
         }
         let binding = rage_formats::skin::bind(&part.palette, &skeleton);
+        // Do the weights behave like weights? A skinned mesh's four bytes are a UNORM sum of 255;
+        // anything else means the streams were read from the wrong sections and the pose will fly.
+        let mut bad_weights = 0usize;
+        let mut worst_sum = 0i32;
+        for weights in &part.mesh.weights {
+            let sum: i32 = weights.iter().map(|w| i32::from(*w)).sum();
+            if (sum - 255).abs() > 2 {
+                bad_weights += 1;
+                worst_sum = worst_sum.max((sum - 255).abs());
+            }
+        }
+        let out_of_range = part
+            .mesh
+            .joints
+            .iter()
+            .flatten()
+            .filter(|&&joint| usize::from(joint) >= part.palette.len())
+            .count();
+        println!(
+            "  weights: {} vertices, {bad_weights} whose four bytes do not sum to 255 (worst off by {worst_sum}), {out_of_range} joint indices past the palette",
+            part.mesh.weights.len()
+        );
         for &frame in frames {
             let frame = frame.min(usize::from(animation.frames.saturating_sub(1)));
             // Quaternion sign continuity: a reconstructed or delta-coded component can flip
@@ -111,7 +133,7 @@ pub fn run(
                 });
             }
             let path = out.with_file_name(format!(
-                "{}-f{frame}.obj",
+                "{}-p{parts}-f{frame}.obj",
                 out.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "pose".into())
             ));
             std::fs::write(&path, obj)?;

@@ -199,7 +199,7 @@ pub fn animate(
                     rotations.insert(bone, quaternion);
                 }
             }
-            BONE_TRANSLATION => {
+            BONE_TRANSLATION if std::env::var("RAGE_POSE_NO_TRANSLATION").is_err() => {
                 let slots = block.values(pages, frame, animation.tracks.len());
                 let base = index * 4;
                 if base + 3 <= slots.len() {
@@ -261,12 +261,24 @@ pub fn skin_with(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh, posed: &[(
     for (index, position) in mesh.positions.iter().enumerate() {
         let mut skinned = [0.0f32; 3];
         let mut total = 0.0f32;
-        for corner in 0..4 {
-            let weight = f32::from(*mesh.weights.get(index).and_then(|w| w.get(corner)).unwrap_or(&0)) / 255.0;
+        let eight = !mesh.joints2.is_empty() && !mesh.weights2.is_empty();
+        for corner in 0..if eight { 8 } else { 4 } {
+            let (weight, joint_byte) = if corner < 4 {
+                (
+                    *mesh.weights.get(index).and_then(|w| w.get(corner)).unwrap_or(&0),
+                    *mesh.joints.get(index).and_then(|j| j.get(corner)).unwrap_or(&0),
+                )
+            } else {
+                (
+                    *mesh.weights2.get(index).and_then(|w| w.get(corner - 4)).unwrap_or(&0),
+                    *mesh.joints2.get(index).and_then(|j| j.get(corner - 4)).unwrap_or(&0),
+                )
+            };
+            let weight = f32::from(weight) / 255.0;
             if weight == 0.0 {
                 continue;
             }
-            let palette_index = usize::from(*mesh.joints.get(index).and_then(|j| j.get(corner)).unwrap_or(&0));
+            let palette_index = usize::from(joint_byte);
             let matrix = match binding.joints.get(palette_index).copied().flatten() {
                 Some(joint) => {
                     let bone = usize::from(joint);
