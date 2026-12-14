@@ -13812,3 +13812,14 @@ base). The hoodie's `50b0ef8e` is `#494b3e` and carries `tintmasktint` `#4c6260`
 and three `tintmaskmap` keys. `tools/character_catalog.py --presets` fills the 205 preset-only items;
 nearest colour word vs `colour_tag`: tint rows 32/106 (30 %), preset base colour 105/192 (55 %),
 combined 137/298 (46 %). The work dir lives at `cache/sixng-work/` (gitignored).
+
+### Preset look baked: base + tint-mask layers
+
+`tools/preset_look.py cache/sixng-work/preset-50b0ef8e.json 50b0ef8e` emits base `494b3e` and three
+layers (masks `cb1b504b7779ea4c` 300×300 @0.215 `60624c`; `49c716756f15508c` 50×100 @0.111 `909280`;
+`5675c4dbace93bc9` 100×100 rotated 90° @1.0 `666b4e`). `rage-view --preset-look <tsv> --stores
+data/ttdb/peds` reads the three masks from `peds_loose.ttpf` and bakes a 1024² albedo; tests check the
+ends (mask 0 → base exactly, mask 255 @1.0 → tint exactly, 0.5 → midpoint). Real preset: 5 % of texels
+at base, mean `#4b4d3f` against base `#494b3e` (2–3 levels). Nearest colour word of base/mean is
+**brown**, not the tag's olive — corrected in `docs/reference/ped-tinting.md`. Picture:
+`handoff/tint/hoodie-preset-look.png`.
