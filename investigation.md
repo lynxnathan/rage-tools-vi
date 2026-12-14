@@ -13246,3 +13246,11 @@ That also means the discriminating drawable is a **body**: a leg garment resolve
 jacket to a collar and shoulders, so neither carries the spine, the fingers or the toes that the 51 joints
 drive. A body drawable settles `RAGE_QUAT_W_DEFAULT` in one run, and until one is posed the switch stays
 off.
+
+### Visual check (operator session)
+
+`handoff/meshes/pose-head-strip-vs-reference.png`: five clip frames of our pose beside the reference
+skinned by `tools/glb_skin.py` from SixNG's GLB, same drawable, same camera. The reference is a clean head
+in every frame; ours is a head with long thin spikes through it in every frame, and the spikes move between
+frames rather than staying put — so they follow the clip and are a bone or weight error, not a static
+mismatch.
