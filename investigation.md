@@ -13610,3 +13610,13 @@ So `rage pose` stops treating the fragment as the authority. The port list is no
 Also fixed on the way: `scene::walk` expands a dictionary into **all** members, which is right for a
 coverage scan and wrong for posing a named part — twelve wear variants became twelve bodies in one frame.
 `scene::walk_one` walks only the drawable named, and `rage pose` uses it.
+
+### Not porting `outfit.rs`: it is not a module, it is the rest of SixNG
+
+Counted before copying: `outfit.rs` is 4,318 lines and names fourteen crate modules — `anim` (51 call
+sites), `export` (26), `facegraph` (21), `meta`, `gltf`, `bodyshape`, `hairtone`, `facecontrols`,
+`skinoverlay`, `pedpose`, `packparts`, `drawable`, `wardrobe`, `texture`. Porting it means porting most of
+their crate, which is the opposite of the instruction.
+
+So the division stands: **their binary does the character** (`tools/character.sh`), and this repository does
+what they do not — the viewer, the edits, and the write-back into the game's own stores.
