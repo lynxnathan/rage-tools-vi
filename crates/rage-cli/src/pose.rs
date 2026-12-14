@@ -128,6 +128,23 @@ pub fn run(
             pieces.len(),
             bones.len()
         );
+        if let Ok(list) = std::env::var("RAGE_UNION_FIND") {
+            for token in list.split(',').filter_map(|h| u32::from_str_radix(h.trim().trim_start_matches("0x"), 16).ok()) {
+                let mut found = Vec::new();
+                for (index, piece) in pieces.iter().enumerate() {
+                    for track in &piece.animation.tracks {
+                        if track.bone == token {
+                            found.push(format!("piece{index}/track?/{:#010x}", track.kind));
+                        }
+                    }
+                }
+                println!(
+                    "find 0x{token:08x}: {}{}",
+                    if found.is_empty() { "not in any piece".to_string() } else { found.join(" ") },
+                    if known.contains(&token) { "  (skeleton has it)" } else { "  (skeleton lacks it)" }
+                );
+            }
+        }
         println!(
             "union unresolved: {}",
             missing
@@ -159,6 +176,13 @@ pub fn run(
             }
         }
         println!("order: {late} bone(s) whose parent sits later in the array");
+        let mismatched = skeleton
+            .bones
+            .iter()
+            .enumerate()
+            .filter(|(position, bone)| usize::from(bone.index) != *position)
+            .count();
+        println!("index: {mismatched} bone(s) whose own index differs from its place in the array");
     }
     {
         // Two bones under one name hash: a clip track naming that hash drives whichever came first in

@@ -13300,3 +13300,20 @@ puts the jaw where nothing else is.
 
 With no clip, the same bone is exact — so the next probe is the teeth's own track, if it has one: print
 whether `0xb995b182` appears in the clip's union, and with which kind and channels.
+
+### The head chain is not animated at all, and the edge still moves
+
+`RAGE_UNION_FIND` over the clip's three bindings: **none** of `BM_Head`, `FB_Teeth_Additive_Bot`,
+`FB_R_MouthBag` or `FB_Teeth_Main_Top` has a track in any piece. Nothing on that path is animated; the only
+animated bones above it are the neck and spine, and those move the whole subtree rigidly.
+
+So the teeth seam's 0.41 m growth cannot come from those bones at all, and the earlier conclusion — that one
+of the four was fed a wrong local rotation — is wrong. What is left is that the two vertices of that edge
+are **not both inside the head subtree**: their influences say they are, so the next check is a direct one —
+take the set of vertices whose every weight resolves inside the head subtree, and ask whether *their*
+pairwise distances are preserved by the frame. If they are, the growth is between vertices that also carry a
+body bone and the answer is in the weights after all; if they are not, the skinning of the head subtree is
+wrong while its pose is not, and the inverse binds are what to read next.
+
+Everything else about this seam is now known to match, which is why the next step is that one measurement
+and not another hypothesis.
