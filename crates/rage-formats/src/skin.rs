@@ -404,7 +404,14 @@ fn compose(
         // binds are read the same way. Only an animated frame separates them, so the convention is a
         // switch and the measurement decides.
         let rotation = rotations.get(&index).copied().unwrap_or(bone.rotation);
-        let rotation = if std::env::var("RAGE_POSE_CONJUGATE").is_ok_and(|v| !v.is_empty()) {
+        // Conjugating only the bind fallback: the clip's own rotations are verified against the
+        // reference frame by frame, so the question is whether the skeleton's stored bind rotation is
+        // the inverse of the game's for the bones a clip leaves alone.
+        let rotation = if std::env::var("RAGE_POSE_BIND_CONJUGATE").is_ok_and(|v| !v.is_empty())
+            && !rotations.contains_key(&index)
+        {
+            [-rotation[0], -rotation[1], -rotation[2], rotation[3]]
+        } else if std::env::var("RAGE_POSE_CONJUGATE").is_ok_and(|v| !v.is_empty()) {
             [-rotation[0], -rotation[1], -rotation[2], rotation[3]]
         } else {
             rotation

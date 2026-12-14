@@ -13028,3 +13028,34 @@ records of 0x50 bytes at `+0x28`, inverse binds at `+0x30` (64 bytes each), pare
 scale `+0x20`, parent `+0x46`, own index `+0x48`, and "the default rotation, translation and scale are
 local to the parent". Our fragment read agrees field for field, and the 596-bone female / 560-bone male
 counts match theirs.
+
+### The tear is at ear and teeth bones, and the rig under them is right
+
+Grouping every stretched edge by the bone its two vertices are mostly weighted to: **every group is one
+bone against itself** — `BM_Head` ↔ `BM_Head` 4,122 edges at a mean ratio 9.9, `BM_Neck1` ↔ `BM_Neck1`
+1,381 at 7.6 — because neighbouring vertices on the head differ in their *secondary* influences. The
+secondary bones named at the worst edges are `EarRig_L/R_Top`, `EarRig_L/R_Canal`, `EarRig_L_Inner` and
+`FB_Teeth_Main_Top`: ear rig and teeth, which a breakout clip never animates and which therefore take
+their bind transform on both sides.
+
+Two measurements clear the rig itself:
+
+* **Bind positions relative to `BM_Head`** — immune to any global offset between the two exports:
+  `EarRig_L_Top` 0.0983 m against 0.0983 m (0.0 mm), `BM_Neck1` 0.0976 against 0.0975 (+0.1 mm),
+  `FB_Teeth_Main_Top` 0.0925 against 0.0943 (−1.9 mm). Our skeleton is the reference's, bone for bone.
+* **Bind local rotations** over all 596 joints, with the Z-up → Y-up conjugation: **median 0.0°, 520 of
+  596 within 5°** (as stored, median 7.1° — the conjugation is real). So the bone record's rotation is
+  read correctly too.
+
+What is left is the **76 joints whose bind rotation differs by about 180°**: `SKEL_ROOT`, `SKEL_Spine2`,
+the `OH_*` aim helpers, `WH_*`/`PH_*` hand helpers and several fingers. They are exactly the bones a clip
+leaves alone, and exactly the parents of the vertices that tear. Conjugating only the bind fallback moves
+the shape p95 from 15.97 to **15.10** with a worse tail (p99 39.9, max 207.8) — a lead, not the fix.
+
+The earlier "the rigs are genuinely different" reading came from comparing *world* rotations, which mix
+the unanimated bind rotations with the animated ones; relative bind positions and relative bind rotations
+both say the opposite. Corrected here so it is not carried forward.
+
+The next experiment is written into STATE: apply the **reference's** bind rotation to the 76 mismatched
+joints and read the shape p95 — that gives the ceiling this convention can reach, and says whether the
+remaining error is those 76 rotations or something past them.
