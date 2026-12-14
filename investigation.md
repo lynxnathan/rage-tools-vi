@@ -13941,3 +13941,24 @@ variation the player is on.
   pointers exist (`0x2b5ab8c1` → `0xab403953`, tee → `0xbe06463c`, hoodie `0x6d55c601` → …, a hex
   string in the dump). Whether the state-state/asset resolution needs the item's own state entry (the
   `37e52277` it points to) to carry a matching `StateName` is the next thing to read.
+
+### States, template chain, and what dial 8 actually put in the stream
+
+Our own reader (python on the decompressed stream, pool refs = block index in the low 12 bits,
+offset = v >> 20):
+
+* `f795e8ba` item: `+8` is the `ebacf18c` 0x5c array header — u32 count, u32 capacity, u64 pool ref at
+  `+16` — of embedded `37e52277` states (184 B each, block hash `937763447`).
+* The tee `cce4d608`, `2b5ab8c1`, `daf6ac13`, `c80deeac`, `063f7dd9`, `080c9f97` all have **0 own
+  states**; their template (field `080eec39`, e.g. tee → `0xbe06463c`) carries them
+  (`['0x44e21c90', '0x7b998593']`). The hoodie `6d55c601` has 2 own states `0x47dd78c2`,
+  `0xd859b1dc`; the dial-3 kit entry kept state `0x44e21c90`, which the hoodie does not have, and the
+  hoodie still drew — so the entry's StateName is not enforced strictly.
+* Dial 8's stream, read back from the kit bytes: kit `0xaf8363` included = hair `c3705dc9` (state
+  `0xc9da2588`), body kit `3a30a5f3` (0), bottom **`daf6ac13`** (state `0x44e21c90`), sneakers
+  `d205d43a`, top **`6d55c601`** (state `0x44e21c90`), necklace `c3a087dc`. Yet the frame shows the
+  tee (no hood, chest print) and the same full-length maroon trousers — so with the bottom entry
+  changed the outfit **does not resolve at all** and the game falls back to something that looks like
+  the previous look. The tee-only dial resolves (hoodie drawn); the bottom change poisons it.
+* Open: why a bottom item with template state `0x44e21c90` fails where the same state worked on the
+  tee, and where the fallback look comes from (maybe the outfit-list resource, not this wardrobe).
