@@ -257,36 +257,25 @@ Corrections go in `investigation.md` when they change how the work is done, and 
 - The 331,728-byte script blob is parked until PC launch; it does not block the
   forest or `common.rpf` work.
 
-## 2026-12-13: how this work runs
+## How this work runs
 
-Notes here describe **what happens**, in the present tense. A rule reads "the turn continues"; it does
-not read "the turn does not end", because a sentence about a state loads that state.
+Eight lines. Everything else in this file is history and evidence; this is the part that runs.
 
-- **The turn continues.** Write the step, do it, check it, commit it, take the next one. A turn ends at
-  a fork: a decision that is the operator's, two paths the evidence cannot separate, or a fact that
-  lives only in their head or on their screen. Between forks, the work goes on in the same turn, and
-  reports come with numbers at milestones.
-- **A human is asked to look, or to decide.** Looking settles what numbers cannot: whether a motion
-  reads as motion, whether a colour reads as the game. Deciding settles ownership. Arithmetic is
-  settled by a check.
-- **A session opens by reading the files**: this one for the rules, `plan.md` for what is next, the tail
-  of `investigation.md` for what just happened and why, then the `docs/reference/*` page for the law in
-  play. A compaction keeps a compressed summary; the exact figures, the falsifiers, the rejected
-  hypotheses and the reasons a detail was believed live in these files, in full sentences with numbers.
-  The first command of a session re-checks any perishable fact — an offset, a version, an
-  applicability — because a cached fact holds until the thing it names moves.
-- **Gates come before pictures.** Every stage carries an arithmetic check that can fail on its own:
-  descriptors against `data_off`, superblock anchors against the next anchor, quaternions at unit
-  length, a write read back byte for byte, a rest pose within 1e-6. The picture is the last check.
-- **Wrong artifacts stay.** A render that exposed a bug lives in `handoff/` with its diagnosis beside
-  it: it is the measure the fix is judged against, and it keeps the bug from returning.
-- **A bug is named by its evidence**: "class 7 left unreconstructed, so `w = 0` is a 180° rotation",
-  in place of "the mesh is broken".
-- **A write proves itself.** Every write to a game file re-reads what it wrote and reports the exact
-  byte that did not take. A file that fails here says so with its address.
-- **Credit lives in `CREDITS.md`**, and the project uses whatever works, wherever it was worked out
-  first.
-- **Telemetry is part of the tool.** Render time and frames per second are measured from the first
-  frame and shown in the title; `F1` hides the readout while the measurement carries on.
-- **The product is the loop**: load → modify → save → in game. Readers serve it. Where a working
-  implementation exists in the community, take it, credit it, and shape it to this design.
+1. **The turn continues.** Step, do, check, commit, next. A turn ends at a fork: a decision that is the
+   operator's, two paths the evidence cannot separate, or a fact that lives only in their head.
+2. **A session opens at `docs/STATE.md`**: first row with a next action, then `plan.md`, then the tail of
+   `investigation.md`, then the `docs/reference/` page for that row's law. One perishable fact re-checked
+   before the first command.
+3. **A gate precedes every picture**, and the gate is a printed number: descriptors == `data_off`,
+   anchors exact, quaternions unit, a write read back, a rest pose within 1e-6.
+4. **A write proves itself** in code — it re-reads what it wrote and names the byte that did not take.
+5. **A wrong artifact stays** in `handoff/` with its diagnosis, as the measure a fix is judged against.
+6. **Notes say what happens, in the present tense, with numbers.** A rule names the behaviour; the
+   failure it excludes is not described, because that sentence loads it.
+7. **A human is asked to look, or to decide.** Arithmetic is settled by a check.
+8. **Credit lives in `CREDITS.md`**, and the project uses whatever works, wherever it was worked out
+   first. The product is the loop: load → modify → save → in game.
+
+## History
+
+The dated directives below are the record of how these eight came about, and the evidence behind them.
