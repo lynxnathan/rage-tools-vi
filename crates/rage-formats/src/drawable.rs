@@ -424,7 +424,19 @@ fn models(r: &Resource, pointer: Pointer) -> Result<Vec<Model>> {
                 at: model.offset,
                 what: "model bone tag count".into(),
             })?);
-            let skinned = r.u8_at(model, 0x31).unwrap_or(0) == 1;
+            // Which byte says a model is skinned: a skinned garment must read true, and a world prop
+            // false, so both are printed until one candidate separates them on real data.
+            // `+0x31` is a flags byte, not a boolean: the biker jacket carries 0x05 there, so testing
+            // it for equality with 1 called a garment with 125 bone tags "not skinned". Bit 0 is the
+            // skinning flag.
+            let model_flags = r.u8_at(model, 0x31).unwrap_or(0);
+            let skinned = model_flags & 1 != 0;
+            if std::env::var("RAGE_MODEL_BYTES").is_ok_and(|v| !v.is_empty()) {
+                let bytes: Vec<String> = (0x20..0x40)
+                    .map(|offset| format!("{offset:02x}:{:02x}", r.u8_at(model, offset).unwrap_or(0)))
+                    .collect();
+                eprintln!("    model bytes {}", bytes.join(" "));
+            }
             // The model's bone palette: local bone count at 0x14, one `u32` name hash per local
             // bone at the pointer in 0x28, ascending. A vertex's blend index indexes this list.
             let local_bones = usize::from(r.u16_at(model, 0x14).unwrap_or(0));

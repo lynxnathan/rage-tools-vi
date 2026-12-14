@@ -13454,3 +13454,18 @@ Next: put `+0x58`'s u32 in as `vertices`, drop the invented `triangles`/`stride`
 pair as what it is (likely the vertex-declaration's element count and flags), and hold the whole drawable
 walk to the gate: `agree true` everywhere, `skinned true` on a garment, and a triangle count that differs
 per geometry.
+
+### `skinned` is a bit, not a boolean
+
+`+0x31` of the model is a flags byte: the biker jacket carries `0x05` there, and testing the byte for
+equality with 1 declared a garment with 125 bone tags "not skinned". Bit 0 is the flag. With it:
+
+```
+jacket   32 geometries, 125 bone tags, skinned true
+trousers 13 geometries,  58 bone tags, skinned true
+head      1 geometry,    51 bone tags, skinned true
+```
+
+The other model fields confirmed while reading the bytes: `+0x14` u16 local bone count, `+0x28` bone-tag
+pointer, `+0x30` u8 tag count (`0x7d` = 125, so a byte and not a u16), `+0x34` `0xff` and `+0x35` `0x41` not
+yet placed.
