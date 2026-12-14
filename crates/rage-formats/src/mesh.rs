@@ -172,6 +172,40 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
         }
         positions.push(position);
     }
+    // The model states its own box, and a correct decode cannot leave it. This is the gate the
+    // position stream has been missing: a fraction, not a picture.
+    {
+        let inside = positions
+            .iter()
+            .filter(|p| (0..3).all(|k| p[k] >= bbox.0[k] - 1e-3 && p[k] <= bbox.1[k] + 1e-3))
+            .count();
+        println!(
+            "    box gate: {inside} of {} vertices inside the model box (x {:.3}..{:.3} y {:.3}..{:.3} z {:.3}..{:.3})",
+            positions.len(),
+            bbox.0[0],
+            bbox.1[0],
+            bbox.0[1],
+            bbox.1[1],
+            bbox.0[2],
+            bbox.1[2]
+        );
+    }
+    if std::env::var("RAGE_BLOB_INFO").is_ok_and(|v| !v.is_empty()) {
+        println!(
+            "    blob: magic {:#06x} count {count} base {:?} step {:?} scale {} sections {}",
+            0u32,
+            parsed.base,
+            parsed.step,
+            parsed.scale,
+            parsed
+                .sections
+                .iter()
+                .take(8)
+                .map(|s| format!("{}:{:#04x}@{:#x}", s.slot, s.format, s.offset))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
     let decoded = meshlet::decode(meshlets, count)?;
     Some(Mesh {
         positions,

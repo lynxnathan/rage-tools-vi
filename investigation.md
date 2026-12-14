@@ -13494,3 +13494,24 @@ sheets and cones sprayed out of it.
 Next, as a gate: positions from the section whose format is the position format (16 at offset 128 here),
 using the vertex count at `+0x58`, and the same for normals/UVs/weights by their own formats; a geometry
 must then render as a closed surface with no sheet whose vertices are more than the part's box away.
+
+### The box gate: the vertices were never packed wrongly
+
+Every geometry's rest positions land inside its own model box, every vertex:
+
+```
+head    8983 of 8983 inside  x -0.088..0.088  y -0.131..0.079  z 0.424..0.712
+jacket   271 of  271 inside  x -0.546..0.548  y -0.190..0.137  z -0.181..0.519
+boots   2480 of 2480 inside  x -0.202..0.202  y -0.129..0.116  z -1.052..-0.834
+```
+
+So the position decode is right and the sheets are **not** packed vertex data read wrongly — they are
+skinning. That closes the "packed vertices" hypothesis with a number rather than a picture, and it matches
+what the other measurements already said: per-bone rigidity 1.00, rest exact, rotations identical to the
+reference.
+
+What is left is the join between a garment's own bones and the body's: the trousers name sixteen bones of
+their own, and redistributing their weight over whichever resolved influences a vertex happens to carry puts
+cloth on a *different* body bone than the game's cloth bone hangs from — so cloth and leg separate along
+that seam. The fix is to resolve those sixteen bones against the fragment (by name where present) instead of
+redistributing blind.
