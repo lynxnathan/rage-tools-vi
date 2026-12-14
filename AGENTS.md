@@ -262,7 +262,10 @@ Corrections go in `investigation.md` when they change how the work is done, and 
 Eight lines. Everything else in this file is history and evidence; this is the part that runs.
 
 1. **The turn continues.** Step, do, check, commit, next. A turn ends at a fork: a decision that is the
-   operator's, two paths the evidence cannot separate, or a fact that lives only in their head.
+   operator's, two paths the evidence cannot separate, or a fact that lives only in their head. Before any
+   turn ends, the fork test is applied to the reason — a short context, a long session, a tidy place to
+   summarise: none of those is a fork. When context runs short the move is commit the clean state and take
+   the smallest next step, never end the turn.
 2. **A session opens at `docs/STATE.md`**: first row with a next action, then `plan.md`, then the tail of
    `investigation.md`, then the `docs/reference/` page for that row's law. One perishable fact re-checked
    before the first command.
