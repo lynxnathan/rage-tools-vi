@@ -61,6 +61,22 @@ pub struct Walk {
     pub drawables: Vec<usize>,
 }
 
+/// Every geometry of **one** drawable, at every LOD.
+///
+/// `walk` expands a dictionary into all of its members, which is right for a coverage scan and wrong for
+/// posing a named part: a dictionary of twelve wear variants then puts twelve bodies in one frame.
+pub fn walk_one(r: &Resource, start: Pointer) -> Walk {
+    let mut walk = Walk::default();
+    match drawable::drawable(r, start) {
+        Ok(found) => {
+            walk.drawables.push(start.offset);
+            walk_drawable(r, &found, &mut walk);
+        }
+        Err(error) => walk.skipped.push(format!("{:#x}: {error}", start.offset)),
+    }
+    walk
+}
+
 /// Every geometry of every drawable the resource holds, at every LOD.
 pub fn walk(r: &Resource, start: Pointer) -> Walk {
     let mut walk = Walk::default();

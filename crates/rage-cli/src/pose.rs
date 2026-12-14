@@ -106,7 +106,7 @@ pub fn run(
     let system = std::fs::read(system)?;
     let graphics = std::fs::read(graphics)?;
     let resource = Resource { system: &system, graphics: &graphics };
-    let walk = rage_formats::scene::walk(&resource, Pointer { segment: Segment::System, offset: drawable });
+    let walk = rage_formats::scene::walk_one(&resource, Pointer { segment: Segment::System, offset: drawable });
     // The skeleton's own bytes: a fragment's pages, joined.
     let blob = std::fs::read(skeleton_blob)?;
     let Some(at) = rage_formats::skeleton::find(&blob) else {

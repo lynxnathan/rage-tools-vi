@@ -13593,3 +13593,20 @@ entries. So `hashscan`'s clusters are the hashes stored as `u32` arrays — a **
 and not a rig. Which is a useful correction: the jacket's 46 unresolved entries appear in some drawable's
 palette there, so the next step is to find the drawable whose palette that is and read *its* skeleton at
 `drawable + 0x18`, instead of hunting for a skeleton in the hash list.
+
+### Decision: the rig comes from their composed skeleton, not from the fragment
+
+SixNG's `outfit` output is correct and ours is not, and the difference is measurable in the skeleton:
+joint-pair distances between our posed rig and theirs differ by a **median 260 mm**, which is a hierarchy
+difference, not a pose difference. Their rig is composed per part (`b.joints`, 746 for the jacket) and
+skinned with `skin_mats[i] = pose × inverse(bind)`; ours is the 596-bone fragment.
+
+So `rage pose` stops treating the fragment as the authority. The port list is now explicit and short:
+
+* `outfit.rs`'s rig composition — `b.joints` per part, the union across the parts of one character;
+* `drawable.rs`'s mesh half — already in tree and running;
+* `anim.rs` — already in tree and running, rotations matching the reference to 0.0°.
+
+Also fixed on the way: `scene::walk` expands a dictionary into **all** members, which is right for a
+coverage scan and wrong for posing a named part — twelve wear variants became twelve bodies in one frame.
+`scene::walk_one` walks only the drawable named, and `rage pose` uses it.
