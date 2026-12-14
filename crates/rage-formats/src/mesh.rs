@@ -193,6 +193,41 @@ fn normals(blob: &[u8], parsed: &Blob, count: usize) -> Option<Vec<[f32; 3]>> {
 /// of 256 too small on the other two (measured: 0.0205 x 256 = the box's 5.25 in x, 0.0179 x 256 =
 /// its 4.58 in y), so the box is what the decode uses.
 pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option<Mesh> {
+    // The reference decoder, used whole: positions, meshlets, the skin streams and the axis order are
+    // theirs, measured against the same corpus. This crate's own reading stays behind the switch for
+    // comparison, because it is the one that tore.
+    if std::env::var("RAGE_MESH_OWN").is_err() {
+        if let Some(header) = crate::drawable_sixng::parse_mesh_blob(blob) {
+            let theirs = crate::drawable_sixng::decode_mesh(blob, &header, meshlets);
+            if !theirs.positions.is_empty() && !theirs.indices.is_empty() {
+                let uvs = theirs
+                    .uvs
+                    .iter()
+                    .find(|(slot, _)| *slot == 3)
+                    .or_else(|| theirs.uvs.first())
+                    .map(|(_, uv)| uv.clone())
+                    .unwrap_or_default();
+                let joints = theirs.joints.clone().unwrap_or_default();
+                let weights = theirs.weights.clone().unwrap_or_default();
+                return Some(Mesh {
+                    positions: theirs.positions.clone(),
+                    uvs,
+                    normals: theirs.normals.clone().unwrap_or_default(),
+                    joints: joints.iter().map(|j| [j[0] as u8, j[1] as u8, j[2] as u8, j[3] as u8]).collect(),
+                    weights,
+                    joints2: theirs
+                        .joints1
+                        .as_ref()
+                        .map(|j| j.iter().map(|q| [q[0] as u8, q[1] as u8, q[2] as u8, q[3] as u8]).collect())
+                        .unwrap_or_default(),
+                    weights2: theirs.weights1.clone().unwrap_or_default(),
+                    triangles: theirs.indices.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+                    dropped: theirs.dropped,
+                    sections: header.sections.iter().map(|(slot, _, format)| (*slot as u8, *format as u8)).collect(),
+                });
+            }
+        }
+    }
     let parsed = Blob::parse(blob)?;
     let count = parsed.vertex_count(blob.len());
     if count == 0 {
