@@ -95,6 +95,27 @@ pub fn run(
         return Err(std::io::Error::other("that skeleton does not parse"));
     };
     println!("skeleton: {} bones at {at:#x}", skeleton.bones.len());
+    {
+        // Two bones under one name hash: a clip track naming that hash drives whichever came first in
+        // the palette join, and the other keeps its bind — a limb that flies apart while the rest of
+        // the pose is right.
+        let mut counts: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+        for bone in &skeleton.bones {
+            *counts.entry(bone.name_hash).or_default() += 1;
+        }
+        let mut duplicates: Vec<(usize, u32)> = counts.iter().filter(|(_, n)| **n > 1).map(|(h, n)| (*n, *h)).collect();
+        duplicates.sort_by(|a, b| b.0.cmp(&a.0));
+        println!(
+            "skeleton names: {} distinct hash(es), {} shared by more than one bone{}",
+            counts.len(),
+            duplicates.len(),
+            duplicates
+                .iter()
+                .take(6)
+                .map(|(n, h)| format!(" 0x{h:08x}x{n}"))
+                .collect::<String>()
+        );
+    }
     let mut parts = 0usize;
     for part in &walk.parts {
         if part.palette.is_empty() || part.mesh.joints.is_empty() {
@@ -433,12 +454,40 @@ pub fn run(
             std::fs::write(&path, obj)?;
             // The joints too: a bone's world position is the number a reference pose can be compared
             // against without a picture in the way.
-            let mut joints = String::from("hash\tx\ty\tz\n");
+            let mut joints = String::from("hash\tx\ty\tz\tqx\tqy\tqz\tqw\n");
             for (index, bone) in skeleton.bones.iter().enumerate() {
                 let at = posed.world[index][3];
+                // The world rotation as a quaternion, read off the composition's 3x3 (row-vector:
+                // the matrix is the transpose of the column form).
+                let m = posed.world[index];
+                // Row-vector composition makes `m` the transpose of the rotation a column-vector
+                // reader expects; extracting without transposing returns the conjugate, which is a
+                // rotation the other way round and reads as 180 degrees on every bone.
+                let (m00, m01, m02, m10, m11, m12, m20, m21, m22) = (
+                    m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2],
+                );
+                let trace = m00 + m11 + m22;
+                let (mut qx, mut qy, mut qz, mut qw) = if trace > 0.0 {
+                    let s = (trace + 1.0).sqrt() * 2.0;
+                    ((m12 - m21) / s, (m20 - m02) / s, (m01 - m10) / s, 0.25 * s)
+                } else if m00 > m11 && m00 > m22 {
+                    let s = (1.0 + m00 - m11 - m22).sqrt() * 2.0;
+                    (0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m12 - m21) / s)
+                } else if m11 > m22 {
+                    let s = (1.0 + m11 - m00 - m22).sqrt() * 2.0;
+                    ((m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m20 - m02) / s)
+                } else {
+                    let s = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
+                    ((m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m01 - m10) / s)
+                };
+                let length = (qx * qx + qy * qy + qz * qz + qw * qw).sqrt().max(1e-9);
+                qx /= length;
+                qy /= length;
+                qz /= length;
+                qw /= length;
                 joints.push_str(&format!(
-                    "{:08x}\t{:.6}\t{:.6}\t{:.6}\n",
-                    bone.name_hash, at[0], at[1], at[2]
+                    "{:08x}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\n",
+                    bone.name_hash, at[0], at[1], at[2], qx, qy, qz, qw
                 ));
             }
             let joints_path = path.with_extension("joints.tsv");

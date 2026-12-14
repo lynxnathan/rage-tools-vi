@@ -12941,3 +12941,33 @@ So the fragment's stored bone rotations carry a convention we have not pinned: l
 inverse, or the transpose of the 3×3 the translation row lives beside. The check that settles it is a
 **world** rotation comparison, which `tools/glb_skin.py` already computes for the reference and only has
 to print.
+
+### The shape benchmark, and what it rules out
+
+Skinned at the same clip time, the same drawable, edge lengths against rest:
+
+| | median | p95 | p99 | max |
+|---|---|---|---|---|
+| reference (`sixng outfit` + `tools/glb_skin.py`) | 0.997 | **1.17** | 1.38 | 2.5 |
+| ours | 1.000 | **15.97** | 37.05 | 111.3 |
+
+So the tearing is real and it is ours. The reference is a valid *shape* benchmark even though its rig
+(893 composed joints) cannot validate our positions: shape is measured on the drawable, not the rig.
+
+Three more refutations, each recorded so they are not re-tried:
+
+* **Composition order** — `parent × own` is worse (34.4 mm against 19.9 mm).
+* **World rotations** — median 135.8° against the reference's, and after the row-vector transpose fix,
+  still 180°-shaped; the **relative** angle between two bones' world rotations, which no basis change
+  can move, differs by a median 38.8°. The rigs are genuinely different: our 596-bone fragment against
+  their 893-joint composition, where joints are inserted and re-parented. Position and world-rotation
+  comparison against that reference is a dead end; shape is the measurable thing.
+* **Duplicate bone names** — 596 distinct hashes, none shared, so a track cannot be driving the wrong
+  limb.
+
+What is left is one convention: the fragment stores each bone's rotation, and ours is **self-consistent
+with the mesh at rest whatever that convention is**, because the inverse binds come from the same read.
+Self-consistency at rest is exactly what hides a conjugation: `q` and `q⁻¹` both reproduce rest, and only
+an animated frame tells them apart. The next step is to conjugate the rotation applied to every bone
+(`q⁻¹` for the bind-derived ones, and for tracked ones the same), re-skin, and read the shape p95 against
+the reference's 1.17 — a number, not a picture.
