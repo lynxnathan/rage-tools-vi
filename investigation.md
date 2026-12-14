@@ -13833,3 +13833,23 @@ its normal map (`35c1989fbfbd7bc4.png`). So there is no SixNG-exported colour te
 preset look against: SixNG's fabric colour exists only in its shader port (`fabric.rs`), not in a file.
 What the export does confirm is the three keys of the preset's `tintmaskmap` layers are its shade/detail
 maps, matching `50b0ef8e`'s `tintmaskmap` list.
+
+### Dials on NPCs: the wardrobe resource and its item layout
+
+The product is edits on an NPC already in game — replace clothing / body build / accessories / equipment
+and let the game's own shaders draw it. First resource: `player_story000_00`'s wardrobe,
+`packs.rpf@63b7010`, a zlib range `0x63b7010..0x63fddfb` (290,283 stored → 1,048,576 decoded), cut by
+`rage resource` to `/tmp/wardrobe-sys.bin`. Its meta (`0x7a`) schema: 1,291 `f795e8ba` items, 1,527
+`37e52277` states (`Asset{Drawable,Albedo,Material}` + `StateName`), 279 `a9d57751` kits whose
+`IncludedKits` list `(KitName, StateName)` pairs, and one `8dcb4cf5` root with `05269a03` arrays of
+`f795e8ba`.
+
+Item bytes in the decompressed stream (verified against SixNG's `meta --instances` and the `find-u32`
+struct field offsets): for `KitName 0x29c7452c` at `0x82940`: +0 KitName, +4 TemplateName, +8 States
+ptr, +16 second ptr, +24 `b53667be`, +28 Palette, +32 Tint0, +33 Tint1, +34 Tint2, +36 GarmentPreset
+(`0x50b0ef8e`). The default look's parts come from `sixng outfit --list` (default=true: bootsankle,
+brabikini, browsangle, hairbob, head, …).
+
+The dial path needs `meta7a.rs` ported with byte offsets and a write into the same range with
+`tools/rage.py mod` (re-zlib into the existing 290,283-byte room) — the same self-checking write the
+store path has.
