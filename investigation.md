@@ -13254,3 +13254,28 @@ skinned by `tools/glb_skin.py` from SixNG's GLB, same drawable, same camera. The
 in every frame; ours is a head with long thin spikes through it in every frame, and the spikes move between
 frames rather than staying put — so they follow the clip and are a bone or weight error, not a static
 mismatch.
+
+### The sheets, named from the window
+
+Orbiting the pose in the window (`handoff` note: `/tmp/pose-p0-f30.obj --window`) the mesh reads as a face
+with huge flat sheets, and the largest *absolute* edge growth names them: 0.412 m on an edge that rests at
+0.006 m, between
+
+```
+v4821  BM_Head 244, BM_R_Cheek 10, FB_Teeth_Additive_Bot 1
+v4820  FB_Teeth_Additive_Bot 158, FB_R_MouthBag 97
+```
+
+So the sheets are the **teeth and mouth-bag seam**, not the skull. Ratio metrics hid this because the
+worst ratios sat on millimetre edges; the worst *absolute* growth sits on this seam.
+
+The chain is not the problem: both `FB_Teeth_Additive_Bot` (index 255) and `FB_R_MouthBag` (288) run
+`… → BM_Head (224) → SKEL_Neck2 → …`, so they follow the head. Their world at frame 30 is
+`(−0.287, 0.219, 0.035)` against `BM_Head`'s `(−0.255, 0.253, 0.113)` — a 9 cm offset, which is where their
+bones sit. Nothing in the chain leaves the head.
+
+With both ends riding `BM_Head`, an edge between them cannot grow under a rigid head motion — so one of the
+intermediate face bones (`251 d98e1b63`, `285 bac32845`, `286 FB_Teeth_Main_Top`, `254 bb39b51c`) is being
+given a local rotation the others do not have. They are all unanimated, so they are all fed by the bind
+fallback: the next probe is those four by name, their local rotation from the record against the one their
+inverse bind implies.
