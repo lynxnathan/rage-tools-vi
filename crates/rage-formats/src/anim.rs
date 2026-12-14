@@ -208,9 +208,11 @@ pub enum Channel {
     /// Class 2: a constant float.
     StaticFloat { track: usize, value: f32 },
     /// Class 4: per-frame quantised float, read from the block's frame bitstream.
-    Quantized { track: usize, bits: u32, quantum: f32, offset: f32 },
+    Quantized { track: usize, slot: u16, bits: u32, quantum: f32, offset: f32 },
     /// Class 5: a lookup table indexed per frame.
-    Lookup { track: usize, index_bits: u32, value_bits: u32, quantum: f32, offset: f32, table: Vec<f32> },
+    Lookup { track: usize, index_bits: u32, value_bits: u32, quantum: f32, offset: f32, table: Vec<f32>, slot: u16 },
+    /// Class 7: a quaternion component reconstructed from the three stored ones, then normalised.
+    Reconstruct { track: usize, slot: u16 },
     /// Class 10: a self-contained second-order delta curve, one value per frame.
     Delta { track: usize, curve: Curve },
 }
@@ -224,6 +226,7 @@ impl Channel {
             | Channel::StaticFloat { track, .. }
             | Channel::Quantized { track, .. }
             | Channel::Lookup { track, .. }
+            | Channel::Reconstruct { track, .. }
             | Channel::Delta { track, .. } => *track,
         }
     }
@@ -336,6 +339,23 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
     for (class, count) in counts.iter_mut().enumerate() {
         *count = usize::from(u16le(pages, counts_at - 22 + class * 2)?);
     }
+    // Each class with descriptors is followed by a table of target float-slot indices: `count` `u16`s,
+    // padded to four bytes. `slot / 4` is the track it drives and, for a reconstructed quaternion,
+    // `slot % 4` is the component that is missing.
+    let mut slots: [Vec<u16>; 11] = Default::default();
+    let mut table_at = counts_at;
+    for class in 0..11usize {
+        let count = counts[class];
+        if count == 0 {
+            continue;
+        }
+        let mut entries = Vec::with_capacity(count);
+        for index in 0..count {
+            entries.push(u16le(pages, table_at + index * 2)?);
+        }
+        slots[class] = entries;
+        table_at += ((count * 2 + 3) / 4) * 4;
+    }
     let mut block = Block {
         frames,
         frame_stride: stride,
@@ -352,18 +372,17 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
     for class in 0..11usize {
         let count = counts[class];
         for index in 0..count {
-            let _ = index;
+            let slot = slots[class].get(index).copied().unwrap_or(0);
+            let track = usize::from(slot) / 4;
             match class {
                 0 => {
                     // Static quaternion: three floats, `w` reconstructed from unit length.
-                    let track = block.descriptors / 12;
                     let (x, y, z) = (f32_at(pages, cursor)?, f32_at(pages, cursor + 4)?, f32_at(pages, cursor + 8)?);
                     block.channels.push(Channel::StaticQuaternion { track: track.min(tracks.saturating_sub(1)), x, y, z });
                     cursor += 12;
                     block.descriptors += 12;
                 }
                 1 => {
-                    let track = block.descriptors / 12;
                     let value = [f32_at(pages, cursor)?, f32_at(pages, cursor + 4)?, f32_at(pages, cursor + 8)?];
                     block.channels.push(Channel::StaticVector { track: track.min(tracks.saturating_sub(1)), value });
                     cursor += 12;
@@ -371,7 +390,7 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
                 }
                 2 => {
                     let value = f32_at(pages, cursor)?;
-                    block.channels.push(Channel::StaticFloat { track: block.descriptors / 4, value });
+                    block.channels.push(Channel::StaticFloat { track: track.min(tracks.saturating_sub(1)), value });
                     cursor += 4;
                     block.descriptors += 4;
                 }
@@ -379,7 +398,7 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
                     let bits = u32le(pages, cursor)?;
                     let quantum = f32_at(pages, cursor + 4)?;
                     let offset = f32_at(pages, cursor + 8)?;
-                    block.channels.push(Channel::Quantized { track: block.descriptors / 12, bits, quantum, offset });
+                    block.channels.push(Channel::Quantized { track: track.min(tracks.saturating_sub(1)), slot, bits, quantum, offset });
                     cursor += 12;
                     block.descriptors += 12;
                 }
@@ -402,16 +421,21 @@ fn sequence(pages: &[u8], at: usize, tracks: usize) -> Option<Block> {
                             break;
                         }
                     }
-                    block.channels.push(Channel::Lookup { track: block.descriptors / 20, index_bits, value_bits, quantum, offset, table });
+                    block.channels.push(Channel::Lookup { track: track.min(tracks.saturating_sub(1)), index_bits, value_bits, quantum, offset, table, slot });
                     cursor += 20 + lut_dwords * 4;
                     block.descriptors += 20 + lut_dwords * 4;
                 }
-                7 | 8 | 9 => {}
+                7 => {
+                    // Reconstructed component: the descriptor is empty; the index table names the
+                    // missing component.
+                    block.channels.push(Channel::Reconstruct { track: track.min(tracks.saturating_sub(1)), slot });
+                }
+                8 | 9 => {}
                 10 => {
                     // A self-contained curve: decode it at its own length.
                     let total_dwords = u32le(pages, cursor)? as usize;
                     match curve(pages, cursor, frames) {
-                        Some(curve) => block.channels.push(Channel::Delta { track: block.descriptors / 4, curve }),
+                        Some(curve) => block.channels.push(Channel::Delta { track: track.min(tracks.saturating_sub(1)), curve }),
                         None => block.undecoded.push((class as u8, total_dwords)),
                     }
                     cursor += total_dwords.saturating_mul(4).max(16);

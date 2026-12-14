@@ -12710,3 +12710,22 @@ So the motion is readable: 27 static quaternions, 52 quantised floats, 3 lookup 
 block, over 116 tracks naming bones by `joaat32`. What is left is to turn that into a pose: read the
 quantised and lookup channels per frame, assemble each track's value into its bone's local transform,
 compose the skeleton's world matrices and skin the parts.
+
+### Channels now know which track they drive
+
+A sequence block's descriptors do not carry their target: after the eleven `u16` class counts there is,
+per class with descriptors, a table of `u16` target float-slot indices, padded to four bytes. `slot / 4`
+is the track (every track owns four consecutive slots) and `slot % 4` is the component a class-7
+channel reconstructs. Parsing those tables changed no descriptor accounting — the block still balances
+14,732 of 14,732 — which is the sign the tables are being skipped over correctly rather than guessed
+into the walk.
+
+So the block now yields, per channel: the class, the track it drives, and the slot within that track.
+What remains before a pose:
+
+* **class 4 and 5 per frame** — the bitstream at `0x20 + data_off` holds, for each frame, the class-4
+  fields (`bits_per_frame` bits, in descriptor order) and then the class-5 index fields;
+* **a value per track per frame**, assembled from those plus the static and curve channels;
+* **a pose**: each track's bone hash and kind (`bonerotation`, `bonetranslation`) name the local
+  transform to replace, then the same `own × parent` composition the rest pose already uses, then
+  `skin::bind`'s join to move the vertices.
