@@ -13994,3 +13994,31 @@ reproducible. What differs from the failed dials:
   sweatshirt — the tie-breaker is the kit entry's `StateName`: tee entry has `0x44e21c90` and the tee
   template carries it; sweatshirt template carries it too... the open lead is the `Asset.Drawable` or
   property maps of the item (`12f85293`, `9a289423`) differing between the two.
+
+### Property tags and state assets: hoodie vs sweatshirt vs tee
+
+Item record (decompressed wardrobe stream): state `Asset` u64s (drawable, dummy albedo `0x2e67967223889f9d`,
+normal, material):
+* hoodie `0x6d55c601`: own states `0x47dd78c2`, `0xd859b1dc` with **all-zero** assets; its template
+  `0x353984a0` carries the real ones (drawable `0x639ad17b7da3261e` / `0xdbf08d0cc57dab54`).
+* tee `0xcce4d608` template `0xbe06463c`: state `0x44e21c90` drawable `0xd5892ddad74bcac9`.
+* sweatshirt `0x1dfac09b` template `0x12de0b7`: state `0x44e21c90` drawable `0xe1a638e1683e4314`.
+* pants `0x2b5ab8c1` template `0xab403953`: state `0x44e21c90` drawable `0x22e96999ea59a822`.
+
+`f795e8ba` property-tag map (`12f85293` at `+40`): per item a map of u32 key → array of u32 values.
+
+| tag key | tee `cce4d608` | hoodie `6d55c601` | sweatshirt `1dfac09b` | pants `2b5ab8c1` |
+|---|---|---|---|---|
+| `0x002f77d9` | `d7600d60` | `8c5d7531` | 7 values incl. `d7600d60` | – |
+| `0x2d497cdb` | `3aa5d196` | `3aa5d196` | `3aa5d196` | `3aa5d196` |
+| `0x3a57a0fc` | `6d155a1b` | **absent** | `6d155a1b` | `6d155a1b` |
+| `0x9c76ce2d` | – | `b3eceabd` | `b3eceabd` | – |
+| `0xa752f342` | `b2f35c25` | `b2f35c25` | `b2f35c25` | – |
+| `0xa9473ab4` | `af362052` | `95991859` | `95991859` | `86b4d1a0` |
+| `0xe60617ae` (colour word) | `456ebf8c` brown | `c488f68b` navy | `2a13d29a` black | `8a5573ea` blue |
+| others | `2454692e` | `ac83b156`, `d9f1087b` | `2c9c1f84`, `43854afa`, `b2d4d13d`, `c38b05c5` | `1630a5bc` |
+
+The one tag the working hoodie **lacks** that tee, sweatshirt, pants and (dial 9) boots all carry is
+`0x3a57a0fc = 0x6d155a1b`. Next: resolve those tag names from the name registry (or test a tar top item
+that lacks `0x3a57a0fc`), and re-test the sweatshirt dial with `0x3a57a0fc` removed from its tags —
+that separates "replacement needs an item without this tag" from the own-States hunch.
