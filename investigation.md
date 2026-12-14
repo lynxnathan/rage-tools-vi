@@ -13694,3 +13694,24 @@ first chunk's page does not inflate to cover the part of level 4 that lies in it
 shorter than its 16 KiB virtual span, and the bytes past its end belong to no chunk. That is the last piece
 of the save half for this store: either the page's true length is read from the chunk header rather than
 assumed, or the level is written in two pieces, one per chunk that actually holds bytes.
+
+### The chunk spans, measured (my earlier reading was wrong)
+
+`storeinfo <store> 0x3d3b000` lists the chunks a virtual range touches as `(codec, virtual start, file
+offset)`, and the virtual starts are what matters:
+
+```
+(8, 0x3d3b000, 20218624)   span 0x3d3b000..0x3d3c000   4 KiB
+(8, 0x3d3c000, 20219648)   span 0x3d3c000..0x3d3e000   8 KiB
+(8, 0x3d3e000, 20220160)   span 0x3d3e000..next        ≥24 KiB
+```
+
+An earlier note read the *file offset* column as virtual offsets and concluded the pages were shorter than
+their spans — they are not. The palette's chain (0x3d3b000 .. 0x3d44000) sits inside these three chunks, and
+level 4 (0x3d40000 +16 KiB) is wholly inside the third.
+
+So the level-4 write failure is not a hole: the bytes are covered, both chunks are zlib, and the range maps
+cleanly. What differs is the *content* after the round trip — 4,560 of 16,384 bytes — which points at the
+page the writer reconstructs (it inflates each chunk, patches, re-encodes) rather than at the addressing.
+Next probe: inflate the third chunk before and after a write and diff the two pages byte for byte; the first
+differing offset names whether the patch moved or the re-encode lost bytes.
