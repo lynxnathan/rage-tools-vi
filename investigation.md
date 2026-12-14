@@ -13780,3 +13780,20 @@ colour the olive garment bakes with. Saved as `handoff/tint/hoodie-baked-from-sc
 
 The open piece remains the tag: the hoodie is tagged `olive` and stores no rows, so its colour comes
 from the layer/preset, and only 4 of 205 untinted items have a tinted sibling on the same preset.
+
+### SixNG was fetched instead of derived (2026-12-14)
+
+`cache/sixng/{clothskin,pedtint,wardrobe,pedpose}.rs` from `holdmysocks/SixNG` (raw.githubusercontent.com)
+— the search-then-fetch route the machine-level AGENTS.md now names first:
+
+* **pedtint.rs** gave the correct bake (hardware-direct `u = G` over the full 64-texel palette width in
+  linear RGB, lerp by R/B in linear, sRGB out), `COLOUR_WORDS` + `nearest_word`, and the location of
+  every item's tint (wardrobe item `f795e8ba`, palette joaat `5ecf9331`, tint bytes
+  `c4d75d79`/`f4fb3dec`/`ab5d2a85`, inherited up `080eec39`; default `ped_tint_vstation_generic`).
+* **clothskin.rs** resolves standalone clothing skins for placeholder `ped_standard_muv*` drawables
+  from `packs.rpf` wardrobe PSO and NPC `0x7a` items; `GarmentPreset` (layered fabric bake) is a
+  separate resolve step, ranked above tint.
+* **wardrobe.rs** defines `colour_tag` from tag `e60617ae` through `pedtint::colour_word`.
+
+Ported the bake into `tint.rs`; triptych swatches moved 1–2 levels; tag agreement on this character's
+106 tinted tagged items is 30 % (32/106), against SixNG's 61 % over 48 K tagged items.
