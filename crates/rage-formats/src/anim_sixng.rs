@@ -6,7 +6,8 @@
 //! still tore, because the pieces that matter (the union over a clip's bindings, the mover, the facial
 //! controls, the channel classes and the value types) only make sense together.
 //!
-//! ```
+//! Their own header follows, kept as written:
+//!
 //! Animation clips from `anim.rpf` (`crClipDictionary` resources).
 //!
 //! Contains ported MIT-licensed code: see THIRD_PARTY_NOTICES.md.

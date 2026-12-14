@@ -63,6 +63,16 @@ pub mod texture {
     pub struct TexInfo {
         pub struct_off: usize,
         pub name: String,
+        pub width: u32,
+        pub height: u32,
+        pub depth: u32,
+        pub dimension: u32,
+        pub mips: u32,
+        pub dxgi_format: u32,
+        pub format: String,
+        pub data_off: u64,
+        pub size_field: u32,
+        pub swizzle: String,
     }
 
     pub fn find_textures(_r: &super::Resource) -> Vec<TexInfo> {
@@ -1780,7 +1790,7 @@ mod dictionary_tests {
         original.buffers = (0..2).map(|i| GfxBuffer { struct_off: i, gfx_off: i, bytes: 0, flags: 0, kind_hint: 8, mesh_blob: None }).collect();
         original.embedded_textures = ["alpha_texture", "beta_texture", "", ""].iter().enumerate().map(|(i, name)| texture::TexInfo {
             name: name.to_string(), width: 1, height: 1, depth: 1, dimension: 1, mips: 1, dxgi_format: 28,
-            format: String::new(), struct_off: if i < 2 { 0 } else { 0x1100 + (i as u64 - 2) * 0x200 },
+            format: String::new(), struct_off: if i < 2 { 0 } else { (0x1100 + (i as u64 - 2) * 0x200) as usize },
             data_off: 0, size_field: 0, swizzle: String::new(),
         }).collect();
         for (i, name) in ["alpha-01", "beta_02"].iter().enumerate() {
@@ -1795,7 +1805,7 @@ mod dictionary_tests {
             assert_eq!(info.shaders[0].textures[0].hash32, format!("{:08x}", meta7a::joaat(texture)));
             assert_eq!(info.models[0].shader_indices, [0]);
             assert_eq!(info.embedded_textures.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), [texture, ""]);
-            assert_eq!(info.embedded_textures[1].struct_off, 0x1100 + i as u64 * 0x200);
+            assert_eq!(info.embedded_textures[1].struct_off, (0x1100 + i as u64 * 0x200) as usize);
         }
         // Unrecognised member layouts retain the resource-wide fallback.
         for (group, array) in [(0, 0), (0x5000_1000, 0), (0x5000_1000, 0x5000_1100), (0x5000_1000, 0x5000_13fc)] {

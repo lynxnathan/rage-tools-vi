@@ -308,6 +308,21 @@ impl Store {
             } else {
                 raw
             };
+            // A chunk's stream can stop before its virtual span; the bytes after it are zeros the
+            // store simply does not carry. Serving them as zeros keeps a level whole instead of
+            // leaving a hole that no write can fill.
+            let mut virtual_starts: Vec<u64> = chunks.iter().map(|c| c.virt_offset).collect();
+            virtual_starts.sort_unstable();
+            let next_virtual = virtual_starts
+                .iter()
+                .copied()
+                .find(|&v| v > chunk.virt_offset)
+                .unwrap_or(u64::MAX);
+            let span = next_virtual.saturating_sub(chunk.virt_offset).min(64 << 20) as usize;
+            let mut page = page;
+            if page.len() < span {
+                page.resize(span, 0);
+            }
             let chunk_end = chunk.virt_offset + page.len() as u64;
             if chunk_end <= offset || chunk.virt_offset >= end {
                 continue;
