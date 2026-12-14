@@ -254,6 +254,28 @@ mod tests {
     }
 
     #[test]
+    fn preset_layers_hit_base_and_tint_at_the_ends() {
+        let mask_zero = Image { width: 4, height: 4, rgba: vec![0; 4 * 4 * 4] };
+        let mask_full = Image { width: 4, height: 4, rgba: vec![255; 4 * 4 * 4] };
+        let layer = |mask: Image, opacity: f32, tint: [f32; 3]| LookLayer {
+            mask,
+            scale: [1.0, 1.0],
+            rotation: 0.0,
+            opacity,
+            tint,
+        };
+        // Mask zero: the baked texel is the base colour exactly.
+        let flat = bake_look([0x49, 0x4b, 0x3e], &[layer(mask_zero, 1.0, [1.0, 0.0, 0.0])], 4, 4);
+        assert_eq!(&flat.rgba[0..3], &[0x49, 0x4b, 0x3e]);
+        // Mask full, opacity 1: it is the layer's tint exactly.
+        let tinted = bake_look([0x49, 0x4b, 0x3e], &[layer(mask_full.clone(), 1.0, [0.4, 0.6, 1.0])], 4, 4);
+        assert_eq!(&tinted.rgba[0..3], &[102, 153, 255]);
+        // Half opacity: halfway between the two.
+        let half = bake_look([0, 0, 0], &[layer(mask_full, 0.5, [1.0, 1.0, 1.0])], 4, 4);
+        assert!((half.rgba[0] as i32 - 128).abs() <= 1);
+    }
+
+    #[test]
     fn the_swatch_is_the_row_sampled_at_mid_shade() {
         let palette = ramp_palette();
         let tint = Tint {
@@ -267,4 +289,76 @@ mod tests {
         // Row 2 is flat (80, 60, 20); the ramp is flat across shade as well.
         assert_eq!(tint.swatch(0), [80, 60, 20]);
     }
+}
+
+/// One tint-mask layer of a `GarmentPreset`: a mask texture tiled at `scale` (rotated) over the
+/// garment's UVs, blended toward `tint` by mask × opacity. Numbers come from SixNG's
+/// `materials --preset` output through `tools/preset_look.py`.
+pub struct LookLayer {
+    pub mask: Image,
+    pub scale: [f32; 2],
+    pub rotation: f32,
+    pub opacity: f32,
+    pub tint: [f32; 3],
+}
+
+fn sample_wrap(image: &Image, u: f32, v: f32) -> f32 {
+    if image.width == 0 || image.height == 0 {
+        return 0.0;
+    }
+    let wrap = |x: f32, n: u32| -> f32 {
+        let x = x - x.floor();
+        let x = if x < 0.0 { x + 1.0 } else { x };
+        x * n as f32 - 0.5
+    };
+    let x = wrap(u, image.width);
+    let y = wrap(v, image.height);
+    let x0 = x.floor() as i32;
+    let y0 = y.floor() as i32;
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let at = |ix: i32, iy: i32| -> f32 {
+        let ix = ix.rem_euclid(image.width as i32) as usize;
+        let iy = iy.rem_euclid(image.height as i32) as usize;
+        let offset = (iy * image.width as usize + ix) * 4;
+        match image.rgba.get(offset..offset + 4) {
+            Some(p) => (f32::from(p[0]) + f32::from(p[1]) + f32::from(p[2])) / (3.0 * 255.0),
+            None => 0.0,
+        }
+    };
+    let (a, b, c, d) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+    (a * (1.0 - fx) + b * fx) * (1.0 - fy) + (c * (1.0 - fx) + d * fx) * fy
+}
+
+/// Bakes a preset's base colour and tint-mask layers into an sRGB albedo in UV space.
+///
+/// A texel where every mask is zero is the base colour exactly; a mask of 1 and opacity 1 is the
+/// layer's tint exactly, so both ends are checkable without a picture.
+pub fn bake_look(base: [u8; 3], layers: &[LookLayer], width: u32, height: u32) -> Image {
+    let mut rgba = vec![255u8; (width * height * 4) as usize];
+    let base = [f32::from(base[0]) / 255.0, f32::from(base[1]) / 255.0, f32::from(base[2]) / 255.0];
+    for y in 0..height {
+        for x in 0..width {
+            let u = (x as f32 + 0.5) / width as f32;
+            let v = (y as f32 + 0.5) / height as f32;
+            let mut colour = base;
+            for layer in layers {
+                let (sn, cs) = layer.rotation.sin_cos();
+                let px = u * layer.scale[0];
+                let py = v * layer.scale[1];
+                let rx = px * cs - py * sn;
+                let ry = px * sn + py * cs;
+                let m = sample_wrap(&layer.mask, rx, ry);
+                let t = (m * layer.opacity).clamp(0.0, 1.0);
+                for k in 0..3 {
+                    colour[k] += (layer.tint[k] - colour[k]) * t;
+                }
+            }
+            let offset = ((y * width + x) * 4) as usize;
+            for k in 0..3 {
+                rgba[offset + k] = (colour[k].clamp(0.0, 1.0) * 255.0).round() as u8;
+            }
+        }
+    }
+    Image { width, height, rgba }
 }

@@ -58,6 +58,66 @@ fn baked(
     }
 }
 
+/// Reads a `tools/preset_look.py` listing and bakes it into a texture, sampling its masks from the stores.
+fn look_texture(
+    path: &str,
+    stores: &mut rage_formats::ttdb::Stores,
+    size: u32,
+) -> Option<(rage_view::render::Image, String)> {
+    let listing = std::fs::read_to_string(path).ok()?;
+    let mut base = [128u8; 3];
+    let mut layers = Vec::new();
+    for line in listing.lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.first() == Some(&"base") && fields.len() >= 2 && fields[1].len() == 6 {
+            let parse = |i: usize| u8::from_str_radix(&fields[1][i..i + 2], 16).unwrap_or(0);
+            base = [parse(0), parse(2), parse(4)];
+        }
+        if fields.first() == Some(&"layer") && fields.len() >= 7 {
+            let Ok(key) = u64::from_str_radix(fields[1], 16) else { continue };
+            let Some(decoded) = stores.image(key) else {
+                eprintln!("rage-view: preset mask {key:016x} is in none of these stores");
+                continue;
+            };
+            let tint_hex = fields[6];
+            let parse = |i: usize| u8::from_str_radix(&tint_hex[i..i + 2], 16).unwrap_or(0) as f32 / 255.0;
+            layers.push(rage_view::tint::LookLayer {
+                mask: rage_view::render::Image {
+                    width: decoded.image.width,
+                    height: decoded.image.height,
+                    rgba: decoded.image.rgba,
+                },
+                scale: [fields[2].parse().unwrap_or(1.0), fields[3].parse().unwrap_or(1.0)],
+                rotation: fields[4].parse().unwrap_or(0.0),
+                opacity: fields[5].parse().unwrap_or(0.0),
+                tint: [parse(0), parse(2), parse(4)],
+            });
+        }
+    }
+    let image = rage_view::tint::bake_look(base, &layers, size, size);
+    let mut at_base = 0usize;
+    let mut sum = [0u64; 3];
+    let mut texels = 0usize;
+    for px in image.rgba.chunks_exact(4) {
+        texels += 1;
+        if px[0] == base[0] && px[1] == base[1] && px[2] == base[2] {
+            at_base += 1;
+        }
+        for k in 0..3 {
+            sum[k] += u64::from(px[k]);
+        }
+    }
+    let mean = [0, 1, 2].map(|k| (sum[k] / texels.max(1) as u64) as u8);
+    let nearest = rage_view::tint::nearest_word(mean);
+    let note = format!(
+        "preset look #{:02x}{:02x}{:02x}, {} layer(s); texels at base {:.0} %, mean #{:02x}{:02x}{:02x} ({nearest})",
+        base[0], base[1], base[2], layers.len(),
+        100.0 * at_base as f32 / texels.max(1) as f32,
+        mean[0], mean[1], mean[2]
+    );
+    Some((image, note))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The model is optional: `--archive` supplies the triangles instead.
@@ -83,6 +143,7 @@ fn main() {
     let mut tint_palette: Option<String> = None;
     let mut tint_rows: Option<[u8; 3]> = None;
     let mut palette_dir: Option<String> = None;
+    let mut preset_look: Option<String> = None;
     let mut scene: Option<String> = None;
     let mut catalog: Option<String> = None;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
@@ -122,6 +183,9 @@ fn main() {
             "--tint-palette" => tint_palette = Some(value),
             // The catalog the window steps through: `p`/`P` walk the palettes by name.
             "--palette-dir" => palette_dir = Some(value),
+            // A GarmentPreset's look: base colour and tint-mask layers from `tools/preset_look.py`,
+            // baked into an albedo with the masks read from `--stores`.
+            "--preset-look" => preset_look = Some(value),
             "--scene" => scene = Some(value),
             // The wardrobe listing, in the same tool that draws: what there is to wear, and in what
             // colours, before a scene is put together.
@@ -192,6 +256,11 @@ fn main() {
             Some(stores)
         };
         let (width, height) = look.size;
+        let preset_texture = match (preset_look.as_deref(), stores.as_mut()) {
+            (Some(path), Some(stores)) => look_texture(path, stores, 1024),
+            _ => None,
+        };
+        let preset_note = preset_texture.as_ref().map(|(_, note)| note.clone()).unwrap_or_default();
         for (order, index) in chosen.iter().enumerate() {
             let Some(part) = walk.parts.get(*index) else {
                 eprintln!("rage-view: no part {index}");
@@ -212,10 +281,11 @@ fn main() {
             }
             // A texture given on the command line wins; otherwise the part's own largest colour
             // slot is the albedo. A part whose keys resolve nowhere is drawn flat and says so.
-            let mut chosen_texture = look.albedo.as_deref().and_then(read_raw);
+            let mut chosen_texture = look.albedo.as_deref().and_then(read_raw).or_else(|| preset_texture.as_ref().map(|(image, _)| image.clone()));
             let mut normal_note = String::from("no normal map");
             let mut albedo_note = match &look.albedo {
                 Some(path) => format!("albedo {path}"),
+                None if !preset_note.is_empty() => preset_note.clone(),
                 None => "no albedo".to_string(),
             };
             if chosen_texture.is_none() {
@@ -536,9 +606,20 @@ fn main() {
         std::process::exit(1);
     }
 
+    let preset_texture = match (preset_look.as_deref(), store_dirs.is_empty()) {
+        (Some(path), false) => {
+            let mut stores = rage_formats::ttdb::Stores::open_dirs(&store_dirs);
+            look_texture(path, &mut stores, 1024).map(|(image, note)| {
+                println!("rage-view: {note}");
+                image
+            })
+        }
+        _ => None,
+    };
     let paint = Paint {
         tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
-        texture: baked(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows, &palette_dir),
+        texture: baked(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows, &palette_dir)
+            .or(preset_texture),
         normal: look.normal.as_deref().and_then(read_raw),
     };
     if look.albedo.is_some() && paint.texture.is_none() {

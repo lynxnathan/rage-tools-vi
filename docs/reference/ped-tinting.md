@@ -223,9 +223,10 @@ total 15705 presets
 ```
 
 A preset is **8 sub-materials × 4 colour entries**, each `rrggbbaa` sRGB, entry 0 the base colour.
-The hoodie's preset `50b0ef8e` gives `494b3e` (73,75,62) — the olive its tag names. The same preset
-also carries the layered `tintmasktint`/`tiletint` colours (e.g. `#4c6260`, `#809290`, `#4e6b66`),
-three `tintmaskmap` texture keys and the tiled detail materials.
+The hoodie's preset `50b0ef8e` gives `494b3e` (73,75,62) — nearest colour word **brown**, not the
+`olive` its tag names (one of the 45 % that disagree). The same preset also carries the layered
+`tintmasktint`/`tiletint` colours (e.g. `#4c6260`, `#809290`, `#4e6b66`), three `tintmaskmap` texture
+keys and the tiled detail materials.
 
 With `--presets material_presets.json`, `tools/character_catalog.py` fills the base colour for every
 preset-only item (205 rows) and `rage-view --catalog` counts the nearest colour word against the tag:
@@ -238,3 +239,24 @@ preset-only item (205 rows) and `rage-view --catalog` counts the nearest colour 
 
 SixNG's own figure for tint rows over its 48 K-tagged corpus is 61 %; on this character's 106 it is
 30 %. The preset base colour is the better predictor of the tag (55 % vs 30 %).
+
+## The preset's layered look, baked in the viewer
+
+`tools/preset_look.py <preset-dump.json> <hash>` turns SixNG's `materials --preset` dump into the
+base colour and the three tint-mask layers:
+
+```
+base 494b3e
+layer cb1b504b7779ea4c 300 300 0        0.215 60624c
+layer 49c716756f15508c 50  100 0        0.111 909280
+layer 5675c4dbace93bc9 100 100 1.5708   1.0   666b4e
+```
+
+`rage-view --preset-look <tsv> --stores <dir>` reads the mask textures from the ped stores (they are
+there: `cb1b504b7779ea4c` is a 256² BC1 in `peds_loose.ttpf`), samples them at scale/rotation with
+wrap, and bakes base → tint by mask × opacity into a 1024² albedo. Gate in tests: mask 0 gives the
+base exactly, mask 255 at opacity 1 gives the tint exactly, opacity 0.5 gives the midpoint. On preset
+`50b0ef8e`: **5 % of texels stay at the base; the mean is `#4b4d3f`** (base `#494b3e`), so the three
+layers at these opacities shift the colour by 2–3 levels. The next step is the preset's tiled detail
+and the specular/curvature stages (SixNG's `fabric.rs`, 3,144 lines), which this preview does not yet
+apply.
