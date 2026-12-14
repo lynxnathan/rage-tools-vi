@@ -13416,3 +13416,41 @@ nothing carries its own counts and why the walk leans on meshlets for triangles.
 
 Next reversing target, stated as a gate: for a skinned garment, `agree true` on every geometry, `skinned
 true`, and `triangles` differing per geometry — three numbers per geometry that a wrong offset cannot fake.
+
+### The geometry struct, read as words
+
+`rage-formats drawable` now prints each geometry's own address (`geometry 0 at 0xe430`), which makes the
+struct readable. Two geometries of the biker jacket, word by word:
+
+```
++0x08  0x000000005000e480   pointer to the next structure
++0x28  0x0000007d00000000   hi = 125        the model's bone tags
++0x30  ece800bb89282a00                      not a pointer, not two counts
++0x40  0x000000005000fa60   pointer
++0x58  0009000400001879     lo = 6265       geometry 0's vertices; hi = 0x00090004 = u16 4, u16 9
++0x60  0000000000001601     lo = 5633       the same value on geometry 1
++0x68  0x0000000060095d00   a graphics pointer: 6:0x95d00, the vertex data
++0x78  0x000000005000fa80   pointer
++0x90  0x000000005000a450   pointer
+```
+
+and geometry 1 at `0xe4d0` is the same shape with `lo = 4724` at `+0x58`.
+
+So three things are wrong in the declaration we read today:
+
+* **`+0x5C` is not a triangle count.** `589828` is `0x00090004`, which is `u16 4` and `u16 9` — a pair of
+  small fields, not 589 828 triangles. That "same value on all 32 geometries" is the same *pair of small
+  numbers* on all 32, which is what a shared descriptor looks like, not a count.
+* **`+0x60` is not per-geometry.** It reads 5633 on both geometries, so it is shared state (a stride or a
+  flag), not a vertex count.
+* **`+0x58` is.** 6265 on geometry 0 and 4724 on geometry 1 — two numbers that differ, and the first equals
+  the vertex count the buffer path already computes.
+
+The triangle and index counts are therefore not in this struct at all; they belong to the index buffer and
+to the meshlet descriptor, which we already read (`declared { count, triangles }` inside the meshlet stream,
+checked against its own head).
+
+Next: put `+0x58`'s u32 in as `vertices`, drop the invented `triangles`/`stride` reads, decode the `4, 9`
+pair as what it is (likely the vertex-declaration's element count and flags), and hold the whole drawable
+walk to the gate: `agree true` everywhere, `skinned true` on a garment, and a triangle count that differs
+per geometry.

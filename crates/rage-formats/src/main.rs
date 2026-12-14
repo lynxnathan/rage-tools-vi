@@ -71,8 +71,9 @@ fn main() {
                                 });
                                 let elements = layout.elements();
                                 println!(
-                                    "    geometry {g}: {}{} vertices stride {}, declared {:?} agree {}, \
+                                    "    geometry {g} at {:#x}: {}{} vertices stride {}, declared {:?} agree {}, \
                                      {} elements {}, data {:#x}, indices {}",
+                                    geometry.at,
                                     vertex.count,
                                     if vertex.count > 0 { "" } else { "" },
                                     vertex.stride,
