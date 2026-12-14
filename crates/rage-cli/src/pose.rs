@@ -39,7 +39,12 @@ pub fn run(
     let Some(block) = animation.blocks.first() else {
         return Err(std::io::Error::other("that animation has no sequence block"));
     };
-    let pieces = rage_formats::anim::pieces(&clip_pages, clip);
+    // A pose with no clips at all: the rest pose, whose ground truth is the mesh itself.
+    let pieces = if std::env::var("RAGE_POSE_NO_CLIP").is_ok_and(|v| !v.is_empty()) {
+        Vec::new()
+    } else {
+        rage_formats::anim::pieces(&clip_pages, clip)
+    };
     println!(
         "clip: {} piece(s) [{}]",
         pieces.len(),
@@ -363,7 +368,10 @@ pub fn run(
                 let rest = rage_formats::skin::animate_clip(&skeleton, &[], &clip_pages, 0.0);
                 let mut worst: Vec<(f32, u32)> = Vec::new();
                 for (index, bone) in skeleton.bones.iter().enumerate() {
-                    let Some(inverse) = skeleton.inverse_bind.get(index) else {
+                    // The inverse-bind table is indexed by the bone's own index, not by its place in
+                    // the vector: the two differ for 43 bones, and reading by place put a quarter turn
+                    // into the gate while the skinning path — which uses `bone.index` — was exact.
+                    let Some(inverse) = skeleton.inverse_bind.get(usize::from(bone.index)) else {
                         continue;
                     };
                     let flat = [

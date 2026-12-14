@@ -13154,3 +13154,29 @@ have in common that the other 553 do not — the `HH_*`/`BM_Stomach*`/`BM_Waist*
 *helper* bones that a fragment's pose does not deform geometry with, so the cheapest next probe is
 whether any skinned vertex weights them at all: if none does, the 43 are a reported curiosity rather than
 a defect, and the shape p95 of 15.97 has a different cause to find.
+
+### The 90° family does not reach the geometry
+
+`RAGE_POSE_NO_CLIP=1` poses the skeleton with no clip at all — the rest pose, whose ground truth is the
+mesh itself. Skinning the head there reproduces it **exactly**: 8,983 of 8,983 vertices within 10 mm, and the
+shape metric reads median 0.0 mm, p95 0.0 mm, worst 0.0 mm.
+
+So the quarter turn the gate reports for 43 joints never reaches a vertex. Either those bones' weighted
+vertices lie on the axis the quarter turn is about — a twist about a bone's own axis leaves points on that
+axis fixed, which is what a helper bone's weighted region looks like — or the gate pairs a world with an
+inverse bind that skinning does not pair. The skinning path is the one that reproduces the mesh, so the
+gate is what to distrust, and the 43 stop being a lead.
+
+That leaves the tear's cause elsewhere, with the facts that are solid:
+
+* rest: exact, 0.0 mm over 8,983 vertices;
+* influences: byte-identical to the reference, both sets of four;
+* local rotations at clip frame 0: median 1.5° against the reference over 109 animated joints;
+* bind local rotations: median 0.0° over 596, with 520 within 5°;
+* shape at clip frame 0: p95 15.97 against the reference's 1.17.
+
+A pose that is exact at rest, correct in its influences and correct in its local rotations, and still
+tears, differs from the reference in **how the local rotations are composed into world transforms during
+animation** — not in what they are. The composition is `own × parent` with the bone's scale applied to the
+rotation's rows; a scale that is not 1 on an animated bone, or a parent's world reused across a level of
+the hierarchy, would do exactly this and would be invisible at rest.

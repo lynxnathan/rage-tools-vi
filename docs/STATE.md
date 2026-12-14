@@ -12,7 +12,7 @@ One screen. A session opens here, reads the row that is unfinished, and runs the
 | Skeletons, palette join | 596 bones, bind 7.03e-6; hoodie 132 body + 9 own + 69 extras, rest 1.22e-6 | — | rest check < 1e-5 |
 | Clip dictionaries | 400 dicts · 2,826 clips · 7,824/7,824 slices at their duration | — | slice duration equals clip duration |
 | Animation channels | 116 tracks · descriptors 14,732/14,732 · class-10 gap 0 quanta | — | descriptors == `data_off`; anchors exact |
-| Pose | five bugs fixed; influences byte-identical; bind positions vs reference **0.0 mm**, bind local rotations **median 0.0°**; 43 helper bones rest exactly 90° and deriving their bind from the inverse binds measures **worse** (p95 97.97 against 15.97), so the records are the bind; shape p95 **15.97** against the reference's **1.17** | check whether any skinned vertex weights the 43 helper bones — if none does, they are a reported curiosity and the tear's cause is elsewhere | shape p95 within 1.30 of 1.17 |
+| Pose | rest pose **exact** (0.0 mm over 8,983 vertices); influences byte-identical; local rotations median **1.5°**; the 43-joint 90° is a gate artifact that never reaches a vertex; shape at clip frame 0 p95 **15.97** against the reference's **1.17** | check the composition of animated bones: the per-bone scale and the parent world reused across a level — visible only when a bone is animated, invisible at rest by construction | shape p95 within 1.30 of 1.17 |
 | Viewer | parts composed by depth; render ms and fps from frame one | — | window shows the same frame as the PNG |
 | Writing | store chunk re-encode into existing room, read back exact | write a palette row, swap a copy in, launch | re-read equals written |
 
