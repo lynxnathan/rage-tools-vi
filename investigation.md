@@ -13550,3 +13550,15 @@ layout is not the dictionary layout the cutter expects — a `.#ft` carries a bo
 splits differently. That is the immediate blocker on using the right skeleton, and it is a cutting problem,
 not a decoding one: the bones, inverse binds and parents are already read correctly wherever we do get a
 skeleton (596 bones, bind 7.03e-6).
+
+### The per-item fragment is two small pages and holds no skeleton
+
+`char_bipedbounds_female_player_story000_00_jacketbiker_…_full` at `packs.rpf 0x442c9010` is **two zlib
+streams**: 25,200 bytes of system page and 1,040 bytes of graphics page (the page map at `0x6100` says one of
+each). Joined, no offset in those 26 KB parses as a skeleton — a scan for a plausible bone count found only
+coincidences (851, 791), and `rage-formats skeleton` refuses both.
+
+So the per-item `.#ft` is a bounds grid and a pointer, not the rig: the 746-joint skeleton SixNG composes for
+this jacket is not carried by the wear item. The next place to look is the character-level fragment (or the
+composed rig their `outfit` builds from the parts), not the per-item one — and that is the difference between
+binding 79 of 125 palette bones and binding all of them.
