@@ -13923,3 +13923,21 @@ kits `0xbf1ad68`, `0xee5ba3e6`, `0x9a87447a`, `0x6e31f6b6`), `0x2b5ab8c1`, `0xd2
 `ped-parts` (`d67acc2d, 0bf1ad68, ee5ba3e6, 9a87447a, 6e31f6b6`). So an item in a nested kit (or the
 selected variation) decides the bottom — the next map is the nested kits' included items and which
 variation the player is on.
+
+### Dials 6-8: the bottom entry breaks the outfit instead of moving it
+
+* Dial 6: `0x2b5ab8c1` (pantsjeans_fr1_004, the bottom listed in kit `0xaf8363`) → `0x063f7dd9`
+  (basebottomssports), 8 entries: bottom unchanged (maroon leggings).
+* Dial 7: `0x2b5ab8c1` → `0xdaf6ac13` (shortsjeans): bottom unchanged.
+* Dial 8 (with a known marker): tee `0xcce4d608` → hoodie `0x6d55c601` **and** `0x2b5ab8c1` → shorts.
+  Frame `20261214-184232-rt`: the top is the **tee again** (not the hoodie), bottom leggings. So
+  replacing the bottom entry makes the whole outfit fall back to what we keep seeing (tee + leggings) —
+  the replacement is rejected, it is not that the entry is unused.
+* Ped-parts cross-check: outfit 238 id is `00af8363` (= kit `0xaf8363`), label "pants jeans, tshirt
+  crop, bra balcony"; its items: hairtopknot `0xc3705dc9`, body set kit `0x3a30a5f3`, bottom
+  `0x2b5ab8c1` (pantsjeans_004), sneakers `0xd205d43a`, tee `0xcce4d608`, necklace `0xc3a087dc`.
+  Tee variant has `outfits: [238]` only; `0x2b5ab8c1` has `[230, 232, 233, 236, 237, 238, 264, 265]`.
+* The `States` arrays come back empty in SixNG's `meta --instances` dump; item `TemplateName`
+  pointers exist (`0x2b5ab8c1` → `0xab403953`, tee → `0xbe06463c`, hoodie `0x6d55c601` → …, a hex
+  string in the dump). Whether the state-state/asset resolution needs the item's own state entry (the
+  `37e52277` it points to) to carry a matching `StateName` is the next thing to read.
