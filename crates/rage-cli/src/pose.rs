@@ -268,6 +268,38 @@ pub fn run(
                 .collect();
             // Anchors: the palette entries that bound. When a part has none (the trousers bind zero of
             // their 58), the skeleton's own bones are the anchors.
+            // Votes first: a vertex that carries an unresolved entry is usually also weighted to a
+            // resolved bone, and that bone is the one the cloth actually hangs from. A whole entry
+            // taking one bone keeps neighbouring vertices together, where a per-vertex nearest bone
+            // splits them and draws a fan.
+            let mut votes: std::collections::HashMap<usize, std::collections::HashMap<u16, f32>> =
+                std::collections::HashMap::new();
+            for (vertex, _) in part.mesh.positions.iter().enumerate() {
+                for corner in 0..4 {
+                    let weight = f32::from(part.mesh.weights[vertex][corner]);
+                    if weight == 0.0 {
+                        continue;
+                    }
+                    let entry = usize::from(part.mesh.joints[vertex][corner]);
+                    if binding.joints.get(entry).copied().flatten().is_some() {
+                        continue;
+                    }
+                    for other in 0..4 {
+                        let other_entry = usize::from(part.mesh.joints[vertex][other]);
+                        if let Some(joint) = binding.joints.get(other_entry).copied().flatten() {
+                            *votes.entry(entry).or_default().entry(joint).or_default() += weight;
+                        }
+                    }
+                }
+            }
+            for (entry, tally) in &votes {
+                if binding.joints.get(*entry).copied().flatten().is_some() {
+                    continue;
+                }
+                if let Some((joint, _)) = tally.iter().max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)) {
+                    binding.joints[*entry] = Some(*joint);
+                }
+            }
             let mut anchors: Vec<usize> = (0..entries)
                 .filter(|entry| binding.joints.get(*entry).copied().flatten().is_some() && average[*entry].is_some())
                 .collect();

@@ -13,7 +13,7 @@ pub mod anim;
 pub mod anim_sixng;
 // Ported but not yet wired: SixNG's drawable.rs needs three adapters (their Resource, texture, meta7a)
 // before it compiles here. Kept in tree so the port is a wiring job, not a re-derivation.
-// pub mod drawable_sixng;
+pub mod drawable_sixng;
 pub mod block;
 pub mod drawable;
 pub mod material;

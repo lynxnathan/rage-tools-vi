@@ -13,14 +13,71 @@
 //! and a quantisation step (f32 x3 at +0x70). Triangles live in a separate
 //! "meshlet" buffer: descriptors, 7-bit local indices packed in u32s and a u16
 //! vertex remap.
-/// Name recovery and resource loading live in the CLI crate; this module is the data path only.
-fn find_resource_name(_b: &[u8], _at: usize) -> Option<String> {
-    None
+/// The page pair a resource is decoded from, with the accessors the ported code uses.
+pub struct Resource {
+    pub sys: Vec<u8>,
+    pub gfx: Vec<u8>,
+    pub gfx_base: usize,
+}
+
+impl Resource {
+    pub fn u8(&self, o: usize) -> u8 { self.sys.get(o).copied().unwrap_or(0) }
+    pub fn u16(&self, o: usize) -> u16 { self.sys.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]])).unwrap_or(0) }
+    pub fn u32(&self, o: usize) -> u32 { self.sys.get(o..o + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).unwrap_or(0) }
+    pub fn u64(&self, o: usize) -> u64 { self.sys.get(o..o + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap())).unwrap_or(0) }
+    pub fn f32(&self, o: usize) -> f32 { f32::from_bits(self.u32(o)) }
+    pub fn sys_off(&self, ptr: u64) -> Option<usize> {
+        if ptr >> 28 == 5 { let o = (ptr & 0x0FFF_FFFF) as usize; if o < self.sys.len() { return Some(o); } }
+        None
+    }
+    pub fn gfx_off(&self, ptr: u64) -> Option<usize> {
+        if ptr >> 28 == 6 { let o = (ptr & 0x0FFF_FFFF) as usize; if o <= self.gfx.len() { return Some(o); } }
+        None
+    }
+    pub fn cstr(&self, o: usize) -> Option<String> {
+        let bytes = self.sys.get(o..)?;
+        let end = bytes.iter().position(|&c| c == 0)?;
+        String::from_utf8(bytes[..end].to_vec()).ok()
+    }
+}
+
+/// A resource's own name and tag (`.#dr`, `.#ft`), when it states one.
+fn find_resource_name(b: &[u8]) -> Option<(String, String)> {
+    let text = b.windows(4).position(|w| w == b".#dr" || w == b".#ft")?;
+    let tag = String::from_utf8_lossy(&b[text + 2..text + 4]).to_string();
+    let mut start = text;
+    while start > 0 && is_name_char(b[start - 1]) {
+        start -= 1;
+    }
+    Some((String::from_utf8_lossy(&b[start..text]).to_string(), tag))
 }
 
 fn is_name_char(c: u8) -> bool {
     c.is_ascii_alphanumeric() || c == b'_' || c == b'-' || c == b'/' || c == b'.' || c == b':'
 }
+
+/// Textures are decoded by this crate's own store reader; the ported code only asks for the
+/// embedded list, which is left empty until that reader is wired in.
+pub mod texture {
+    #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+    pub struct TexInfo {
+        pub struct_off: usize,
+        pub name: String,
+    }
+
+    pub fn find_textures(_r: &super::Resource) -> Vec<TexInfo> {
+        Vec::new()
+    }
+}
+
+pub mod meta7a {
+    pub fn joaat(s: &str) -> u32 {
+        crate::joaat(s)
+    }
+}
+
+/// Name recovery and resource loading live in the CLI crate; this module is the data path only.
+
 const SYS_BASE: u64 = 0x5000_0000;
 use serde::{Deserialize, Serialize};
 
@@ -136,7 +193,7 @@ pub struct DrawableInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bounds: Option<[[f32; 3]; 2]>,
     pub buffers: Vec<GfxBuffer>,
-    pub embedded_textures: Vec<crate::texture::TexInfo>,
+    pub embedded_textures: Vec<texture::TexInfo>,
     /// Mesh blob + index buffer pairs.
     #[serde(default)]
     pub geometries: Vec<Geometry>,
@@ -517,7 +574,7 @@ pub fn select_member(r: &Resource, info: &mut DrawableInfo, name: &str) -> anyho
         let slots = r.sys_off(r.u64(s.record_off as usize + 0x10));
         (0..s.param_hashes.len()).filter_map(move |i| slots.and_then(|at| r.sys_off(r.u64(at + 8 * i))).map(|at| at as u64))
     }).collect();
-    info.embedded_textures.retain(|t| embedded_offsets.contains(&t.struct_off) || hashes.contains(&crate::meta7a::joaat(&t.name)));
+    info.embedded_textures.retain(|t| embedded_offsets.contains(&(t.struct_off as u64)) || hashes.contains(&meta7a::joaat(&t.name)));
     Ok(())
 }
 
@@ -536,7 +593,7 @@ pub fn describe(r: &Resource) -> DrawableInfo {
         shaders: find_shaders(r),
         geometries,
         buffers,
-        embedded_textures: crate::texture::find_textures(r),
+        embedded_textures: texture::find_textures(r),
         skeleton: find_skeleton(r),
         strings: strings(&r.sys, 4)
             .into_iter()
@@ -1713,7 +1770,7 @@ mod dictionary_tests {
             put64(&mut r, base + 0xe0, 0x5000_0000 | (base + 0x100) as u64);
             put64(&mut r, base + 0x130, 0x5000_0000 | (base + 0x140) as u64);
             r.sys[base + 0x150..base + 0x154].copy_from_slice(&6u32.to_le_bytes());
-            r.sys[base + 0x158..base + 0x15c].copy_from_slice(&crate::meta7a::joaat(texture).to_le_bytes());
+            r.sys[base + 0x158..base + 0x15c].copy_from_slice(&meta7a::joaat(texture).to_le_bytes());
         }
         let mut original = describe(&r);
         assert_eq!(original.shaders.len(), 2);
@@ -1721,7 +1778,7 @@ mod dictionary_tests {
         original.models = find_models(&r, &geoms);
         original.geometries = geoms;
         original.buffers = (0..2).map(|i| GfxBuffer { struct_off: i, gfx_off: i, bytes: 0, flags: 0, kind_hint: 8, mesh_blob: None }).collect();
-        original.embedded_textures = ["alpha_texture", "beta_texture", "", ""].iter().enumerate().map(|(i, name)| crate::texture::TexInfo {
+        original.embedded_textures = ["alpha_texture", "beta_texture", "", ""].iter().enumerate().map(|(i, name)| texture::TexInfo {
             name: name.to_string(), width: 1, height: 1, depth: 1, dimension: 1, mips: 1, dxgi_format: 28,
             format: String::new(), struct_off: if i < 2 { 0 } else { 0x1100 + (i as u64 - 2) * 0x200 },
             data_off: 0, size_field: 0, swizzle: String::new(),
@@ -1735,7 +1792,7 @@ mod dictionary_tests {
             assert_eq!(info.shaders[0].name_hash, format!("{:08x}", 0xa000_0000u32 + i as u32));
             let texture = ["alpha_texture", "beta_texture"][i];
             assert_eq!(info.shaders[0].textures.len(), 1);
-            assert_eq!(info.shaders[0].textures[0].hash32, format!("{:08x}", crate::meta7a::joaat(texture)));
+            assert_eq!(info.shaders[0].textures[0].hash32, format!("{:08x}", meta7a::joaat(texture)));
             assert_eq!(info.models[0].shader_indices, [0]);
             assert_eq!(info.embedded_textures.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), [texture, ""]);
             assert_eq!(info.embedded_textures[1].struct_off, 0x1100 + i as u64 * 0x200);
@@ -1765,8 +1822,8 @@ mod dictionary_tests {
         info.geometries = geoms;
         info.buffers = (0..4).map(|i| GfxBuffer { struct_off: i, gfx_off: i, bytes: 0, flags: 0, kind_hint: 8, mesh_blob: None }).collect();
         info.shaders = (0..3).map(|i| Shader { index: i, record_off: i as u64, name_hash: format!("shader{i}"), param_hashes: vec![], textures: vec![], flags: vec![], constants: vec![] }).collect();
-        info.shaders[2].textures.push(TexRef { param: 0, param_hash: String::new(), hash64: String::new(), hash32: format!("{:08x}", crate::meta7a::joaat("own")) });
-        info.embedded_textures = ["other", "own"].iter().map(|name| crate::texture::TexInfo {
+        info.shaders[2].textures.push(TexRef { param: 0, param_hash: String::new(), hash64: String::new(), hash32: format!("{:08x}", meta7a::joaat("own")) });
+        info.embedded_textures = ["other", "own"].iter().map(|name| texture::TexInfo {
             name: name.to_string(), width: 1, height: 1, depth: 1, dimension: 1, mips: 1, dxgi_format: 28,
             format: String::new(), struct_off: 0, data_off: 0, size_field: 0, swizzle: String::new(),
         }).collect();
