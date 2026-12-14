@@ -13059,3 +13059,24 @@ both say the opposite. Corrected here so it is not carried forward.
 The next experiment is written into STATE: apply the **reference's** bind rotation to the 76 mismatched
 joints and read the shape p95 — that gives the ceiling this convention can reach, and says whether the
 remaining error is those 76 rotations or something past them.
+
+### A gate the rest *positions* never applied: 43 bones rest at 90°
+
+`bind world × stored inverse bind` should be the identity. Checked as a rotation rather than as a
+position, 43 of 596 joints come out at exactly **90.0°** — not near, exactly — while the other 553 are at
+0.000°. They are `HH_*` and `BM_Stomach*`/`BM_Waist*` helpers: `HH_R_ThighSide`, `BM_Stomach_low`,
+`BM_Stomach_L_low`, `BM_Stomach_R_low`, `HH_R_WaistRear_Root`, `HH_R_WaistRear`, `HH_R_WaistSide_Root`
+and 36 more of the same two families.
+
+A quarter turn in the product means the stored inverse bind and the composed bind disagree by a rotation
+that a position check cannot see (the position error of a helper's own origin is zero by construction).
+`check_rest` compared positions and reported 1e-6; the orientation half of the same transform was never
+read, and this is what it says.
+
+These 43 are **not** the ear and teeth bones that tear (none of `89ea2ed6`, `3394b95b`, `c6421196`,
+`8b90458b`, `50f61e2a`, `b724bd57`, `05617237` is among them), so this is a second defect found by the
+gate, not the tear's cause. It is the next thing to fix: a bone whose inverse bind is a quarter turn from
+its composed bind will skin every vertex it touches into the wrong orientation, and those helpers touch
+body geometry.
+
+The gate kept: `RAGE_POSE_REST=1 RAGE_POSE_REST_LIST=1` prints the count and every joint over 1°.

@@ -347,6 +347,57 @@ pub fn run(
                 flown.push((away, index));
             }
             flown.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+            if std::env::var("RAGE_POSE_REST").is_ok_and(|v| !v.is_empty()) {
+                // The rest transform a bone's own pair should produce: bind world times the stored
+                // inverse bind, which is the identity when the two were written by the same layout.
+                // Positions reproduce either way; the rotation part is what a position check misses.
+                let multiply = |a: [[f32; 4]; 4], b: [[f32; 4]; 4]| {
+                    let mut out = [[0.0f32; 4]; 4];
+                    for (row, line) in out.iter_mut().enumerate() {
+                        for (column, cell) in line.iter_mut().enumerate() {
+                            *cell = (0..4).map(|k| a[row][k] * b[k][column]).sum();
+                        }
+                    }
+                    out
+                };
+                let rest = rage_formats::skin::animate_clip(&skeleton, &[], &clip_pages, 0.0);
+                let mut worst: Vec<(f32, u32)> = Vec::new();
+                for (index, bone) in skeleton.bones.iter().enumerate() {
+                    let Some(inverse) = skeleton.inverse_bind.get(index) else {
+                        continue;
+                    };
+                    let flat = [
+                        [inverse[0], inverse[1], inverse[2], inverse[3]],
+                        [inverse[4], inverse[5], inverse[6], inverse[7]],
+                        [inverse[8], inverse[9], inverse[10], inverse[11]],
+                        [inverse[12], inverse[13], inverse[14], inverse[15]],
+                    ];
+                    let m = multiply(rest.world[index], flat);
+                    let trace = m[0][0] + m[1][1] + m[2][2];
+                    let angle = (trace - 1.0).div_euclid(2.0).clamp(-1.0, 1.0).acos().to_degrees();
+                    worst.push((angle.abs(), bone.name_hash));
+                }
+                worst.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                if let Ok(list) = std::env::var("RAGE_POSE_REST_LIST") {
+                    let _ = list;
+                    let over: Vec<String> = worst
+                        .iter()
+                        .filter(|w| w.0 > 1.0)
+                        .map(|(angle, hash)| format!("0x{hash:08x}:{angle:.0}"))
+                        .collect();
+                    println!("    rest orientation over 1 deg: {} joints [{}]", over.len(), over.join(" "));
+                }
+                println!(
+                    "    rest orientation: median {:.3} deg, worst {}",
+                    worst.get(worst.len() / 2).map(|w| w.0).unwrap_or(0.0),
+                    worst
+                        .iter()
+                        .take(5)
+                        .map(|(angle, hash)| format!("0x{hash:08x}:{angle:.1}"))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                );
+            }
             if std::env::var("RAGE_POSE_BIND").is_ok_and(|v| !v.is_empty()) {
                 // The skeleton at rest, composed the same way: if this already sits away from the
                 // mesh's own box, the bone matrix layout is what is wrong, not the clip.
