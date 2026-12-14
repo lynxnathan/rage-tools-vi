@@ -79,8 +79,33 @@ fn joints(blob: &[u8], parsed: &Blob, slot: u8, count: usize) -> Option<Vec<[u8;
     let at = section.offset as usize;
     match section.format {
         0x25 => {
-            let bytes = blob.get(at..at + count * 4)?;
-            Some(bytes.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect())
+            // The stream is four joint indices per vertex, and they are `u16` when the section's
+            // spacing says so: reading those as bytes halves every index and drives the mesh with
+            // the wrong bones, which is what sprayed the garments across the screen while the head
+            // (whose indices are small either way) stayed whole.
+            let spacing = parsed
+                .sections
+                .iter()
+                .map(|other| other.offset)
+                .filter(|offset| *offset > section.offset)
+                .min()
+                .map(|next| (next - section.offset) as usize);
+            let wide = spacing == Some(count * 8);
+            if wide {
+                let bytes = blob.get(at..at + count * 8)?;
+                Some(
+                    bytes
+                        .chunks_exact(8)
+                        .map(|c| {
+                            let w = |i: usize| u16::from_le_bytes([c[i * 2], c[i * 2 + 1]]);
+                            [w(0) as u8, w(1) as u8, w(2) as u8, w(3) as u8]
+                        })
+                        .collect(),
+                )
+            } else {
+                let bytes = blob.get(at..at + count * 4)?;
+                Some(bytes.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect())
+            }
         }
         0x8C => {
             let bytes = blob.get(at..at + count * 16)?;
