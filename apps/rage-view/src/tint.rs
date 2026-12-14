@@ -87,11 +87,35 @@ pub fn read_palette(path: &str) -> Option<Image> {
     Some(Image { width, height, rgba })
 }
 
+/// Reads every palette PNG in a directory, sorted by name: the catalog the window steps through.
+pub fn read_palette_dir(dir: &str) -> Vec<(String, Image)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<std::path::PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("png"))
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let name = path.file_stem().and_then(|s| s.to_str())?.to_string();
+            let image = read_palette(&path.to_string_lossy())?;
+            Some((name, image))
+        })
+        .collect()
+}
+
 /// A mask, the palette it samples and the rows in use: enough to re-bake on every change.
 #[derive(Clone)]
 pub struct Tint {
     pub mask: Image,
     pub palette: Image,
+    /// The palette's file stem, shown in the title bar beside the swatch.
+    pub palette_name: String,
+    /// The palettes found beside this one, for the window's palette key.
+    pub palettes: Vec<(String, Image)>,
     pub rows: [u8; 3],
     /// Which of the three layers the keyboard is editing.
     pub layer: usize,
@@ -111,5 +135,75 @@ impl Tint {
 
     pub fn rows_text(&self) -> String {
         format!("{},{},{}", self.rows[0], self.rows[1], self.rows[2])
+    }
+
+    /// Picks the next palette in the catalog, wrapping through it, and keeps its name.
+    pub fn step_palette(&mut self, delta: i32) {
+        if self.palettes.is_empty() {
+            return;
+        }
+        let count = self.palettes.len() as i32;
+        let current = self
+            .palettes
+            .iter()
+            .position(|(name, _)| *name == self.palette_name)
+            .unwrap_or(0) as i32;
+        let next = (current + delta).rem_euclid(count) as usize;
+        self.palette_name = self.palettes[next].0.clone();
+        self.palette = self.palettes[next].1.clone();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A palette whose row y at texels 2..=55 is the flat colour `(y, 2y, 3y)`.
+    fn ramp_palette() -> Image {
+        let mut rgba = vec![0u8; 64 * 4 * 4];
+        for row in 0..4usize {
+            for x in 2..=55usize {
+                let offset = (row * 64 + x) * 4;
+                rgba[offset..offset + 3].copy_from_slice(&[row as u8 * 40, row as u8 * 30, row as u8 * 10]);
+                rgba[offset + 3] = 255;
+            }
+        }
+        Image { width: 64, height: 4, rgba }
+    }
+
+    #[test]
+    fn stepping_the_palette_walks_the_catalog_and_keeps_the_rows() {
+        let palette = ramp_palette();
+        let catalog = vec![("a".to_string(), palette.clone()), ("b".to_string(), palette.clone())];
+        let mut tint = Tint {
+            mask: Image { width: 1, height: 1, rgba: vec![255; 4] },
+            palette: palette.clone(),
+            palette_name: "a".to_string(),
+            palettes: catalog,
+            rows: [1, 2, 3],
+            layer: 0,
+        };
+        tint.step_palette(1);
+        assert_eq!(tint.palette_name, "b");
+        assert_eq!(tint.rows, [1, 2, 3], "rows are the item's colour and do not move with the palette");
+        tint.step_palette(1);
+        assert_eq!(tint.palette_name, "a", "the catalog wraps");
+        tint.step_palette(-1);
+        assert_eq!(tint.palette_name, "b");
+    }
+
+    #[test]
+    fn the_swatch_is_the_row_sampled_at_mid_shade() {
+        let palette = ramp_palette();
+        let tint = Tint {
+            mask: Image { width: 1, height: 1, rgba: vec![255; 4] },
+            palette,
+            palette_name: "ramp".to_string(),
+            palettes: Vec::new(),
+            rows: [2, 255, 255],
+            layer: 0,
+        };
+        // Row 2 is flat (80, 60, 20); the ramp is flat across shade as well.
+        assert_eq!(tint.swatch(0), [80, 60, 20]);
     }
 }

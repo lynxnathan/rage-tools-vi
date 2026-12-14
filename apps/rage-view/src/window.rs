@@ -137,6 +137,9 @@ impl ApplicationHandler for App {
                                 self.show_stats = !self.show_stats;
                                 self.dirty = true;
                             }
+                            // The palette itself: walk the catalog beside the one in use.
+                            "p" => self.step_palette(1),
+                            "P" => self.step_palette(-1),
                             "r" | "R" => {
                                 for part in self.parts.iter_mut() {
                                     if let Some(tint) = part.tint.as_mut() {
@@ -213,6 +216,21 @@ impl App {
         }
     }
 
+    /// Walks the palette catalog on every tinted part, keeping the rows.
+    fn step_palette(&mut self, delta: i32) {
+        let mut changed = false;
+        for part in self.parts.iter_mut() {
+            if let Some(tint) = part.tint.as_mut() {
+                tint.step_palette(delta);
+                changed = true;
+            }
+        }
+        if changed {
+            self.rebake();
+            self.dirty = true;
+        }
+    }
+
     /// Re-bakes every tinted part's texture from its own mask and palette.
     fn rebake(&mut self) {
         for part in self.parts.iter_mut() {
@@ -265,7 +283,8 @@ impl App {
             Some(tint) => {
                 let swatch = tint.swatch(tint.layer);
                 format!(
-                    "  |  rows {}  layer {}  #{:02x}{:02x}{:02x}   [1-3 layer, [ ] row, {{ }} ±16, R reset]",
+                    "  |  {} rows {}  layer {}  #{:02x}{:02x}{:02x}   [1-3 layer, [ ] row, {{ }} ±16, P palette, R reset]",
+                    tint.palette_name,
                     tint.rows_text(),
                     tint.layer + 1,
                     swatch[0],

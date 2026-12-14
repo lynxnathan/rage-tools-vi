@@ -8,7 +8,7 @@ One screen. A session opens here, reads the row that is unfinished, and runs the
 | Drawables → meshes | 8 meshes · 35,207 v · 42,745 tri on the test dictionary | — | 0 dropped triangles |
 | Materials, texture slots | 37 bound slots over 2 shaders | — | keys resolve in a store |
 | Stores, block formats | 3 textures byte-identical to the reference extractor | — | re-decode equals reference |
-| Tint palettes | 21 palettes, one mask → three rows → three garments | wire palette choice into the window's catalog | baked colour matches the item's tag |
+| Tint palettes | 21 palettes; window steps palettes (`P`) through `--palette-dir`; catalog swatch row 69 = `#5e7b3a` (olive), 120 = `#a23e35`, 180 = `#1fa0ca` | bake a garment with its catalog palette and rows in the window (`--scene` naming the palette by name) | baked colour matches the item's tag |
 | Skeletons, palette join | 596 bones, bind 7.03e-6; hoodie 132 body + 9 own + 69 extras, rest 1.22e-6 | — | rest check < 1e-5 |
 | Clip dictionaries | 400 dicts · 2,826 clips · 7,824/7,824 slices at their duration | — | slice duration equals clip duration |
 | Animation channels | 116 tracks · descriptors 14,732/14,732 · class-10 gap 0 quanta | — | descriptors == `data_off`; anchors exact |

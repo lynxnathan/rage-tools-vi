@@ -453,6 +453,21 @@ impl Store {
         // holes is normal — a byte that no chunk holds cannot be written, and that is worth an error
         // rather than a quiet success.
         let check = self.read_virtual(offset, bytes.len())?;
+        if std::env::var("TTDB_WRITE_DEBUG").is_ok() {
+            let mut ranges: Vec<(u64, u64)> = Vec::new();
+            for (i, (a, b)) in check.iter().zip(bytes.iter()).enumerate() {
+                if a != b {
+                    let at = offset + i as u64;
+                    match ranges.last_mut() {
+                        Some(last) if last.1 == at => last.1 = at + 1,
+                        _ => ranges.push((at, at + 1)),
+                    }
+                }
+            }
+            for (from, to) in &ranges {
+                eprintln!("  differs 0x{from:x}..0x{to:x} ({} bytes)", to - from);
+            }
+        }
         if let Some(index) = check.iter().zip(bytes.iter()).position(|(a, b)| a != b) {
             return Err(Error::Io(format!(
                 "write did not take at virtual {:#x} ({} of {} bytes differ)",
@@ -553,10 +568,13 @@ pub fn level_spans(texture: &Texture) -> Option<Vec<(u32, u64, u64)>> {
     let block = if texture.tile_mode == 0 { 0x10000usize } else { 0x1000 };
     let chain = crate::swizzle::levels_blocked(texture.width, texture.height, texture.mips, block_bytes, block);
     let base = texture.page * 0x1000;
+    // `levels_blocked` hands the levels back in storage order — smallest first — so the label runs the
+    // other way: entry `i` is level `len - 1 - i`.
     let mut out = Vec::with_capacity(chain.len());
-    for (level, entry) in chain.iter().enumerate() {
+    for (i, entry) in chain.iter().enumerate() {
+        let label = (chain.len() - 1 - i) as u32;
         let bytes = entry.blocks_x as u64 * entry.blocks_y as u64 * u64::from(block_bytes);
-        out.push((level as u32, base + entry.offset as u64, bytes));
+        out.push((label, base + entry.offset as u64, bytes));
     }
     Some(out)
 }

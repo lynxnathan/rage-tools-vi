@@ -37,8 +37,9 @@ apps/rage-view/target/release/rage-view handoff/meshes/hoodiezip_fr1_002_7d41d01
     --tint-rows 69,69,69 --window
 ```
 
-Drag to orbit, wheel to zoom. `1`-`3` pick a tint layer, `[` `]` step its row, `{` `}` step 16, `R`
-clears the tint. `F1` quiets the readout — render milliseconds and frames per second are measured from
+Drag to orbit, wheel to zoom. `1`-`3` pick a tint layer, `[` `]` step its row, `{` `}` step 16, `P`
+walks the palette catalog (`--palette-dir`, default the folder beside `--tint-palette`), `R` clears the
+tint. `F1` quiets the readout — render milliseconds and frames per second are measured from
 the first frame, because a tool that won't say what it costs is lying to the person making the thing.
 
 A character is several parts, each with its own paint. A scene file is one line per part:
@@ -52,7 +53,9 @@ apps/rage-view/target/release/rage-view --scene parts.tsv --window
 ```
 
 `--catalog catalog.tsv` lists what a character can wear, grouped by slot; `tools/character_catalog.py`
-builds that list from a wardrobe dump.
+builds that list from a wardrobe dump. With `--palette-dir` it also prints each tinted item's swatch
+(`--palette-dir handoff/tint/palettes`: row 69 of `ped_tint_vstation_generic` is `#5e7b3a`, the olive
+the mask bakes with).
 
 ## How it fits together
 

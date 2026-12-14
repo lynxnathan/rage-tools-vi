@@ -7,29 +7,52 @@
 use rage_view::render::{render, render_many, Corner, Paint};
 use rage_view::{frame, obj, read_raw, write_png, Look};
 
+/// The palettes found in a directory, or in the directory of the palette a path names.
+fn palette_catalog(dir: &Option<String>, palette: &Option<String>) -> Vec<(String, rage_view::render::Image)> {
+    if let Some(dir) = dir {
+        return rage_view::tint::read_palette_dir(dir);
+    }
+    if let Some(path) = palette.as_deref().and_then(|p| std::path::Path::new(p).parent()) {
+        return rage_view::tint::read_palette_dir(&path.to_string_lossy());
+    }
+    rage_view::tint::read_palette_dir("handoff/tint/palettes")
+}
+
+/// Resolves a palette given by path or by name in the catalog.
+fn palette_image(path: &str, catalog: &[(String, rage_view::render::Image)]) -> Option<(String, rage_view::render::Image)> {
+    let stem = std::path::Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or(path).to_string();
+    if let Some((name, image)) = catalog.iter().find(|(name, _)| *name == stem) {
+        return Some((name.clone(), image.clone()));
+    }
+    rage_view::tint::read_palette(path).map(|image| (stem, image))
+}
+
 /// Colours a mask with a tint palette when both are given; otherwise the texture stands as it is.
 fn tint_of(
     texture: Option<rage_view::render::Image>,
     palette: &Option<String>,
     rows: Option<[u8; 3]>,
+    palette_dir: &Option<String>,
 ) -> Option<rage_view::tint::Tint> {
     let mask = texture?;
     let (Some(path), Some(rows)) = (palette.as_deref(), rows) else {
         return None;
     };
-    let Some(palette) = rage_view::tint::read_palette(path) else {
+    let catalog = palette_catalog(palette_dir, palette);
+    let Some((palette_name, palette)) = palette_image(path, &catalog) else {
         eprintln!("rage-view: {path}: not a palette this reader understands");
         return None;
     };
-    Some(rage_view::tint::Tint { mask, palette, rows, layer: 0 })
+    Some(rage_view::tint::Tint { mask, palette, palette_name, palettes: catalog, rows, layer: 0 })
 }
 
 fn baked(
     texture: Option<rage_view::render::Image>,
     palette: &Option<String>,
     rows: Option<[u8; 3]>,
+    palette_dir: &Option<String>,
 ) -> Option<rage_view::render::Image> {
-    match tint_of(texture.clone(), palette, rows) {
+    match tint_of(texture.clone(), palette, rows, palette_dir) {
         Some(tint) => Some(tint.baked()),
         None => texture,
     }
@@ -59,6 +82,7 @@ fn main() {
     let mut show_window = false;
     let mut tint_palette: Option<String> = None;
     let mut tint_rows: Option<[u8; 3]> = None;
+    let mut palette_dir: Option<String> = None;
     let mut scene: Option<String> = None;
     let mut catalog: Option<String> = None;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
@@ -96,6 +120,8 @@ fn main() {
                 index -= 1; // a flag with no value
             }
             "--tint-palette" => tint_palette = Some(value),
+            // The catalog the window steps through: `p`/`P` walk the palettes by name.
+            "--palette-dir" => palette_dir = Some(value),
             "--scene" => scene = Some(value),
             // The wardrobe listing, in the same tool that draws: what there is to wear, and in what
             // colours, before a scene is put together.
@@ -269,7 +295,7 @@ fn main() {
             }
             let paint = Paint {
                 tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
-                texture: baked(chosen_texture, &tint_palette, tint_rows),
+                texture: baked(chosen_texture, &tint_palette, tint_rows, &palette_dir),
                 normal: normal_map,
             };
             let yaw = look.yaw.unwrap_or(0.6);
@@ -306,8 +332,10 @@ fn main() {
     }
     if let Some(path) = &catalog {
         let listing = std::fs::read_to_string(path).unwrap_or_default();
+        let catalog_palettes = if palette_dir.is_some() { palette_catalog(&palette_dir, &None) } else { Vec::new() };
         let mut current = String::new();
         let mut items = 0usize;
+        let mut tinted = 0usize;
         for line in listing.lines() {
             let fields: Vec<&str> = line.split('\t').collect();
             if fields.len() < 3 {
@@ -318,15 +346,43 @@ fn main() {
                 println!("\n{current}");
             }
             items += 1;
+            let palette = fields.get(3).copied().unwrap_or("");
+            let rows = fields.get(4).copied().unwrap_or("");
+            let swatch = if !palette.is_empty() && !rows.is_empty() && !catalog_palettes.is_empty() {
+                let values: Vec<u8> = rows.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+                match (palette_image(palette, &catalog_palettes), values.len() == 3) {
+                    (Some((_, image)), true) => {
+                        tinted += 1;
+                        let tint = rage_view::tint::Tint {
+                            mask: rage_view::render::Image { width: 1, height: 1, rgba: vec![255; 4] },
+                            palette: image,
+                            palette_name: palette.to_string(),
+                            palettes: Vec::new(),
+                            rows: [values[0], values[1], values[2]],
+                            layer: 0,
+                        };
+                        let swatch = tint.swatch(0);
+                        format!("  #{:02x}{:02x}{:02x}", swatch[0], swatch[1], swatch[2])
+                    }
+                    _ => "  (palette not in the catalog)".to_string(),
+                }
+            } else {
+                String::new()
+            };
             println!(
-                "  {:44} {:9} {:28} {}",
+                "  {:44} {:9} {:28} {:12}{}",
                 fields[1],
                 fields[2],
-                fields.get(3).copied().unwrap_or(""),
-                fields.get(4).copied().unwrap_or("")
+                palette,
+                rows,
+                swatch
             );
         }
-        println!("\n{items} items listed from {path}");
+        if catalog_palettes.is_empty() {
+            println!("\n{items} items listed from {path}");
+        } else {
+            println!("\n{items} items listed from {path}, {tinted} with a palette and rows, swatch printed");
+        }
         return;
     }
 
@@ -368,8 +424,9 @@ fn main() {
             });
             let texture = match (palette, rows) {
                 (Some(palette), Some(rows)) => albedo.and_then(|mask| {
-                    rage_view::tint::read_palette(palette)
-                        .map(|palette| rage_view::tint::bake(&mask, &palette, rows))
+                    let catalog = palette_catalog(&palette_dir, &Some(palette.to_string()));
+                    palette_image(palette, &catalog)
+                        .map(|(_, palette)| rage_view::tint::bake(&mask, &palette, rows))
                 }),
                 _ => albedo,
             };
@@ -438,7 +495,7 @@ fn main() {
 
     let paint = Paint {
         tint: look.tint.unwrap_or([0.72, 0.72, 0.74]),
-        texture: baked(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows),
+        texture: baked(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows, &palette_dir),
         normal: look.normal.as_deref().and_then(read_raw),
     };
     if look.albedo.is_some() && paint.texture.is_none() {
@@ -487,7 +544,7 @@ fn main() {
         let pitch = look.pitch.unwrap_or(0.22);
         let mut camera = frame(&corners, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);
-        let tint = tint_of(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows);
+        let tint = tint_of(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows, &palette_dir);
         let window_parts = vec![rage_view::window::Part { corners: corners.clone(), paint: paint.clone(), tint }];
         if let Err(error) = rage_view::window::show_parts(window_parts, camera, &model) {
             eprintln!("rage-view: window: {error}");

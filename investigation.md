@@ -13735,3 +13735,32 @@ then landed 12 KiB past where that data lives and the verifier said so.
 That is the whole of the level-4 failure: not a hole, not a codec, not the addressing — a **reversed label**.
 The fix is one line in `level_spans` (label by `mips - 1 - index`, or reverse the list), and then the
 level-by-level writer addresses the right chunk by construction.
+
+### Palette choice in the window's catalog
+
+The window steps rows but never the palette; the palette came only from `--tint-palette`. Now:
+
+* `rage-view --palette-dir <dir>` loads every palette PNG in a folder (sorted by name) into the tint's
+  catalog. The default is the folder beside `--tint-palette`, or `handoff/tint/palettes`.
+* `P` / `p` walks that catalog on every tinted part and keeps the item's rows; the title bar names the
+  palette beside its rows and swatch.
+* `--scene` resolves a palette column by name in the catalog as well as by path.
+* `rage-view --catalog <tsv> --palette-dir handoff/tint/palettes` prints each tinted item's swatch
+  through the same `Tint::swatch` the window uses. The numbers match the documented triptych:
+
+```
+ped_tint_vstation_generic  rows 69,69,69    #5e7b3a   (94,123,58)  olive
+ped_tint_vstation_generic  rows 120,120,120 #a23e35   (162,62,53)  red
+ped_tint_vstation_generic  rows 180,180,180 #1fa0ca   (31,160,202) blue
+```
+
+420 catalog rows from `handoff/tint/ped-parts-player_story000_00.json`, 134 with a palette and rows.
+
+**What the item's tag is not.** `colour_tag` is a designer label on the wardrobe item, not a row index
+and not the swatch colour of the rows the item stores: a `black` item with rows `[122,122,122]` of
+`ped_tint_vstation_generic` samples `(176,35,43)`, an `olive` item with `[101,101,101]` of
+`ped_tint_generic_clean` samples `(136,59,100)`. The rows are the item's colour and the tag names the
+preset it belongs to (237 of 302 items have a preset; 4 presets share a tint across their variants and
+205 items carry no tint at all), so the gate "baked colour matches the item's tag" needs the preset's
+rows from a tinted sibling, which exists for 4 items of 205 here. The palette step is measured and
+passes; the tag comparison is the open piece.
