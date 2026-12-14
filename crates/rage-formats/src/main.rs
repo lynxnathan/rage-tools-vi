@@ -185,6 +185,133 @@ fn main() {
                 texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
             );
         }
+        // `zlibpack <in> <out>`: libdeflate at level 12, the best this repository can do into an
+        // existing stream's room.
+        Some("zlibpack") if args.len() == 3 => {
+            let bytes = std::fs::read(&args[1]).unwrap_or_else(|e| {
+                eprintln!("zlibpack: {e}");
+                std::process::exit(1);
+            });
+            let mut compressor = libdeflater::Compressor::new(libdeflater::CompressionLvl::new(12).unwrap());
+            let mut buffer = vec![0u8; compressor.zlib_compress_bound(bytes.len())];
+            let written = compressor.zlib_compress(&bytes, &mut buffer).unwrap_or_else(|e| {
+                eprintln!("zlibpack: {e:?}");
+                std::process::exit(1);
+            });
+            buffer.truncate(written);
+            std::fs::write(&args[2], &buffer).unwrap();
+            println!("zlibpack: {} bytes -> {} bytes", bytes.len(), written);
+        }
+        Some("metainfo") if args.len() >= 2 => {
+            let Ok(sys) = std::fs::read(&args[1]) else {
+                eprintln!("metainfo: cannot read {}", args[1]);
+                std::process::exit(1);
+            };
+            let Some(meta) = rage_formats::meta7a::Meta::parse(&sys) else {
+                eprintln!("metainfo: {} is not a 0x7a meta stream", args[1]);
+                std::process::exit(1);
+            };
+            match args.get(2).and_then(|v| u32::from_str_radix(v.trim_start_matches("0x"), 16).ok()) {
+                Some(hash) => {
+                    let Some(def) = meta.struct_def(hash) else {
+                        eprintln!("metainfo: no struct {hash:08x}");
+                        std::process::exit(1);
+                    };
+                    println!("struct {hash:08x} size {} instances {}", def.size, meta.objects(hash).len());
+                    for m in &def.members {
+                        println!("  +{:<4} {:08x} type {:02x} sub {:02x} ref {:2} extra {:08x}", m.off, m.hash, m.ty, m.sub, m.reference, m.extra);
+                    }
+                }
+                None => {
+                    for (hash, size, count) in meta.census() {
+                        println!("{hash:08x} size {size:5} x {count}");
+                    }
+                }
+            }
+        }
+        // `metafield <sys.bin> <struct-hex> <field-hex> [--set value] [--where field=value]`: every
+        // instance's scalar value at its byte offset, and — with --set — an in-place write that reads
+        // itself back.
+        Some("metafield") if args.len() >= 4 => {
+            let mut sys = std::fs::read(&args[1]).unwrap_or_else(|_| {
+                eprintln!("metafield: cannot read {}", args[1]);
+                std::process::exit(1);
+            });
+            let Some(meta) = rage_formats::meta7a::Meta::parse(&sys) else {
+                eprintln!("metafield: {} is not a 0x7a meta stream", args[1]);
+                std::process::exit(1);
+            };
+            let parse = |s: &str| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok();
+            let (Some(hash), Some(field)) = (parse(&args[2]), parse(&args[3])) else {
+                eprintln!("metafield: struct and field are hex hashes");
+                std::process::exit(1);
+            };
+            let Some(member) = meta.member(hash, field).copied() else {
+                eprintln!("metafield: struct {hash:08x} has no member {field:08x}");
+                std::process::exit(1);
+            };
+            let mut value: Option<u64> = None;
+            let mut filter: Option<(u32, u64)> = None;
+            let mut index = 4;
+            while index < args.len() {
+                match args[index].as_str() {
+                    "--set" => {
+                        value = args.get(index + 1).and_then(|v| u64::from_str_radix(v.trim_start_matches("0x"), 16).ok());
+                        index += 2;
+                    }
+                    "--where" => {
+                        if let Some((f, v)) = args.get(index + 1).and_then(|s| s.split_once('=')) {
+                            filter = parse(f).zip(v.trim_start_matches("0x").parse::<u64>().ok().or_else(|| u64::from_str_radix(v.trim_start_matches("0x"), 16).ok()));
+                        }
+                        index += 2;
+                    }
+                    other => {
+                        value = u64::from_str_radix(other.trim_start_matches("0x"), 16).ok();
+                        index += 1;
+                    }
+                }
+            }
+            let objects = meta.objects(hash);
+            let mut changed = 0usize;
+            for object in &objects {
+                let Some((at, _)) = meta.field_offset(hash, *object, field) else {
+                    continue;
+                };
+                if let Some((filter_field, filter_value)) = filter {
+                    let Some((filter_at, filter_member)) = meta.field_offset(hash, *object, filter_field) else {
+                        continue;
+                    };
+                    if rage_formats::meta7a::read_scalar(&sys, filter_at, filter_member.ty) != Some(filter_value) {
+                        continue;
+                    }
+                }
+                match value {
+                    Some(value) => {
+                        if !rage_formats::meta7a::write_scalar(&mut sys, at, member.ty, value) {
+                            eprintln!("metafield: type {:02x} is not a scalar this writer handles", member.ty);
+                            std::process::exit(1);
+                        }
+                        let back = rage_formats::meta7a::read_scalar(&sys, at, member.ty);
+                        if back != Some(value) {
+                            eprintln!("metafield: write at 0x{at:x} did not take: read back {back:?}");
+                            std::process::exit(1);
+                        }
+                        changed += 1;
+                    }
+                    None => {
+                        let current = rage_formats::meta7a::read_scalar(&sys, at, member.ty).unwrap_or(0);
+                        println!("0x{at:06x} {current:#x}");
+                    }
+                }
+            }
+            if let Some(value) = value {
+                std::fs::write(&args[1], &sys).unwrap_or_else(|e| {
+                    eprintln!("metafield: {e}");
+                    std::process::exit(1);
+                });
+                println!("metafield: wrote {value:#x} into {changed} of {} {hash:08x} instances, read back exact", objects.len());
+            }
+        }
         Some("storeinfo") if args.len() >= 2 => {
             match rage_formats::ttdb::Store::open(std::path::Path::new(&args[1])) {
                 Ok(store) => {

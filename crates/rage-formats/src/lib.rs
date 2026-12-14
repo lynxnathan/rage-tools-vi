@@ -20,6 +20,7 @@ pub mod material;
 pub mod mesh;
 pub mod meshblob;
 pub mod meshlet;
+pub mod meta7a;
 pub mod open;
 pub mod streams;
 pub mod ttdb;

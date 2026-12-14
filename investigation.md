@@ -13853,3 +13853,22 @@ brabikini, browsangle, hairbob, head, …).
 The dial path needs `meta7a.rs` ported with byte offsets and a write into the same range with
 `tools/rage.py mod` (re-zlib into the existing 290,283-byte room) — the same self-checking write the
 store path has.
+
+### First dial written: an outfit kit's KitName, read back exact
+
+Our own meta reader (`crates/rage-formats/src/meta7a.rs`, layout from SixNG's `meta7a.rs`) parses the
+wardrobe stream and returns byte offsets per field: `rage-formats metainfo <sys.bin>` prints the struct
+census (`f795e8ba size 88 x 1291`), and `metafield <sys.bin> <struct> <field> [--set v] [--where f=v]`
+reads or writes one scalar across instances with a read-back check.
+
+On `player_story000_00`'s wardrobe (`packs.rpf@63b7010`):
+* `metafield … f795e8ba e13ebaf8` finds the two preset-`0x50b0ef8e` items at `0x82964` and `0x87e4c`.
+* `metafield … 67e54cb2 65121749 --set 0x1be2fd88 --where 65121749=0x1d6d22d8` rewrites the two kit
+  entries that wore the red `brabikini_fr1_001` top (`0x1d6d22d8`) to the hoodie item (`0x1be2fd88`),
+  read back exact.
+
+Re-entering the archive: `tools/rage.py mod` (zlib level 9) cannot fit the recompressed 1 MiB stream
+into its 290,283-byte room (294,689 bytes); `rage-formats zlibpack` (libdeflate level 12) gives exactly
+290,283 bytes and the same for the patched payload. Written to a copy `/tmp/packs-dial-test.rpf` at
+`0x63b7010`, read back decompresses to the patched payload (8 bytes differ from the original resource:
+the two u32 kit names).
