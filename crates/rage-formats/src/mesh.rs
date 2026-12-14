@@ -209,6 +209,36 @@ pub fn build(blob: &[u8], meshlets: &[u8], bbox: ([f32; 3], [f32; 3])) -> Option
                     .unwrap_or_default();
                 let joints = theirs.joints.clone().unwrap_or_default();
                 let weights = theirs.weights.clone().unwrap_or_default();
+                // The gate: a decoded triangle whose edge runs further than the model's own box
+                // diagonal is not a triangle of this mesh, whatever the indices say.
+                let diagonal = ((bbox.1[0] - bbox.0[0]).powi(2)
+                    + (bbox.1[1] - bbox.0[1]).powi(2)
+                    + (bbox.1[2] - bbox.0[2]).powi(2))
+                .sqrt();
+                let mut long = 0usize;
+                let mut worst = 0.0f32;
+                for chunk in theirs.indices.chunks_exact(3) {
+                    for (a, b) in [(chunk[0], chunk[1]), (chunk[1], chunk[2]), (chunk[2], chunk[0])] {
+                        let (Some(p), Some(q)) = (theirs.positions.get(a as usize), theirs.positions.get(b as usize)) else {
+                            long += 1;
+                            continue;
+                        };
+                        let edge = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+                        worst = worst.max(edge);
+                        if edge > diagonal {
+                            long += 1;
+                        }
+                    }
+                }
+                if std::env::var("RAGE_MESH_GATE").is_ok_and(|v| !v.is_empty()) {
+                    println!(
+                        "    mesh gate: {} triangles, {} indices, diagonal {diagonal:.3} m, {} edge(s) past it, worst edge {worst:.3} m, {} dropped",
+                        theirs.indices.len() / 3,
+                        theirs.positions.len(),
+                        long,
+                        theirs.dropped
+                    );
+                }
                 return Some(Mesh {
                     positions: theirs.positions.clone(),
                     uvs,

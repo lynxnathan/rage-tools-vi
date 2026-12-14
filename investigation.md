@@ -13533,3 +13533,20 @@ That also explains why the head bound completely: its 51-entry palette happens t
 garments hold indices. The join must therefore try both readings — a value that is a hash resolves directly;
 a value that is a small index resolves through `bone_tags` and then through the id table — and the gate is
 the one already printed: `weight off the skeleton` at 0.0%.
+
+### The character's own fragment is the next skeleton — and it does not cut yet
+
+The garments bind 79 of 125 palette bones against `ambient_femalebody_head` (596 bones), and SixNG composes
+**746 joints** for the same jacket from the character's parts. The parts' own skeletons live in
+`char_bipedbounds_female_player_story000_00_<item>_…#ft` fragments, one per wear item, e.g. the biker jacket
+at `packs.rpf 0x442c9010`:
+
+```
+char_bipedbounds_female_player_story000_00_jacketbiker_fr1_000_regular_o_hl_long_full
+```
+
+`rage resource` refuses it: *no split of those streams parses as a resource*. So the fragment's stream
+layout is not the dictionary layout the cutter expects — a `.#ft` carries a bounds grid plus the skeleton and
+splits differently. That is the immediate blocker on using the right skeleton, and it is a cutting problem,
+not a decoding one: the bones, inverse binds and parents are already read correctly wherever we do get a
+skeleton (596 bones, bind 7.03e-6).
