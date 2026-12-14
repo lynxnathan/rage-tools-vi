@@ -48,6 +48,9 @@ A character is several parts, each with its own paint. A scene file is one line 
 model.obj<TAB>albedo.raw<TAB>normal.raw<TAB>palette.png<TAB>rows<TAB>stand-lift
 ```
 
+The palette column takes a palette path or name, or a `#rrggbb` flat colour (a preset-only item's
+`GarmentPreset` base colour, e.g. the hoodie's `#494b3e`).
+
 ```sh
 apps/rage-view/target/release/rage-view --scene parts.tsv --window
 ```

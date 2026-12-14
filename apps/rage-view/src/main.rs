@@ -454,6 +454,17 @@ fn main() {
                 let rows: Vec<u8> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
                 (rows.len() == 3).then(|| [rows[0], rows[1], rows[2]])
             });
+            // A palette column that is a `#rrggbb` colour is a flat paint (a preset base colour, for a
+            // garment whose colour comes from its GarmentPreset rather than tint rows).
+            let flat = palette
+                .filter(|p| p.starts_with('#') && p.len() == 7)
+                .and_then(|p| {
+                    let r = u8::from_str_radix(&p[1..3], 16).ok()?;
+                    let g = u8::from_str_radix(&p[3..5], 16).ok()?;
+                    let b = u8::from_str_radix(&p[5..7], 16).ok()?;
+                    Some([f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0])
+                });
+            let palette = if flat.is_some() { None } else { palette };
             let texture = match (palette, rows) {
                 (Some(palette), Some(rows)) => albedo.and_then(|mask| {
                     let catalog = palette_catalog(&palette_dir, &Some(palette.to_string()));
@@ -462,7 +473,7 @@ fn main() {
                 }),
                 _ => albedo,
             };
-            parts.push((corners, Paint { tint: [0.72, 0.72, 0.74], texture, normal }));
+            parts.push((corners, Paint { tint: flat.unwrap_or([0.72, 0.72, 0.74]), texture, normal }));
         }
         if parts.is_empty() {
             eprintln!("rage-view: {path} lists no parts");
