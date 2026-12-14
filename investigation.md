@@ -13974,3 +13974,23 @@ lists: map `78262a67` with 4096 model entries, each a list of `a5ea6310` items
 tshirt crop, bra balcony"), is item **index 238**, bool False, outfit type `0x2fbf...` = `0x2fbf...`
 (801164204). So the worn outfit is not the "listed" one; the game must pick it from elsewhere (the
 save/script), and this PSO only names variations/types/scales.
+
+### Dial 11 = dial 3 reproduces the hoodie; dials 9 and 10 do not
+
+Repeating dial 3 exactly (pristine + `0xcce4d608` → `0x6d55c601`, 1 entry) shows the **hoodie** again
+from behind (`20261214-200732-rt`): hood under the hair, padded collar. So the top replacement is
+reproducible. What differs from the failed dials:
+
+* dial 9 (tee→hoodie **and** sneakers `0xd205d43a` → boots `0x013863ac`, 11 entries): frame
+  `195430-rt` shows the tee (no hood) and the sneakers — the boots replacement poisons the outfit as
+  the bottom one did.
+* dial 10 (tee → sweatshirt `0x1dfac09b`, 1 entry, no other change): frame `195824-rt` and its rerun
+  `200346-rt` both show the tee — a single replacement of the tee by a **long-sleeve sweatshirt**
+  (template `0x12de0b7`, states `0x44e21c90, 0xbb69b006`) does not show, while the hoodie
+  (`0x6d55c601`, **own** states `0x47dd78c2, 0xd859b1dc`, no template-only) does.
+* So the working difference is the item's **own States array**: the hoodie has 2, the sweatshirt 0
+  (template only). The original tee `0xcce4d608` also has 0 own states and *does* render (it is the
+  pristine outfit item), so the state lookup through `TemplateName` works for the tee but not for the
+  sweatshirt — the tie-breaker is the kit entry's `StateName`: tee entry has `0x44e21c90` and the tee
+  template carries it; sweatshirt template carries it too... the open lead is the `Asset.Drawable` or
+  property maps of the item (`12f85293`, `9a289423`) differing between the two.
