@@ -13585,3 +13585,11 @@ rig: the resource names the bones, it does not carry their transforms.
 Which is still useful: if it is a name table, then the 46 hashes have *names*, and names can be matched
 against the 596-bone body skeleton by hash rather than guessed by proximity. Next: read its strings and see
 whether any name hashes back to a body bone we already have.
+
+### Correction: the cluster stores hashes, not names
+
+Reading its strings gives 672 fragments of binary junk and **zero** that hash back to the wanted palette
+entries. So `hashscan`'s clusters are the hashes stored as `u32` arrays — a **palette**, not a name table
+and not a rig. Which is a useful correction: the jacket's 46 unresolved entries appear in some drawable's
+palette there, so the next step is to find the drawable whose palette that is and read *its* skeleton at
+`drawable + 0x18`, instead of hunting for a skeleton in the hash list.
