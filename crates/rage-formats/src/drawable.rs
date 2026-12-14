@@ -325,11 +325,17 @@ fn geometry(r: &Resource, pointer: Pointer) -> Result<Geometry> {
             meshlet_stream = meshlets(r, at);
         }
     }
+    // Measured word by word: `+0x58` is the geometry's own vertex count (6265 on one, 4724 on the
+    // next), `+0x5C`/`+0x5E` are two small fields — 4 and 9 — and `+0x60` reads 5633 on both, so it is
+    // shared state, not a count. Triangles and indices are not in this structure at all: they belong to
+    // the index buffer and to the meshlet descriptor's own declared block.
     let declared = Declared {
-        indices: r.u32_at(pointer, 0x58),
-        triangles: r.u32_at(pointer, 0x5C),
-        vertices: r.u16_at(pointer, 0x60),
-        stride: r.u16_at(pointer, 0x70),
+        indices: None,
+        triangles: None,
+        vertices: Some(r.u32_at(pointer, 0x58).unwrap_or(0) & 0xFFFF_FFFF),
+        stride: None,
+        elements: r.u16_at(pointer, 0x5C),
+        flags: r.u16_at(pointer, 0x5E),
     };
     let layout = match &vertex {
         Some(buffer) => buffer.layout.clone(),
@@ -353,8 +359,13 @@ fn geometry(r: &Resource, pointer: Pointer) -> Result<Geometry> {
 pub struct Declared {
     pub indices: Option<u32>,
     pub triangles: Option<u32>,
-    pub vertices: Option<u16>,
+    /// The geometry's own vertex count, at `+0x58`.
+    pub vertices: Option<u32>,
     pub stride: Option<u16>,
+    /// The two small fields beside the count (`+0x5C`, `+0x5E`): 4 and 9 on every geometry of the
+    /// biker jacket. Read as a `u32` they are 589 828, which is not a triangle count and never was.
+    pub elements: Option<u16>,
+    pub flags: Option<u16>,
 }
 
 impl Declared {
@@ -366,7 +377,7 @@ impl Declared {
             (None, Some(layout)) => (layout.vertex_count, layout.stride),
             (None, None) => (0, 0),
         };
-        let vertex_ok = self.vertices.is_none_or(|n| u32::from(n) == count || n == 0);
+        let vertex_ok = self.vertices.is_none_or(|n| n == count || n == 0);
         let stride_ok = self.stride.is_none_or(|s| s == 0 || s == stride);
         let index_ok = match (&geometry.index, self.indices) {
             (Some(index), Some(n)) => n == 0 || n == index.count,
