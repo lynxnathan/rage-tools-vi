@@ -13676,3 +13676,21 @@ So the chain is 0x3d3b000 .. 0x3d44000 across three 16 KiB chunks, and the last 
 `ttpdpatch` writes the *whole texture* as one 36,864-byte range, which is why its verifier reports 9,408 bytes
 that did not take: the range includes bytes that belong to no chunk. Writing level by level — each level
 inside the chunks that actually hold it — is the fix, and the spans above are what it needs.
+
+### Levels 0–3 of the palette write and verify; level 4 is a page shorter than its span
+
+`ttpdpatch` writes level by level now, and four of the five levels go through and read back:
+
+```
+level 0 0x3d3b000 +64      ok
+level 1 0x3d3c000 +256     ok
+level 2 0x3d3d000 +1024    ok
+level 3 0x3d3e000 +4096    ok
+level 4 0x3d40000 +16384   fails: "4560 of 16384 bytes differ"
+```
+
+Level 4 starts inside the chunk at `0x3d3e000` and continues into the one at `0x3d42000`. The failure says the
+first chunk's page does not inflate to cover the part of level 4 that lies in it — so the stored page is
+shorter than its 16 KiB virtual span, and the bytes past its end belong to no chunk. That is the last piece
+of the save half for this store: either the page's true length is read from the chunk header rather than
+assumed, or the level is written in two pieces, one per chunk that actually holds bytes.

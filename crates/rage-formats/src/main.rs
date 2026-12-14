@@ -360,7 +360,26 @@ fn main() {
             let mut bytes = store.read_virtual(base, total).unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
             let before = bytes[last.offset + at];
             bytes[last.offset + at] = value;
-            let written = store.write_virtual(base, &bytes).unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            // Write level by level, each inside the chunks that hold it: the chain crosses chunk
+            // boundaries and the gaps between chunks belong to no chunk, so one flat range over the
+            // whole texture reports holes it can never fill.
+            let spans = rage_formats::ttdb::level_spans(&texture).unwrap_or_default();
+            let mut written = 0usize;
+            for (_, start, length) in spans {
+                let from = (start - base) as usize;
+                let to = from + length as usize;
+                if from >= bytes.len() {
+                    continue;
+                }
+                let to = to.min(bytes.len());
+                match store.write_virtual(start, &bytes[from..to]) {
+                    Ok(count) => written += count,
+                    Err(error) => {
+                        eprintln!("rage-formats: level at 0x{start:x}: {error}");
+                        std::process::exit(1);
+                    }
+                }
+            }
             let after = store.read_virtual(base, total).unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
             println!(
                 "ttpdpatch: {key:#018x} byte {at} {before:#04x} -> {:#04x} in {written} chunk(s); read back {:#04x}",
