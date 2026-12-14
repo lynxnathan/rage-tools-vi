@@ -99,6 +99,31 @@ impl Store {
         offsets
     }
 
+    /// A census of the chunk codecs and sizes, for telling a codec this reader writes from one it does
+    /// not.
+    pub fn chunk_census(&self) -> Vec<(u8, usize)> {
+        let mut counts: std::collections::BTreeMap<u8, usize> = std::collections::BTreeMap::new();
+        for chunk in &self.chunks {
+            *counts.entry(chunk.codec).or_default() += 1;
+        }
+        counts.into_iter().collect()
+    }
+
+    /// The chunks a virtual range touches, as `(codec, virtual start, file offset)`.
+    pub fn chunks_in(&self, offset: u64, length: u64) -> Vec<(u8, u64, u64)> {
+        let end = offset + length;
+        let mut starts: Vec<u64> = self.chunks.iter().map(|c| c.virt_offset).collect();
+        starts.sort_unstable();
+        self.chunks
+            .iter()
+            .filter(|chunk| {
+                let next = starts.iter().copied().find(|&v| v > chunk.virt_offset).unwrap_or(u64::MAX);
+                chunk.virt_offset < end && next > offset
+            })
+            .map(|chunk| (chunk.codec, chunk.virt_offset, chunk.file_offset))
+            .collect()
+    }
+
     /// Opens a `.ttpf` file.
     pub fn open(path: &Path) -> Result<Store, Error> {
         let mut file = std::fs::File::open(path).map_err(|e| Error::Io(e.to_string()))?;

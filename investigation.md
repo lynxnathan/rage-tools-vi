@@ -13638,3 +13638,24 @@ The write itself fails there: `ttpdpatch peds_loose.ttpf 27656dfbe0443a4b 100 0x
 same bytes, so the patch cannot be proven. That is the next concrete blocker on the save half — the same
 class of problem as the earlier `flate2`-vs-`libdeflate` one, but this chunk is 36,864 bytes and differs by a
 quarter of itself, which is not a level mismatch: it is a different codec or a different chunk boundary.
+
+### The palette's chunk codec is fine; the failure is holes
+
+`rage-formats storeinfo` (new) censuses a store's chunks and lists those a virtual range touches:
+
+```
+peds_loose.ttpf: chunk codecs [(1, 992), (3, 1), (7, 146), (8, 11816)]
+chunks at 0x3d3e000: [(8, 0x3d3c000, 20219648), (8, 0x3d44000, 20220160), (8, 0x3d47000, 20245760)]
+```
+
+and `dd` at those file offsets shows `78 da` — **the chunks are zlib** whatever the codec field says, so the
+compression path was never the problem.
+
+The write verifier reads the range back through `read_virtual`, so it compares *content*, not compressed
+bytes: 9,408 of 36,864 bytes of content did not take. That is a **hole**: the palette spans three chunks whose
+virtual offsets are `0x3d3c000`, `0x3d44000`, `0x3d47000`, and each chunk's page is shorter than the gap to
+the next, so the bytes in the gaps belong to no chunk and cannot be written. The writer skips them correctly
+and the verifier reports them correctly — the texture simply is not stored contiguously.
+
+So the save half needs the texture's **level-aware** span (which chunk holds which mip), not a flat range.
+That is the next step, and it is a decoding question about the chunk table, not a compression one.

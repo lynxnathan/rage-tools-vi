@@ -185,6 +185,17 @@ fn main() {
                 texture.width, texture.height, texture.format, kind, texture.levels, args[5], image.rgba.len()
             );
         }
+        Some("storeinfo") if args.len() >= 2 => {
+            match rage_formats::ttdb::Store::open(std::path::Path::new(&args[1])) {
+                Ok(store) => {
+                    println!("store {}: chunk codecs {:?}", args[1], store.chunk_census());
+                    if let Some(at) = args.get(2).and_then(|v| u64::from_str_radix(v.trim_start_matches("0x"), 16).ok()) {
+                        println!("chunks at 0x{at:x}: {:?}", store.chunks_in(at, 0x9000));
+                    }
+                }
+                Err(error) => eprintln!("storeinfo: {error}"),
+            }
+        }
         // Every texture's chain should end exactly where a chunk starts: that is the invariant the
         // community's own reader checks against all 57 stores, and it tests the level count, the
         // padding rule and the base together without decoding a single pixel.
