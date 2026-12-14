@@ -12993,3 +12993,38 @@ Two layout facts came out of the comparison and are worth keeping: a block is
 **descriptors (`0x20 .. 0x20 + data_off`), then `frames × stride` of per-frame bits, then an eleven-entry
 count table, then eleven slot tables each padded to four entries**, ending at the header's `index_end`;
 and a slot is not a track — slots past `4 × tracks` are extra data, not a bone.
+
+## What the other implementations say (checked 2026-12-13)
+
+Three readers were compared against the numbers this session produced.
+
+**The channel word is `track << 2 | index`, and `index` names the component a channel supplies.** That
+is stated in `rage-engine-formats`' `ycd_channels.rs` ("A word is `track << 2 | index`: the bone track the
+channel belongs to, and the channel's place in the track (0 to 3, the component it supplies)"), and it
+makes our slot arithmetic right but our *reconstruction* read wrong whenever the dropped component is not
+`w`: a track missing component 0 stores its three values in `base + 1 .. base + 3`, and we read
+`base .. base + 2`. Fixed in `values()`. It changes nothing on this clip — every reconstruct here is
+`w`-dropped — which is why the shape number did not move.
+
+**The channel type table**, from the same source: 0 static quaternion (x, y, z, w rebuilt), 1 static
+vector, 2 static float, 3 raw float per frame, 4 quantised, 5 indirect quantised, 6 linear second-order
+delta, 7 cached quaternion (the component a track does not store), 8 the same in a track that stores all
+four. GTA VI adds type 10, which we decode; types 3 and 8 have VI-specific rules. Our class numbering
+matches, and 8/9 are correctly ignored.
+
+**A quaternion track of three components and no cached fourth gets `w` defaulted**, and the default in
+the community decoder is **1.0**, not `√(1 − |xyz|²)` and not zero. Measured here, both alternatives make
+the shape worse on this clip (p95 24.4 against 15.97), so this clip wants the stored value; the default is
+kept behind `RAGE_QUAT_DEFAULT_W`. Worth knowing that the shape number is what decides, not the reading.
+
+**A clip's tracks are its bindings, and a clip's frames are a window.** `rage9-re`'s `anim_clips.py`
+decodes per track with the start/end seconds of each animation window, and Leonida's `anim_glb.py` binds
+"each clip track to a skeleton joint through its bone hash … clip tracks that name no joint are counted
+and left out" — the same union-and-window model that took 67 bones to 111 here.
+
+**Skeleton layout, confirmed independently** by Leonida's `anim_glb.py` on the same fragments: bone
+records of 0x50 bytes at `+0x28`, inverse binds at `+0x30` (64 bytes each), parents at `+0x40` (u16,
+`0xFFFF` = root), rotation quaternion `(x, y, z, w)` at `+0x00`, translation `+0x10`, name hash `+0x1C`,
+scale `+0x20`, parent `+0x46`, own index `+0x48`, and "the default rotation, translation and scale are
+local to the parent". Our fragment read agrees field for field, and the 596-bone female / 560-bone male
+counts match theirs.

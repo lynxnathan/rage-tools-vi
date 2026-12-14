@@ -754,7 +754,18 @@ impl Block {
             // component was dropped is the channel slot's low two bits, not always `w`: a rotation
             // rebuilt in the wrong position is a different rotation, and one whose stored three
             // already exceed unit length clamps to a half turn.
-            let stored = [slots[base], slots[base + 1], slots[base + 2]];
+            // The three stored components sit in their own component positions — a channel's word
+            // is `track << 2 | component` — so a track whose cached component is 0 stores its three
+            // values in `base + 1 .. base + 3`, not in `base .. base + 2`.
+            let mut stored = [0.0f32; 3];
+            let mut next = 0;
+            for component in 0..4 {
+                if component == missing.min(3) {
+                    continue;
+                }
+                stored[next] = slots[base + component];
+                next += 1;
+            }
             let rebuilt = (1.0 - (stored[0] * stored[0] + stored[1] * stored[1] + stored[2] * stored[2]))
                 .max(0.0)
                 .sqrt();
@@ -807,6 +818,12 @@ impl Block {
         // through those three, and the missing one is rebuilt from the length. Normalising alone
         // turns `(0.09, -0.03, 0, 0)` into a *half turn*, which is a different rotation by 170
         // degrees — the shape of every "spine bone turned 180" that showed up in the pose.
+        // A rotation track that stores three components and carries no cached fourth: the fourth is
+        // **1.0**, the identity's w — the reading the community decoder uses, and the one that makes
+        // a spine bone with (0.09, -0.03, 0) a ten-degree turn instead of a half turn.
+        if components[3] == 0.0 && std::env::var("RAGE_QUAT_DEFAULT_W").is_ok_and(|v| !v.is_empty()) {
+            components[3] = 1.0;
+        }
         if components[3] == 0.0 && std::env::var("RAGE_QUAT_REBUILD_W").is_ok_and(|v| !v.is_empty()) {
             let squared = components[0] * components[0] + components[1] * components[1] + components[2] * components[2];
             if squared > 1e-12 && squared < 1.0 {

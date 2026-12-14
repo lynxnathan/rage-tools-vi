@@ -121,8 +121,9 @@ pub fn report(archive: &std::path::Path, ranges: &str, start: u64, clip_index: u
             by_class.entry(kind).or_default().push(slot);
         }
         for (kind, slots) in by_class {
-            let head: Vec<String> = slots.iter().take(12).map(|s| format!("{s}")).collect();
-            println!("  {kind}: {} slot(s), first {head:?}", slots.len());
+            let mut sorted = slots.clone();
+            sorted.sort_unstable();
+            println!("  {kind}: {} slot(s) {}", sorted.len(), sorted.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(","));
         }
     }
     let kinds: std::collections::BTreeSet<u32> = animation.tracks.iter().map(|track| track.kind).collect();
