@@ -13080,3 +13080,25 @@ its composed bind will skin every vertex it touches into the wrong orientation, 
 body geometry.
 
 The gate kept: `RAGE_POSE_REST=1 RAGE_POSE_REST_LIST=1` prints the count and every joint over 1°.
+
+### The 90° family, pinned to a case
+
+The transpose is refuted: reading every inverse bind's 3×3 the other way round puts the *median* at 90° and
+553 of 596 at 180°, so the layout as stored is right and these 43 are special.
+
+One of them, `BM_Stomach_L_low` (`0x793b3153`, index 86, parent 85), makes the shape of the problem plain:
+
+```
+rotation [0.0, 0.0, 0.0, 1.0]   translation [0.031937, -0.031293, 0.097001]   scale [1, 1, 1]
+```
+
+An **identity local rotation** whose rest product is a quarter turn. With no rotation of its own, the
+quarter turn can only come from the stored inverse bind disagreeing with the parent chain the records
+describe — so for these 43 bones the inverse binds belong to a bind pose the bone records do not state.
+Its parent (index 85, `BM_Stomach_low`) reads a rotation of about 180° about Y, so the family looks like
+one wrong axis convention at the head of that subtree, carried down.
+
+Next probe, written down rather than guessed: for each of the 43, print the rotation the **inverse bind**
+implies and the rotation the **bone records** imply for the same joint, side by side. Where the two
+differ by a quarter turn the convention is in the record; where they are equal and the product is still
+90°, the parent chain is.

@@ -372,7 +372,19 @@ pub fn run(
                         [inverse[8], inverse[9], inverse[10], inverse[11]],
                         [inverse[12], inverse[13], inverse[14], inverse[15]],
                     ];
-                    let m = multiply(rest.world[index], flat);
+                    // The same product with the inverse bind's 3x3 read the other way round: a
+                    // quarter turn that disappears says the layout, not the rotation, is wrong.
+                    let flat_t = {
+                        let mut t = flat;
+                        for row in 0..3 {
+                            for column in 0..3 {
+                                t[row][column] = flat[column][row];
+                            }
+                        }
+                        t
+                    };
+                    let swapped = std::env::var("RAGE_IB_TRANSPOSE").is_ok_and(|v| !v.is_empty());
+                    let m = multiply(rest.world[index], if swapped { flat_t } else { flat });
                     let trace = m[0][0] + m[1][1] + m[2][2];
                     let angle = (trace - 1.0).div_euclid(2.0).clamp(-1.0, 1.0).acos().to_degrees();
                     worst.push((angle.abs(), bone.name_hash));
@@ -386,6 +398,16 @@ pub fn run(
                         .map(|(angle, hash)| format!("0x{hash:08x}:{angle:.0}"))
                         .collect();
                     println!("    rest orientation over 1 deg: {} joints [{}]", over.len(), over.join(" "));
+                }
+                if std::env::var("RAGE_POSE_REST_LIST").is_ok() {
+                    for (angle, hash) in worst.iter().filter(|w| w.0 > 1.0).take(4) {
+                        if let Some(bone) = skeleton.bones.iter().find(|b| b.name_hash == *hash) {
+                            println!(
+                                "      {angle:.0}deg 0x{hash:08x} index {} parent {:?} rotation {:?} translation {:?} scale {:?}",
+                                bone.index, bone.parent, bone.rotation, bone.translation, bone.scale
+                            );
+                        }
+                    }
                 }
                 println!(
                     "    rest orientation: median {:.3} deg, worst {}",
