@@ -926,7 +926,13 @@ pub fn run(
             );
         }
         parts += 1;
-        if parts >= 4 {
+        // The walk can carry every geometry of a part; a jacket has several. The cap is only a guard
+        // against a runaway parse, so it sits well above any real part.
+        let limit: usize = std::env::var("RAGE_POSE_LIMIT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(64);
+        if parts >= limit {
             break;
         }
     }

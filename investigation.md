@@ -13368,3 +13368,27 @@ So the honest position for this project is that our pose is faithful to the frag
 what remains between it and the game's picture is the facial rig — a separate, named layer (jaw, teeth,
 tongue, inner mouth) rather than a defect in the animation chain. For the goal — edit characters and write
 them back — that layer is optional and does not block the loop.
+
+### The assembled person, and what still tears
+
+With the cap raised the character assembles: head 8,983, jacket 11,093 (32 geometries), pants 4,048 (13),
+boots 2,480, eyes 434 — every figure equal to SixNG's own count for the same wear item. The shape reads as
+a person: hair, jacket, trousers, heeled boots.
+
+What still tears is the **pants**, and the worst edge there names why:
+
+```
+287x  v2142 0x41f2345c:183 0xf8b5abb8:36 0x63a2814c:36
+      v2143 0xbdedd60a:90  0x29c4ed06:72 0x535665ef:32 0x3d813b04:18
+```
+
+Two adjacent vertices weighted to **disjoint bone sets**, and the trousers carry `palette 58 (local 16)` —
+sixteen bones the drawable defines for itself, which is how clothing cloth is done here. Those bones are not
+in the 596-bone body fragment, so the binding makes them extra joints that keep the rest pose while the legs
+under them animate: the cloth stays where it was and the body walks out of it, which is exactly the spray of
+spikes the picture shows. The boots (no cloth bones) are clean, and the head's damage is the separate facial
+layer already named.
+
+So the next step is not in the animation chain at all: **resolve a garment's own bones** — against the
+fragment skeleton where the hashes exist there, and otherwise by mapping each local bone onto its nearest
+resolved ancestor so the cloth follows the limb it hangs from.
