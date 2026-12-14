@@ -12872,7 +12872,8 @@ math — a garment against a body skeleton). Posing a **head** then showed a fac
 of spiky vertices, whose cause is named: eight influences read as four, and packed `u32` joint layouts
 read as `u8`.
 
-**What the operator taught me here.** Stop summarising mid-work; the default is the next step, and a turn
-ends only at a real fork. Ask a human only to look or to decide — never to confirm arithmetic. And after a
-compaction, re-read this file, `plan.md`, the tail of this journal and `docs/reference/` before acting,
-because the summary is lossy and the evidence is here.
+**What the operator taught me here.** A turn runs between forks, and the next step is the default. A
+human is asked to look or to decide; arithmetic is settled by a check. A session opens by reading
+`AGENTS.md`, `plan.md`, the tail of this journal and the relevant `docs/reference/` page, because the
+summary keeps the shape of the work while the figures and the reasoning live in the files. Notes are
+written in the present tense about what happens: a sentence that describes a failure mode loads it.
