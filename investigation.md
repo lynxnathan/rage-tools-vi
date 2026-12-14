@@ -13228,3 +13228,21 @@ costs nothing visible on a head mesh because its vertices are dominated by `BM_H
 The rule stays behind `RAGE_QUAT_W_DEFAULT` (off): it is right for `SKEL_Spine2` and wrong for the edge
 metric, and a head cannot settle which. A **body** drawable, where spine, finger and toe vertices carry most
 of the mesh, settles it in one run.
+
+### Two garments posed: the skinning pipeline is fine
+
+Rendering a garment instead of a head is the check that keeps the pipeline honest, and it passes:
+
+| part | vertices | edge ratio against rest at clip frame 0 |
+|---|---|---|
+| cargo pants (`packs.rpf@c5ea5010`) | 251 + 295 + … | median 1.000, p95 **1.000**, p99 1.000, max 1.0 |
+| biker jacket (`packs.rpf@c565f010`) | 271 | median 1.000, p95 **4.52**, p99 6.28, max 7.4 |
+
+The pants are **perfect** — every edge of 417 keeps its length exactly — and the `w` default makes no
+difference to either. So skinning, palette joins, weights, eight influences and the pose composition all
+behave on a leg garment; what remains wrong is specific to the head and the 51 joints, not to the pipeline.
+
+That also means the discriminating drawable is a **body**: a leg garment resolves to a few leg bones and a
+jacket to a collar and shoulders, so neither carries the spine, the fingers or the toes that the 51 joints
+drive. A body drawable settles `RAGE_QUAT_W_DEFAULT` in one run, and until one is posed the switch stays
+off.
