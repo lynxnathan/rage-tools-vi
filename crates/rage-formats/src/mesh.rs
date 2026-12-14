@@ -74,56 +74,80 @@ fn uvs(blob: &[u8], parsed: &Blob, slot: u8, count: usize) -> Option<Vec<[f32; 2
 ///
 /// Format `0x25` is four `u8`; `0x8C` (ped heads and clothing) is four `u32` whose low twelve
 /// bits are the joint index, with other per-vertex data in bits 12–15 and the high half.
+/// Joint indices per vertex, by the ladder the reference decoder uses: the stream's **format** picks
+/// the width, and for a format-0 stream its **spacing** does. A packed `0x8C` stream is four `u32` with
+/// the index in the low twelve bits; a `0x4A` stream is four `u16`; `0x25` is four `u8`; and a format-0
+/// stream is one `u16`, four `u16`, four `u8` or one `u8` depending on how far apart its neighbours sit.
 fn joints(blob: &[u8], parsed: &Blob, slot: u8, count: usize) -> Option<Vec<[u8; 4]>> {
     let section = parsed.section(slot)?;
     let at = section.offset as usize;
-    match section.format {
-        0x25 => {
-            // The stream is four joint indices per vertex, and they are `u16` when the section's
-            // spacing says so: reading those as bytes halves every index and drives the mesh with
-            // the wrong bones, which is what sprayed the garments across the screen while the head
-            // (whose indices are small either way) stayed whole.
-            let spacing = parsed
-                .sections
-                .iter()
-                .map(|other| other.offset)
-                .filter(|offset| *offset > section.offset)
-                .min()
-                .map(|next| (next - section.offset) as usize);
-            let wide = spacing == Some(count * 8);
-            if wide {
-                let bytes = blob.get(at..at + count * 8)?;
-                Some(
-                    bytes
-                        .chunks_exact(8)
-                        .map(|c| {
-                            let w = |i: usize| u16::from_le_bytes([c[i * 2], c[i * 2 + 1]]);
-                            [w(0) as u8, w(1) as u8, w(2) as u8, w(3) as u8]
-                        })
-                        .collect(),
-                )
-            } else {
-                let bytes = blob.get(at..at + count * 4)?;
-                Some(bytes.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect())
-            }
-        }
-        0x8C => {
-            let bytes = blob.get(at..at + count * 16)?;
-            Some(
-                bytes
-                    .chunks_exact(16)
-                    .map(|c| {
-                        let w = |i: usize| u32::from_le_bytes([c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3]]);
-                        [(w(0) & 0xFFF) as u8, (w(1) & 0xFFF) as u8, (w(2) & 0xFFF) as u8, (w(3) & 0xFFF) as u8]
-                    })
-                    .collect(),
-            )
-        }
-        _ => None,
+    let width = {
+        let next = parsed
+            .sections
+            .iter()
+            .map(|other| other.offset as usize)
+            .filter(|offset| *offset > at)
+            .min()
+            .unwrap_or(blob.len());
+        if count == 0 { 0 } else { (next.min(blob.len()) - at) / count }
+    };
+    let u16_at = |b: &[u8], o: usize| u16::from_le_bytes([b[o], b[o + 1]]);
+    let clamp = |v: u16| -> u8 { if v > 255 { 255 } else { v as u8 } };
+    let (branch, out): (&str, Vec<[u8; 4]>) = match section.format {
+        0x8c => (
+            "0x8c four u32, low 12 bits",
+            blob.get(at..at + 16 * count)?
+                .chunks_exact(16)
+                .map(|c| [0, 4, 8, 12].map(|k| clamp(u16_at(c, k) & 0x0fff)))
+                .collect(),
+        ),
+        0x4a => (
+            "0x4a four u16",
+            blob.get(at..at + 8 * count)?
+                .chunks_exact(8)
+                .map(|c| [clamp(u16_at(c, 0)), clamp(u16_at(c, 2)), clamp(u16_at(c, 4)), clamp(u16_at(c, 6))])
+                .collect(),
+        ),
+        0x25 => (
+            "0x25 four u8",
+            blob.get(at..at + 4 * count)?
+                .chunks_exact(4)
+                .map(|c| [c[0], c[1], c[2], c[3]])
+                .collect(),
+        ),
+        0x00 if (2..4).contains(&width) => (
+            "0x00 one u16",
+            blob.get(at..at + 2 * count)?
+                .chunks_exact(2)
+                .map(|c| [clamp(u16_at(c, 0)), 0, 0, 0])
+                .collect(),
+        ),
+        0x00 if (8..16).contains(&width) => (
+            "0x00 four u16",
+            blob.get(at..at + 8 * count)?
+                .chunks_exact(8)
+                .map(|c| [clamp(u16_at(c, 0)), clamp(u16_at(c, 2)), clamp(u16_at(c, 4)), clamp(u16_at(c, 6))])
+                .collect(),
+        ),
+        0x00 if (4..8).contains(&width) => (
+            "0x00 four u8",
+            blob.get(at..at + 4 * count)?
+                .chunks_exact(4)
+                .map(|c| [c[0], c[1], c[2], c[3]])
+                .collect(),
+        ),
+        0x00 if width < 2 => (
+            "0x00 one u8",
+            blob.get(at..at + count)?.iter().map(|&j| [j, 0, 0, 0]).collect(),
+        ),
+        _ => return None,
+    };
+    if std::env::var("RAGE_JOINTS_INFO").is_ok_and(|v| !v.is_empty()) {
+        println!("    joints slot {slot}: {branch}, spacing {width} B/vertex over {count} vertices");
     }
+    Some(out)
 }
 
-/// Blend weights in slot 16 (and 7 for a second set): four `u8` summing to 255.
 fn weights(blob: &[u8], parsed: &Blob, slot: u8, count: usize) -> Option<Vec<[u8; 4]>> {
     let section = parsed.section(slot)?;
     if section.format != 0x26 {

@@ -78,6 +78,7 @@ pub struct RestCheck {
 /// that is not ~0 means the palette join or the matrix convention is wrong, and it is the check that
 /// has to pass before anything is animated.
 pub fn check_rest(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh) -> RestCheck {
+    let positions = bind_positions(skeleton);
     let mut check = RestCheck::default();
     if mesh.joints.len() != mesh.positions.len() || mesh.weights.len() != mesh.positions.len() {
         return check;
@@ -112,6 +113,19 @@ pub fn check_rest(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh) -> RestCh
                 }
             }
         }
+        let nearest_bone = {
+            let mut best: Option<(f32, usize)> = None;
+            for (bone, at) in positions.iter().enumerate() {
+                if at[0] == f32::MAX {
+                    continue;
+                }
+                let distance = (at[0] - position[0]).powi(2) + (at[1] - position[1]).powi(2) + (at[2] - position[2]).powi(2);
+                if best.is_none_or(|(b, _)| distance < b) {
+                    best = Some((distance, bone));
+                }
+            }
+            best.map(|(_, bone)| bone)
+        };
         let mut skinned = [0.0f32; 3];
         let mut total = 0.0f32;
         let mut all_extra = true;
@@ -154,7 +168,39 @@ pub fn check_rest(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh) -> RestCh
                     }
                     out
                 }
-                None => *position,
+                None => {
+                    // Nothing the skeleton names carries this vertex: give it to the skeleton bone
+                    // whose bind position is nearest, so cloth rides the limb it sits on instead of
+                    // standing at the rest pose while the body walks away from it.
+                    match nearest_bone {
+                        Some(bone) => {
+                            if let (Some(inverse), Some(world)) = (
+                                skeleton.inverse_bind.get(bone),
+                                pose.get(bone),
+                            ) {
+                                all_extra = false;
+                                let flat = [
+                                    [inverse[0], inverse[1], inverse[2], inverse[3]],
+                                    [inverse[4], inverse[5], inverse[6], inverse[7]],
+                                    [inverse[8], inverse[9], inverse[10], inverse[11]],
+                                    [inverse[12], inverse[13], inverse[14], inverse[15]],
+                                ];
+                                let matrix = multiply(*world, flat);
+                                let mut out = [0.0f32; 3];
+                                for (axis, out_axis) in out.iter_mut().enumerate() {
+                                    *out_axis = position[0] * matrix[0][axis]
+                                        + position[1] * matrix[1][axis]
+                                        + position[2] * matrix[2][axis]
+                                        + matrix[3][axis];
+                                }
+                                out
+                            } else {
+                                *position
+                            }
+                        }
+                        None => *position,
+                    }
+                }
             };
             for axis in 0..3 {
                 skinned[axis] += transformed[axis] * weight;
@@ -360,6 +406,7 @@ pub fn animate(
 
 /// Skins a mesh through a posed skeleton: the same join as [`check_rest`], with the clip's matrices.
 pub fn skin_with(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh, posed: &[([[f32; 4]; 4])]) -> Vec<[f32; 3]> {
+    let positions = bind_positions(skeleton);
     let identity = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
     let multiply = |a: [[f32; 4]; 4], b: [[f32; 4]; 4]| -> [[f32; 4]; 4] {
         let mut out = [[0.0f32; 4]; 4];
