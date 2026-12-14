@@ -455,6 +455,27 @@ fn affine_inverse(m: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
     ]
 }
 
+/// Every bone's position in the bind pose, read from the stored inverse binds.
+///
+/// A garment whose palette names nothing the skeleton holds has no anchor of its own; the skeleton's
+/// own bone positions are the anchors that can place it.
+pub fn bind_positions(skeleton: &Skeleton) -> Vec<[f32; 3]> {
+    (0..skeleton.bones.len())
+        .map(|index| match skeleton.inverse_bind.get(index) {
+            Some(inverse) => {
+                let bind = affine_inverse([
+                    [inverse[0], inverse[1], inverse[2], inverse[3]],
+                    [inverse[4], inverse[5], inverse[6], inverse[7]],
+                    [inverse[8], inverse[9], inverse[10], inverse[11]],
+                    [inverse[12], inverse[13], inverse[14], inverse[15]],
+                ]);
+                [bind[3][0], bind[3][1], bind[3][2]]
+            }
+            None => [f32::MAX; 3],
+        })
+        .collect()
+}
+
 /// The bind pose's local transform of every bone, read from the stored inverse binds.
 ///
 /// The inverse binds are the authority on the bind pose; the bone records hold a *reference* pose, and on

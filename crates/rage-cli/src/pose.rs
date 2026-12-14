@@ -229,7 +229,90 @@ pub fn run(
         if part.palette.is_empty() || part.mesh.joints.is_empty() {
             continue;
         }
-        let binding = rage_formats::skin::bind(&part.palette, &skeleton);
+        let mut binding = rage_formats::skin::bind(&part.palette, &skeleton);
+        // A garment's own bones are not in the body fragment, so they would keep the rest pose and the
+        // cloth would stay where it was while the limb moved out of it. Place each one on the bound
+        // bone whose weighted vertices sit nearest: the cloth then rides the limb it hangs from, which
+        // is what the game's cloth bones do with a hierarchy we do not have here.
+        if std::env::var("RAGE_NO_NEAREST_BONE").is_err() {
+            let entries = part.palette.len();
+            let mut sum = vec![[0.0f64; 3]; entries];
+            let mut weight = vec![0.0f64; entries];
+            for (vertex, position) in part.mesh.positions.iter().enumerate() {
+                for corner in 0..4 {
+                    let w = f32::from(part.mesh.weights[vertex][corner]);
+                    if w == 0.0 {
+                        continue;
+                    }
+                    let entry = usize::from(part.mesh.joints[vertex][corner]);
+                    if entry >= entries {
+                        continue;
+                    }
+                    for k in 0..3 {
+                        sum[entry][k] += f64::from(position[k]) * f64::from(w);
+                    }
+                    weight[entry] += f64::from(w);
+                }
+            }
+            let average: Vec<Option<[f64; 3]>> = (0..entries)
+                .map(|entry| (weight[entry] > 0.0).then(|| [sum[entry][0] / weight[entry], sum[entry][1] / weight[entry], sum[entry][2] / weight[entry]]))
+                .collect();
+            // Anchors: the palette entries that bound. When a part has none (the trousers bind zero of
+            // their 58), the skeleton's own bones are the anchors.
+            let mut anchors: Vec<usize> = (0..entries)
+                .filter(|entry| binding.joints.get(*entry).copied().flatten().is_some() && average[*entry].is_some())
+                .collect();
+            let skeleton_positions = if anchors.is_empty() {
+                rage_formats::skin::bind_positions(&skeleton)
+            } else {
+                Vec::new()
+            };
+            let mut placed = 0usize;
+            for entry in 0..entries {
+                if binding.joints.get(entry).copied().flatten().is_some() {
+                    continue;
+                }
+                let Some(here) = average[entry] else { continue };
+                let nearest = anchors
+                    .iter()
+                    .min_by(|a, b| {
+                        let d = |i: &usize| {
+                            let p = average[*i].unwrap_or([0.0; 3]);
+                            (p[0] - here[0]).powi(2) + (p[1] - here[1]).powi(2) + (p[2] - here[2]).powi(2)
+                        };
+                        d(a).partial_cmp(&d(b)).unwrap_or(std::cmp::Ordering::Equal)
+                    })
+                    .copied();
+                if let Some(source) = nearest {
+                    if let Some(joint) = binding.joints.get(source).copied().flatten() {
+                        binding.joints[entry] = Some(joint);
+                        placed += 1;
+                    }
+                } else if !skeleton_positions.is_empty() {
+                    // Nearest skeleton bone by bind position.
+                    let nearest_bone = skeleton_positions
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, p)| p[0] != f32::MAX)
+                        .min_by(|a, b| {
+                            let d = |p: &[f32; 3]| {
+                                (f64::from(p[0]) - here[0]).powi(2)
+                                    + (f64::from(p[1]) - here[1]).powi(2)
+                                    + (f64::from(p[2]) - here[2]).powi(2)
+                            };
+                            d(a.1).partial_cmp(&d(b.1)).unwrap_or(std::cmp::Ordering::Equal)
+                        })
+                        .map(|(index, _)| index);
+                    if let Some(bone) = nearest_bone {
+                        binding.joints[entry] = Some(bone as u16);
+                        placed += 1;
+                    }
+                }
+            }
+            if placed > 0 {
+                println!("  nearest bone: {placed} unresolved palette entr(ies) placed on a bound bone");
+            }
+        }
         // Do the weights behave like weights? A skinned mesh's four bytes are a UNORM sum of 255;
         // anything else means the streams were read from the wrong sections and the pose will fly.
         let mut bad_weights = 0usize;
@@ -258,6 +341,17 @@ pub fn run(
                         carried += weight;
                     }
                 }
+            }
+            if std::env::var("RAGE_PALETTE_LIST").is_ok_and(|v| !v.is_empty()) {
+                let missing: Vec<String> = part
+                    .palette
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| binding.joints.get(*index).copied().flatten().is_none())
+                    .map(|(_, hash)| format!("{hash:08x}"))
+                    .take(12)
+                    .collect();
+                println!("  palette unresolved: {}", missing.join(" "));
             }
             println!(
                 "  palette: {} entries, {resolved} bound, {} unresolved; weight off the skeleton {:.1}% of {total}",
