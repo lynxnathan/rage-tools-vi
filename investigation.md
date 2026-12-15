@@ -14054,3 +14054,14 @@ value is unique to the accepted one. `0x1be2fd88` shares `0x9c76ce2d`, `0xa9473a
 (`tshirtcrop_fr1_002`, `hoodiezip_fr1_001/002`, `hoodiepullover_fr1_001/004`, `sweatshirtcrewneck_fr1_000`,
 `pantsjeans_fr1_004`, with and without the `player_story000_00_` prefix), so the drawable id is not the
 plain murmur of the drawable name here.
+
+### Dial 11 front view: the hooded top, not the tee
+
+`20261214-215333-rt` (dial 11, the character landed facing the camera): compared against the tee frame
+`210926-rt` the top has a raised hood collar around the neck and short cap sleeves (same chest print);
+the tee has a plain crew neck. So the hoodie `0x6d55c601` is genuinely worn in dial 3/11, not a fallback.
+
+Note for the mount recipe: removing `/tmp/gtav-merged`'s overlay left an empty dir, and a later
+`mount --bind /tmp/gtav-merged /mnt/nvme/gta6-source` covered the game folder with emptiness (bench
+failed "game_scarlett_master.exe file not found"). Recreate the overlay first, then bind, and always
+assert `test -f /mnt/nvme/gta6-source/game_scarlett_master.exe` after the bind.
