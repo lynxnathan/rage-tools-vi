@@ -229,13 +229,49 @@ Not everything is solved. The honest boundary:
 Everything else in this site is built on the chain above: checksums give ranges,
 sizes give counts, structures give entries, hashes give names.
 
-## 9. Where to read next
+## 9. The loop closes: from archive to a worn outfit
+
+The archive work is the foundation; the product on top is a loop: **load → modify → save → in
+game**. It now runs on one character without touching a model container:
+
+1. **Read the save.** `SARC0015` (AES-256-CTR + LZ4 + JSAV, header rebuilt by `save-garage`) holds
+   Lucia's `PlayerAppearance`; the worn outfit is the `ActiveOutfitSlot` record's rows of
+   `{ item, state }`.
+2. **Edit the row.** `tools/save_dial.py` replaces an item or appends a kit (`--add-kit`), with the
+   state chosen from the item template in the item meta (`wearstates.py` + `itemcatalog.py`). A state
+   the template does not name resolves to the fallback garment `0x78eb0121`; the game's own next save
+   keeps the row.
+3. **Verify in the title.** `tools/dial_run.py` mounts the `/tmp/gtav-upper` overlay, starts the route,
+   waits for a **settled** `VICTORY_OUTFIT_DUMP` line (unchanged 6 s, count ≥ 28) and compares the id at
+   `mem[0xd0]`. The save is read through dstorage; the overlay is the proof the running title consumes
+   the changed bytes.
+4. **Recolour through the palette.** `textures.rpf@2263010` holds 64 × 256 RGBA8 tint palettes;
+   `tools/palette_patch.py` edits rows inside the three recompressed graphics streams and the title
+   draws the new colour (the green bra). Preset garments ignore palette rows by design.
+5. **See it before the run.** `tools/save_view.py` reads the kits, asks SixNG for the drawables + OBJ
+   + textures, bakes tint masks against the palette PNGs, and renders a scene through `apps/rage-view`.
+   `tools/workbench.py` serves that as a browser workbench: slot rail, swatch cards, fitted preview,
+   tint inspector, `Wear in game`, hair/barber slots, and an Export PNG button.
+
+![The web workbench](assets/ui/workbench.png)
+
+The pose chain that feeds the same viewer got its own arithmetic correction: the skinning product is
+`inverse_bind × world_pose` in row-vector convention, and the stored 4 × 3 inverse-bind matrix needs
+its homogeneous `1` restored before the product keeps the world translation. Rest is exact, joints
+match the reference to 0.0 mm median, and hand edges match the reference (reference p95 1.113, ours
+1.143). Details and the two bugs are in
+[Skinning and posing](reference/skinning.md) and [Findings](findings.md).
+
+## 10. Where to read next
 
 | If you want… | Read |
 | --- | --- |
 | the short list of results | [Findings](findings.md) |
+| the live row-by-row status | [Current state](STATE.md) |
+| the save dial and workbench commands | [Mod tool & workbench](MODTOOL.md) |
 | the byte-level format | [RPF9 format](rpf9/format.md) |
 | the metadata regions in detail | [Metadata regions](rpf9/metadata.md) |
 | how entries were reconstructed | [Entry manifests](extraction/entries.md) |
-| the rig naming work | [Rig names](data/rig-names.md) |
+| the rig naming and skinning work | [Rig names](data/rig-names.md) · [Skinning and posing](reference/skinning.md) |
+| the tint palette model and write loop | [Ped tinting palettes](reference/ped-tinting.md) |
 | the audio pipeline | [Audio](extraction/audio.md) |

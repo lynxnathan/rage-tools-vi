@@ -90,14 +90,8 @@ called. Those are two separate claims and this project keeps them apart.
    (female `574`, male `560`, malebb `552`, kid `454`) — we have read only the female `596`.
 2. **Whether a garment's extras ever appear in another resource** (a shared cloth rig table), which the
    16-of-125 figure argues against but does not exclude.
-3. **Rendering a posed mesh.** The binding is ready (`skin::bind`, `check_rest`); what is missing is a
-   clip. The community's path is `anim.rpf`: clip dictionaries, decoded as
-   dictionary → clips → packs → animations → sequences → channels, with channel types 0–5, 7, 8 and the
-   GTA VI type 10 (second-order delta coding); `0x98e1750C` is `joaat32("bonerotation")`; a clip entry
-   maps animation time `t` to `(t − start) / rate`; and a track's bone hash names the joint it drives
-   (hash 0 drives a `mover` root-motion node). Their counts: 60,778 dictionaries / 310,878 clips. A
-   Rust decoder for `anim.rpf` with a glTF exporter exists under **MIT OR Apache-2.0**
-   (`Ahmet-Dedeler/rage9-re`), which makes it usable as a library rather than only as a reference.
+3. **Rendering a posed mesh — done.** The clip decoder, skeleton compose and skinning now agree with
+   the reference export; the two matrix corrections and the measured edges are in the section below.
 
 ## Reproduce
 
@@ -132,3 +126,41 @@ table, check it against the bytes, then render with it.
 > `docs/reference/ped-tinting.md`: the `diffusetex` slot of a `ped_standard*` garment is a **tint mask**
 > (green = palette row, red and blue = blend weights), so its hue carries no colour at all. Everything
 > below stands as the reasoning that led there, and the "open" item is now answered.
+
+
+## Posed skinning: the row-vector product and the homogeneous 1 (2026-12-15)
+
+Two arithmetic bugs made every posed part tear while rest stayed exact:
+
+1. **Product order.** In row-vector convention a vertex is transformed as
+   `p × inverse_bind × world_pose`, so the matrix product is **`inverse_bind × world_pose`**, not
+   `world_pose × inverse_bind`. At rest both products are the identity, which is why `check_rest` and
+   the single-bone material test could not see the bug; once a bone is animated the wrong order blends
+   a point through the inverse bind after its pose rotation.
+2. **The stored inverse-bind matrix is 4 × 3.** Its 16th float is unused (D3D row-vector layout). A full
+   4 × 4 product needs `inverse[3][3] = 1.0`; without it the product drops the world translation,
+   leaving per-bone translations in the rest pose and shrinking blended vertices.
+
+Hand LOD0 (`hand_fr1_000_nude_cull`, 5,821 vertices, 198-bone palette, clip `0x1ad94010` clip 0 frame
+0), edges `posed / rest` against SixNG's reference skin (`tools/glb_edge_ratio.py`):
+
+| ratio | before both fixes | after both fixes | reference |
+| --- | ---: | ---: | ---: |
+| median | 2.104 | **1.000** | 1.000 |
+| p95 | 19.039 | **1.143** | 1.113 |
+| p99 | 37.343 | **1.289** | 1.278 |
+| max | 75.3 | **2.5** | 2.26 |
+
+Rest edges are 1.000, 0 of 5,821 vertices leave the model box, and rest check is `1.9e-6 m`. Joints
+against the reference (`/tmp/ref-clip.glb`, y-up converted, aligned on `SKEL_ROOT`): **median 0.0 mm,
+worst 7.8 mm** (`FB_MaskLeft/Right`); local rotations max 0.11° (110 reference rotation channels; ours
+has 596 local rows, only `PH_Face` absent). The hand's 3,516 vertices with more than four influences
+have their **eight** weight bytes summing to 255 on every vertex; `joints2`/`weights2` are the second
+four influences, not a second table.
+
+Note for the fixed-scale accessors: the inverse-bind composition is used in `skin::skin_with`; the
+`rage bind` rest check (`skin::check_rest`) still multiplies `world × inverse` because at rest only
+the translation row matters for its vertex test, and it passes both ways at rest. The reference's
+joint/rotation comparison must convert our Z-up quaternions and positions to glTF Y-up
+`(x, y, z) → (x, z, −y)`; the earlier 663 mm reading was a stale file plus missing conversion, not a
+pose-track fault.

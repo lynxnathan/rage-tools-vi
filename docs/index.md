@@ -6,8 +6,9 @@ goal of enumerating every stored entry and decoding the bytes behind it.
 !!! info "Documentation map"
     This site is the navigable model of the project. The append-only research
     record is `investigation.md` and the live check/todo list is `plan.md` at
-    the repository root. The diagrams below are the UML/system view that ties those
-    files together.
+    the repository root. The current product is the save dial + tint palette write loop +
+    web workbench: see [Current state](STATE.md) and [Mod tool & workbench](MODTOOL.md).
+    The diagrams below are the UML/system view that ties those files together.
 
 ## First milestone — met
 
@@ -90,6 +91,10 @@ flowchart LR
 | Textures | 788 textures / 306,008,064 bytes | descriptor-valid |
 | Script schema | `PSIN` ≈18,637 records in 10 archives; **property array only in `script.rpf`** (63,288 typed rows); `LSNS` 58,697 records | parsed; names partly recovered |
 | Front A / Front B / trailer | size laws + buffer A arena layout | read verbatim by the loader; section roles open |
+| Save dial | outfit record in `SARC0015` (item + template state) | top/bottom/feet/glasses/hair/hat verified by settled dump |
+| Tint palettes | 64 × 256 RGBA8 in `textures.rpf@2263010` | palette write proven in-title; `palette_patch.py --rows` |
+| Pose / skinning | hand clip edges median 1.000, p95 1.143 (reference 1.113) | `inverse_bind × world_pose` + homogeneous `1` fixed |
+| Workbench | `tools/workbench.py` + `workbench.html` | apply/colour/hair/hat paths verified; screenshots in docs/assets/ui/ |
 
 ## Two object families
 

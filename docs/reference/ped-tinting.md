@@ -260,3 +260,26 @@ base exactly, mask 255 at opacity 1 gives the tint exactly, opacity 0.5 gives th
 layers at these opacities shift the colour by 2–3 levels. The next step is the preset's tiled detail
 and the specular/curvature stages (SixNG's `fabric.rs`, 3,144 lines), which this preview does not yet
 apply.
+
+
+## The palette write loop, proven in the title (2026-12-15)
+
+`textures.rpf@2263010` is the palette container: a 20,960-byte system stream plus three graphics
+streams (33,554,432 / 1,507,328 / 28,672 decoded bytes; rooms 18,412,913 / 730,429 / 2,516).
+`tools/palette_patch.py` reads that entry through SixNG's descriptor, decodes the three streams,
+un-swizzles the 64 × 256 RGBA8 palette (`SW_4KB_S`), edits one or more rows (`--copy-row` or
+`--rgb`, `--rows a,b,c` for an item's three channels), re-swizzles, recompresses each stream with
+libdeflate under its stored room, and verifies the readback byte for byte. `--zero-rows` clears unused
+rows when a recompressed stream needs room; `--preview-dir` writes the patched PNG for the viewer.
+
+Proven loop: rows 0 and 25 of `ped_tint_vstation_generic` set to green in a copy of `textures.rpf`,
+placed in `/tmp/gtav-upper/textures.rpf` for the overlay, bra item `efcaa2b1` dialled in the save →
+the title's screenshot shows the **bright green bra**
+(`handoff/palette-loop/bra-green-palette-row0-row25.png`). Garments with a `GarmentPreset` (jeans
+`bc6fec64` preset `7efc5bdc`, henley `f4e74838`) keep the preset colour regardless of palette rows;
+those items require editing the preset colours, not the palette texture.
+
+The workbench (`tools/workbench.py`) wraps the same patch: `POST /api/colour {item,rgb}` patches the
+item's three rows, installs `/tmp/gtav-upper/textures.rpf`, writes `/tmp/modtool-palettes/` for the
+preview and re-renders `save_view.py`. Patching rows 8,8,23 for `bc6fec64` to `00c7be` returned
+18,412,880/18,412,913, 730,429/730,429, 2,516/2,516 and advanced the preview timestamp.

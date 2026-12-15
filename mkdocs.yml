@@ -78,6 +78,8 @@ nav:
   - Home: index.md
   - From first principles: explained.md
   - Findings: findings.md
+  - Current state: STATE.md
+  - Mod tool & workbench: MODTOOL.md
   - Architecture:
       - System overview: architecture/overview.md
       - Rust CLI: architecture/cli.md
@@ -109,6 +111,9 @@ nav:
   - Reference:
       - The executable as a source: reference/executable.md
       - Recovered structures: reference/structures.md
+      - Skinning and posing: reference/skinning.md
+      - Ped tinting palettes: reference/ped-tinting.md
+      - Character skeleton: reference/character-skeleton.md
       - Tool index: reference/tools.md
       - Report formats: reference/report-formats.md
       - Hash names: reference/names.md

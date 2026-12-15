@@ -66,7 +66,20 @@ palette/rows back into the scene TSV.
 preview stage (`save_view.py`, re-rendered after edits), inspector with tint palette presets and
 custom colour, `Wear in game` (`save_dial.py`), and the worn-kit list, hair/hair-colour/brows/lashes slots from the barber offer (`hair.py`), preview
 auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{item,rgb}`,
-`POST /api/render`; `GET /api/state`, `/api/status`, `/preview.png`. Preview image for the current save is `handoff/ui/workbench.png`.
+`POST /api/render`; `GET /api/state`, `/api/status`, `/preview.png`. Preview image for the current save is `handoff/ui/workbench.png` (copied into the docs
+site as `docs/assets/ui/workbench.png`).
+
+![Workbench](assets/ui/workbench.png)
+
+![Tint inspector](assets/ui/workbench-tint.png)
+
+![Hair slots](assets/ui/workbench-hair.png)
+
+Apply paths verified against a backup of the current save (restored afterwards): `top 996c190f`,
+`hair 04978c49` (`hair.py --style`), `hat 78b79ccd` (`--add-kit` empty slot) all wrote `v1625/0` +
+`v1625/1` and re-rendered the preview; `POST /api/colour` patched rows into the overlay copy and
+re-rendered. Hair styles are strand grooms (`sixng outfit --hair`), so the preview's bald head is the
+viewer's groom gap rather than a missing kit.
 
 ## Viewer window keys
 
