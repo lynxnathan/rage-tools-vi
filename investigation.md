@@ -14043,3 +14043,14 @@ that separates "replacement needs an item without this tag" from the own-States 
   Next: compare the hoodie in `174050`/`200732` with `hoodiezip` vs `hoodiepullover` drawables (the
   garment has short sleeves and a zip-less look), and re-run dial 3 with the bottom AND top set
   different to see whether 6d55c601 + bottom change both stick or the outfit falls back.
+
+### Full tag comparison of the accepted hoodie against the failing items
+
+`0x6d55c601` (accepted) vs `0x1be2fd88` (other hoodie, rejected), `0x996c190f`, `0x1dfac09b`
+(sweatshirts, rejected), `0xf4e74838` (henley, rejected), `0x013863ac` (boots, rejected): no tag key or
+value is unique to the accepted one. `0x1be2fd88` shares `0x9c76ce2d`, `0xa9473ab4 = 0x95991859`,
+`0xa752f342` and the missing `0x3a57a0fc` with `0x6d55c601` and still fails. The tags do not explain it.
+`asset_id(name)` does not reproduce the states' `Asset.Drawable` u64s for any candidate name tried
+(`tshirtcrop_fr1_002`, `hoodiezip_fr1_001/002`, `hoodiepullover_fr1_001/004`, `sweatshirtcrewneck_fr1_000`,
+`pantsjeans_fr1_004`, with and without the `player_story000_00_` prefix), so the drawable id is not the
+plain murmur of the drawable name here.
