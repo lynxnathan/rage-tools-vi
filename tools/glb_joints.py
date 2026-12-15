@@ -130,7 +130,8 @@ def read_joints(path):
     with open(path) as handle:
         next(handle)
         for line in handle:
-            h, x, y, z = line.split()
+            fields = line.split()
+            h, x, y, z = fields[:4]
             out[int(h, 16)] = (float(x), float(y), float(z))
     return out
 

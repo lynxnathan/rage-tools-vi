@@ -14653,3 +14653,16 @@ a head-specific seam. `RAGE_QUAT_W_DEFAULT=1` gives byte-identical numbers on th
 relies on the default-w branch). Next: the pose matrix convention itself (hand bind bones vs this
 skeleton) — the rest is exact and every palette bone binds, so the error is in composed world ×
 inverse or in which bones the clip's tracks name.
+
+### Pose vs reference: the 596 shared joints disagree with SixNG's GLB animation
+
+Indexed `anim.rpf` for SixNG (`sixng index anim.rpf`, ~44 s over 84k names, writes
+`cache/sixng-work/index/anim.json`), exported the reference clip
+(`sixng outfit player_story000_00 --clip ".../breakout_quick_backleft" --anim-only -o /tmp/ref-clip.glb`).
+`tools/glb_joints.py` fixed to read the eight-column `rage pose` joints table (hash x y z qx qy qz qw).
+Our hand pose frame 0 joints (`/tmp/pose-p0-f0.joints.tsv`, 596 bones) against the reference (894 joints,
+596 shared): aligned on `SKEL_ROOT`, **median 663.5 mm, worst 4131 mm** at t=0; 704 mm median at
+t=10.467. At t=0 the worst are the `OH_*` aim/direction helpers; at 10.467 the toes. So our joint world
+positions are wrong against the reference by hundreds of millimetres — the edge tearing follows from
+that, not from the weights. Next: compare per-chain to find which bones' local/world are first wrong
+(base slice, bind fallback, or track values), starting with the root chain.
