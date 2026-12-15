@@ -14803,3 +14803,12 @@ Apply routes those slots to `hair.py --style/--colour/--brows/--lashes`. Test: `
 save restored from `/tmp/saves-wb-test2` (v1625 top `7ed8f429`). Added preview auto-fit
 (`tools/preview_fit.py`: trim background, 11 % margin, transparent PNG) and stage zoom + Export PNG;
 screenshot `handoff/ui/workbench-hair.png`. Server stopped.
+
+### Workbench empty-slot apply uses `--add-kit`
+
+Equipping a slot that is not in the ActiveOutfitSlot record (hat/bag/outer/glasses) previously called
+`save_dial.py --item` with no `--from`, which matches every active row and fails. `workbench.py` now
+runs `save_dial.py --add-kit <item>` when the slot has no current item. Test: `POST /api/apply
+{"slot":"hat","item":"78b79ccd"}` -> ok, wrote `v1625/0` (430,608 B) + `v1625/1`, active kits became
+`080c9f97 7ed8f429 dc09f658 6539db49 4f4a1246 78b79ccd` (hatcaparmy added), preview re-rendered;
+save restored from `/tmp/saves-wb-test3`. Server stopped.

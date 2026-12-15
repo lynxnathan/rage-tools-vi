@@ -263,14 +263,17 @@ class Handler(BaseHTTPRequestHandler):
                     if pe['item'] in active:
                         current = pe['item']
                         break
-                args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--item', item]
-                if current and current != item:
-                    args += ['--from', current]
-                r = subprocess.run(args + ['--state', 'auto'], capture_output=True, text=True)
-                out = (r.stdout + '\n' + r.stderr).strip()
-                if r.returncode != 0 or 'not in wearstates' in out or 'save_dial failed' in out:
+                if not current:
+                    args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--add-kit', item]
                     r = subprocess.run(args, capture_output=True, text=True)
                     out = (r.stdout + '\n' + r.stderr).strip()
+                else:
+                    args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--item', item, '--from', current]
+                    r = subprocess.run(args + ['--state', 'auto'], capture_output=True, text=True)
+                    out = (r.stdout + '\n' + r.stderr).strip()
+                    if r.returncode != 0 or 'not in wearstates' in out or 'save_dial failed' in out:
+                        r = subprocess.run(args, capture_output=True, text=True)
+                        out = (r.stdout + '\n' + r.stderr).strip()
                 ok = r.returncode == 0 and 'wrote' in out
             if ok:
                 start_render()
