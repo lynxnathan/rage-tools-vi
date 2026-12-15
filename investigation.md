@@ -14166,3 +14166,12 @@ a stored outfit. The outfit the game dresses from is therefore not a plain u32 t
 Baseline check continues: with the stream pinned to the pristine bytes, two loads gave the hooded top
 and the plain tee, so a dial can only be judged once the look is repeatable — or by running both arms
 several times and comparing distributions.
+
+### Machine: the GPU is wedged (amdgpu ring timeout), arms blocked
+
+`dmesg`: `amdgpu 0000:0b:00.0: ring gfx_0.0.0 timeout, signaled seq=11849222, emitted seq=11849224`,
+`Starting gfx_0.0.0 ring reset`, `Ring gfx_0.0.0 reset succeeded`, `[drm] device wedged, but no
+recovery needed` (process `main pid 220862 thread vkd3d_queue`). The two benchmark arms after that both
+died with `device removed: 0x887A0005` before the route started. So the arm runs (and the earlier
+"transient" GPU failures, dials 10/13/14 era) are the card timing out under repeated RT benchmark
+loads, not a data problem — a reboot is the fix, and the baseline arms resume after it.
