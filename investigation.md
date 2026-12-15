@@ -14065,3 +14065,24 @@ Note for the mount recipe: removing `/tmp/gtav-merged`'s overlay left an empty d
 `mount --bind /tmp/gtav-merged /mnt/nvme/gta6-source` covered the game folder with emptiness (bench
 failed "game_scarlett_master.exe file not found"). Recreate the overlay first, then bind, and always
 assert `test -f /mnt/nvme/gta6-source/game_scarlett_master.exe` after the bind.
+
+### Community research: the worn clothes are inventory items by GUID (Kerosene, 2026-12-08)
+
+`kerosene.gg/research/kerosene/wardrobe` (game 1.0.2.1): a story character's clothes are **inventory
+items** under `character 0x4F31C2D3 > wardrobe 0x350BCC77` (slot `0x3DABBFA7`);
+`_INVENTORY_EQUIP_ITEM_WITH_GUID` wears an owned item and `VI_GIVE_ITEM_TO_PED_ASYNC` adds one; the
+ped is dressed through the game's MetaPed component lists (`CPed` ECS handle `+0x9C` → MetaPed
+`0x00FE83B0`, component list count `+0x160`, category table 241 entries in `settings.zmt`), and a
+clothing change normally re-dresses **via a respawn / `rebuildStoryCharacter`** — the same items come
+back after that rebuild. Notably: *"Known gap: the on-screen look doesn't always update after a wear."*
+Story outfit natives `_SET_PERSCHAR_OUTFIT 0x12E2F421D207632D` / getter `0x8213FCAC2369AA2B`,
+`_COPY_PED_OUTFIT_TO_COLLECTION`, `_INSERT_OUTFIT_COLLECTION_ITEM`, `_REQUEST_OUTFIT_FROM_MODEL`. The
+save editor route only covers money/ammo/stats.
+
+What this means for our dials: the wardrobe kit list (`67e54cb2`) is the *definition* side, but the
+worn instance is an **inventory item with a GUID** (the variants in `ped-parts` JSON carry `guid`
+alongside `item`). A swap that only rewrites the kit's `KitName` can resolve for a look that was
+re-dressed from the kit (the hoodie) and silently keep the old item when the worn inventory record is
+what gets dressed (the other slots). Next: find the GUID→item-definition mapping the dressing code
+reads (inventory item record or the item's own record), and edit *that* pairing instead of only the
+kit entry — and/or test the outfit natives' getter to see which outfit hash is actually active.
