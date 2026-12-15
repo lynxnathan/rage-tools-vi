@@ -21,7 +21,7 @@ VIEWER = os.path.join(ROOT, 'apps/rage-view/target/release/rage-view')
 SAVES = os.path.expanduser('~/code/VIctory-xmem/local/data/7952987A/saves')
 sys.path.insert(0, os.path.join(TOOLS, 'GTA-6-Save-decrypt'))
 
-def worn_kits(who):
+def worn_kits(who, active_only=False):
     import gta6_save_tool as S
     dirs = sorted(glob.glob(os.path.join(SAVES, '*', '*', 'SARC0015~*')))
     vers = [(int(re.search(r'/v(\d+)$', d).group(1)), d) for d in glob.glob(os.path.join(dirs[0], 'v*')) if os.path.isfile(os.path.join(d, '0'))]
@@ -33,7 +33,8 @@ def worn_kits(who):
     act = re.search(r'"\$0x6a7e136d":\{"\$data":"0x([0-9a-f]{8})"', sl).group(1)
     kits = []
     # the worn record plus the look records (face, hair, body): the ped is built from both
-    for slot in (act, '3db5f65a', '2750d0b2', '13cbed55', 'a714bf1a'):
+    slots_wanted = (act,) if active_only else (act, '3db5f65a', '2750d0b2', '13cbed55', 'a714bf1a')
+    for slot in slots_wanted:
         m = re.search(r'"\$key":"0x%s","\$0xfb5bb20d":\[(.*?)\],"\$0x890aca98"' % slot, sl)
         if not m:
             continue

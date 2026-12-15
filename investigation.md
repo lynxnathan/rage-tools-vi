@@ -14781,3 +14781,14 @@ selected card scrolls into view.
 map for kits absent from ped-parts (38 kits -> 16 drawables). That hair drawable is 3 vertices /
 1 triangle: the visible hairstyle is a strand groom exported by `sixng outfit --hair`, not a
 triangle mesh, so the bald preview is the viewer's known groom gap, not a missing kit.
+
+### Workbench apply path: fixed active-record current item and verified
+
+`POST /api/apply {"slot":"top","item":"996c190f"}` first failed because the server picked the current
+top from all look-record kits (`49400ca6`) instead of the ActiveOutfitSlot record; `worn_kits(who,
+active_only=True)` now supplies the active four kit ids (`080c9f97`, `7ed8f429`, `dc09f658`,
+`6539db49`). Retest on port 8777: `ok`, wrote `v1625/0` (430,576 B) and `v1625/1` (296 B), preview
+re-rendered (grey off-shoulder sweatshirt), then the save was restored from `/tmp/saves-wb-test`
+(v1625 top `7ed8f429`). A stale `/tmp/modtool-palettes` tint was still passed to `save_view.py` after
+the overlay copy was removed; the server now clears the preview palette dir unless
+`/tmp/gtav-upper/textures.rpf` exists. Overlay copy and temp palettes removed, servers stopped.

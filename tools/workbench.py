@@ -61,12 +61,13 @@ def worn_state():
     sys.path.insert(0, TOOLS)
     import save_view
     ver, kits = save_view.worn_kits('lucia')
-    return ver, kits
+    _, active = save_view.worn_kits('lucia', active_only=True)
+    return ver, kits, active
 
 
 def state_payload():
     cat = load_catalogue()
-    ver, kits = worn_state()
+    ver, kits, active = worn_state()
     idx = {}
     for slot, d in cat.items():
         for item, pe in d.items():
@@ -76,6 +77,8 @@ def state_payload():
     for k in kits:
         for pe in idx.get(k, []):
             worn.append(pe)
+    for k in active:
+        for pe in idx.get(k, []):
             cur.setdefault(pe['slot'], pe['item'])
     slots = []
     for s in SLOTS:
@@ -102,7 +105,7 @@ def start_render():
         try:
             args = [sys.executable, os.path.join(TOOLS, 'save_view.py'),
                     '--out', PREVIEW, '--size', '1100x1100']
-            if os.path.isdir(PREVIEW_PALETTES):
+            if os.path.isdir(PREVIEW_PALETTES) and os.path.exists('/tmp/gtav-upper/textures.rpf'):
                 args += ['--palettes', PREVIEW_PALETTES]
             r = subprocess.run(args, capture_output=True, text=True)
             if r.returncode != 0:
@@ -189,11 +192,11 @@ class Handler(BaseHTTPRequestHandler):
             slot, item = body.get('slot'), body.get('item')
             if not slot or not item:
                 return self.send_json({'ok': False, 'error': 'slot and item required'}, 400)
-            ver, kits = worn_state()
+            ver, kits, active = worn_state()
             cat = load_catalogue()
             current = ''
             for pe in cat.get(slot, {}).values():
-                if pe['item'] in kits:
+                if pe['item'] in active:
                     current = pe['item']
                     break
             args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--item', item]
@@ -235,6 +238,8 @@ def main():
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8770)
     a = ap.parse_args()
+    if not os.path.exists('/tmp/gtav-upper/textures.rpf') and os.path.isdir(PREVIEW_PALETTES):
+        shutil.rmtree(PREVIEW_PALETTES, ignore_errors=True)
     if os.path.exists(PREVIEW):
         render_state['preview_ts'] = os.path.getmtime(PREVIEW)
     elif os.path.exists('/tmp/wb-preview.png'):
