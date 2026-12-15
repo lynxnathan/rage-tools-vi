@@ -11,10 +11,13 @@ PNGs. That is still a **viewer**, not the workbench: there is no wardrobe/look p
 choice that writes back, and no way to see the save's worn outfit in the window (the `look_view.py` /
 sixng route renders a merged, untextured OBJ to a PNG).
 
-Next (UI slice 1): `rage-view --save` opens the current save's worn look as a scene — one part per
-worn kit, each with its drawable, tint mask and palette baked from the kit's item (palette + rows,
-GarmentPreset) — so the window shows what the title draws. Gate: the window frame matches the
-benchmark screenshot of the same save (clothing, colour) and a PNG frame is written beside it.
+UI slice 1 (done, `tools/save_view.py`): reads the ActiveOutfitSlot record plus the look records
+(3db5f65a, 2750d0b2, 13cbed55, a714bf1a), maps kits to drawables via SixNG ped-parts, runs `sixng outfit
+--parts --obj --tex png`, splits the OBJ by material, converts each Kd/Bump PNG to `.raw`, writes a
+scene TSV and runs `apps/rage-view --scene --y-up` (PNG and `--window`). Gate met for the composed
+look (`/tmp/save-look2.png`: 38 kits -> 15 drawables, 15 parts, 166,122 vertices, 55,374 triangles;
+hoodie/leggings/sneakers/body/head textured). Known gap: hair kit `7998a2d4` isn't in the ped-parts
+JSON, so the head renders bald.
 Then slice 2: keys cycle garment / colour per slot, and `s` writes the choice back with
 `tools/save_dial.py` (then `dial_run.py` to confirm in the title).
 

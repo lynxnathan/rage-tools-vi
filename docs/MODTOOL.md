@@ -17,6 +17,7 @@ python3 tools/modtool.py hair --style 04978c49 --colour 09002d44   # hairstyle /
 python3 tools/hair.py --brows "Angled brows" --lashes "Cat-eye lashes"   # also --beard/--beard-colour (Jason)
 python3 tools/modtool.py look mandy                      # save-garage character look (see limits below)
 python3 tools/look_view.py --model cs_mandy --parts /tmp/mandy-parts/cs_mandy/parts.json  # preview the worn look in apps/rage-view
+python3 tools/save_view.py --out /tmp/save-look.png [--window]   # the save's worn look + look records, textured, composed
 ```
 
 `wear` / `add` alone edit the newest save; with `--run` they call `tools/dial_run.py`, which mounts the

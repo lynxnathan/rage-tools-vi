@@ -44,6 +44,7 @@ def main():
     a = ap.parse_args()
     ver, act, kits = worn_kits(a.who)
     p = json.load(open(a.parts))
+    p = p.get('set', p)
     idx = {}
     for part in p['parts']:
         for v in part.get('variants', []):
