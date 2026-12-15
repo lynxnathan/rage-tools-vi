@@ -14120,3 +14120,13 @@ are not stored as the hashes we know, and naming them through the save would nee
 
 Parked: the dial row waits on a decision between building `diag/geometry-log` in VIctory-xmem and
 reading the live MetaPed components there.
+
+### The geometry log cannot see the character: it logs direct indexed draws only
+
+`diag/victory.exe` (built 2026-12-13 from `diag/geometry-log`) already contains the switch. A logged
+run (`VICTORY_GEOMETRY_LOG=/tmp/geo.jsonl`, `VICTORY_GEOMETRY_DRAWS=4000`, RT route + `f` on foot)
+produced **17 lines**, all tiny counts (30, 36, 42, 54 … 324 indices, strides 8/12/16/20/24/48) and
+index-buffer sizes typical of UI (`393216`, `756`, `144` …): `geometry::draw` is called from the
+**indexed draw** path in `draw.rs` only; the world and the character are drawn through indirect
+executions, which the commit does not instrument. So the switch cannot name the worn garment; naming it
+needs either indirect-draw instrumentation or the MetaPed component dump.
