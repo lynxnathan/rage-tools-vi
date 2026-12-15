@@ -35,7 +35,7 @@ character, an animation to copy — and the tool's job is to show it honestly an
   `PASS`/`FAIL` — and top, bottom, feet and glasses are dump-verified (`PASS: item … in dump`).
   The ped on Victory is built from that record's rows: PlayerAppearance look records and a PlayerPed
   model swap are ignored (`tools/npc_look.py`), and cross-ped look kits written there fall back to the
-  player's own pieces.
+  player's own pieces. See `docs/MODTOOL.md` for the rules and examples.
 
 - **Mod tool (`tools/modtool.py`).** The front door over the save tools: `status` prints the worn outfit
   record with slot and name; `list <category>` the catalogue; `wear <item> [--from …] [--state auto]

@@ -1,0 +1,56 @@
+# Mod tool — what works and how to use it
+
+The save dial edits a character's worn outfit in a VIctory save (`SARC0015~…/v<N>/0`) and verifies it
+in the running title with `VICTORY_OUTFIT_DUMP` (MetaPed definitions of the local player, item id at
+`mem[0xd0]`).
+
+## Commands
+
+```sh
+python3 tools/modtool.py status [--who lucia|jason]     # worn record: item, state, slot, name
+python3 tools/modtool.py list glasses                    # catalogue items (tops, bottoms, shoes, hats,
+                                                         # glasses, jewellery, piercings, bags, ...)
+python3 tools/modtool.py wear 0x6d55c601 --from 0x996c190f --state 0x47dd78c2 --run
+python3 tools/modtool.py add 0x0e8a9c30 --run            # append a kit row (glasses, slider kit)
+python3 tools/modtool.py own 0x008ef27d                  # wardrobe item (kept by the game's next save)
+python3 tools/modtool.py look mandy                      # save-garage character look (see limits below)
+```
+
+`wear` / `add` alone edit the newest save; with `--run` they call `tools/dial_run.py`, which mounts the
+overlay, starts `run.sh play VICTORY_BENCH=rt … BENCH_NO_RESTART=1`, waits for
+`bench route: downtown: start`, presses `f` (on foot), reads the dump and prints
+`PASS: item 0x… in dump` or `FAIL` (naming the `0x78eb0121` fallback when present), then stops the
+game and unmounts.
+
+## Rules learned on Victory (game 1.0.2.1 build, 2026-12-12/15)
+
+- The worn outfit lives in the **ActiveOutfitSlot record** of the character's PlayerAppearance entry
+  (`$0x32fe6867`: Jason `0x072b3ff4` first, Lucia `0xd058819f` second; the slot key is named by
+  `$0x6a7e136d`). Rows are `{ $0x65121749: item, $0x3eaddcd7: state }`.
+- A row's state must be one of the **item template's** states in the meta; an unknown state does not
+  error — the game falls back to item `0x78eb0121` (category `b7174333`, template `0xca9d1af9`).
+  `--state auto` takes the first state from save-garage `wearstates.py`; state words (`base`,
+  `hooddown`, `hoodup`, …) are in `docs/outfit-notes.md` of save-garage.
+- Only the ActiveOutfitSlot record's rows are what the ped is built from: clothing, glasses, owned
+  cosmetics resolve. **PlayerAppearance look records are ignored** (a character-look preset and a
+  PlayerPed `model` save field both leave the dump byte-identical), and cross-ped look kits fall back
+  to the player's own pieces.
+- When a **saved outfit** is active the game re-applies `0x9DC7A0B3` over `0x9D26590D`
+  (radicle fursuit commit): write both records and point `ActiveOutfitSlot`/`PreferredActiveOutfitSlot`
+  at the saved slot. `save_dial.py` mirrors into `0x9d26590d` when the active record is another slot.
+- The game's own next save keeps worn rows (clothing, glasses, body slider kits) and keeps wardrobe
+  rows added through `own_item.py` (`items.classify` = `has`).
+- Model swap by save (`PlayerPed` `$0x4e97df33`) is ignored; the title swaps ped only through the
+  native `CHANGE_PLAYER_PED` `0x0AB768C90340657C` (handler `0x44FCEA0` → `0x451BC50` → `0x284A940`:
+  park own ped, spawn a ped of the model, call the native, wait for `PLAYER_PED_ID()`; tested under
+  VIctory by ViceMenu).
+
+## Files
+
+- `tools/save_dial.py` — edit/add a row, name/list lookup, encrypt, Save Game Header (`1`).
+- `tools/dial_run.py` — one-command dial + game + dump verdict.
+- `tools/own_item.py` — wardrobe inventory item (`save-garage` `items.apply`).
+- `tools/npc_look.py` — `charlooks.apply` look preset and `mmchar.apply` model swap (see limits above).
+- `tools/modtool.py` — front door (`status`, `list`, `wear`, `add`, `own`, `look`).
+- `cache/save-tools/` — community tools used: `GTA-6-Save-decrypt`, `save-garage`,
+  `gta6-save-to-anything`, `GTA6-Save-Forge`.
