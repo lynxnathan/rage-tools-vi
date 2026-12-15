@@ -14547,3 +14547,10 @@ v1631 (which already carries the Mandy look) → `count=37`, byte-identical Mand
 `tools/hair.py` also takes `--brows`, `--lashes`, `--beard`, `--beard-colour` (barber kinds). On the
 save that already wears the Mandy look, a brows/lashes pick returns the save byte-identical (the
 barber plan skips looks whose brows/lashes aren't one of its own kits); on a stock save it writes them.
+
+Re-check of the save model swap with a settled dump: after `npc_look.py --model cs_vicki` (PlayerPed
+`$0x4e97df33` = `0x13ee48c8`, cs_vicki's joaat) the game's next run settled at a **43-component**
+ped whose ids are **all 43 kit ids of Jason's look records** — the game fell back to the other lead
+(Jason) for the unknown 32-bit model value, not to Vicki (ped model keys are 64-bit; ViceHook
+`player-model.md`). So the save `model` value remains no way to swap the ped model; `CHANGE_PLAYER_PED`
+(ViceHook) is the route. Restored the save to the pre-model state (`/tmp/saves-pre-model`).
