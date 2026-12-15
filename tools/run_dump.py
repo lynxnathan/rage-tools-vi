@@ -17,7 +17,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--timeout', type=int, default=120)
     ap.add_argument('--keep', action='store_true')
-    ap.add_argument('--expect', default=None)
+    ap.add_argument('--expect', action='append', default=[])
     a = ap.parse_args()
     for u in (f'umount -l {LOWER}', f'umount -l {OVERLAY}'):
         subprocess.run(u, shell=True, capture_output=True)
@@ -62,10 +62,11 @@ def main():
     else:
         print('no dump')
     if a.expect:
-        want = a.expect.lower().removeprefix('0x')
-        ok = want in ids
-        print(('PASS' if ok else 'FAIL') + f': expect {want}')
-        if not ok: sys.exit(1)
+        wants = [w.lower().removeprefix('0x') for w in a.expect]
+        missing = [w for w in wants if w not in ids]
+        print(('PASS' if not missing else 'FAIL') + ': expect ' + ' '.join(wants)
+              + ('' if not missing else ' missing ' + ' '.join(missing)))
+        if missing: sys.exit(1)
     if not a.keep:
         subprocess.run(['runuser', '-u', 'lynxnathan', '--', 'env', 'HOME=/home/lynxnathan',
                         'XDG_RUNTIME_DIR=/run/user/1000',

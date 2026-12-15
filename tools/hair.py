@@ -39,6 +39,7 @@ def main():
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--saves', default=DEFAULT_SAVES)
     ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--run', action='store_true', help='after writing run the game and check the dump with run_dump.py')
     a = ap.parse_args()
     import barber
     offer = barber.OFFER
@@ -78,6 +79,14 @@ def main():
     open(os.path.join(vdir, '0'), 'wb').write(sarc)
     open(os.path.join(vdir, '1'), 'wb').write(header)
     print(f'wrote v{ver}/0 ({len(sarc)} B) and v{ver}/1 ({len(header)} B)')
+    if a.run:
+        import subprocess
+        exp = []
+        for x in (log if isinstance(log, list) else [log]):
+            if isinstance(x, dict) and x.get('what') == 'barber' and x.get('item'):
+                exp += ['--expect', x['item']]
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'run_dump.py')] + exp)
+        sys.exit(r.returncode)
 
 if __name__ == '__main__':
     main()

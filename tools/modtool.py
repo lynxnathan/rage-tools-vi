@@ -74,8 +74,10 @@ def main():
     p = sub.add_parser('look'); p.add_argument('id', nargs='?'); p.add_argument('--list', action='store_true')
     p.add_argument('--who', default='lucia', choices=('lucia', 'jason')); p.add_argument('--dry', action='store_true')
     p = sub.add_parser('hair'); p.add_argument('--style', default=None); p.add_argument('--colour', default=None)
+    p.add_argument('--brows', default=None); p.add_argument('--lashes', default=None)
+    p.add_argument('--beard', default=None); p.add_argument('--beard-colour', dest='beard_colour', default=None)
     p.add_argument('--list', action='store_true'); p.add_argument('--who', default='lucia', choices=('lucia', 'jason'))
-    p.add_argument('--dry', action='store_true')
+    p.add_argument('--dry', action='store_true'); p.add_argument('--run', action='store_true')
     a = ap.parse_args()
     if a.cmd == 'status':
         return status(a.who)
@@ -92,7 +94,10 @@ def main():
         call('own_item.py', args)
     if a.cmd == 'hair':
         args = ['--who', a.who] + (['--list'] if a.list else []) + (['--style', a.style] if a.style else []) \
-            + (['--colour', a.colour] if a.colour else []) + (['--dry'] if a.dry else [])
+            + (['--colour', a.colour] if a.colour else []) + (['--brows', a.brows] if a.brows else []) \
+            + (['--lashes', a.lashes] if a.lashes else []) + (['--beard', a.beard] if a.beard else []) \
+            + (['--beard-colour', a.beard_colour] if a.beard_colour else []) \
+            + (['--dry'] if a.dry else []) + (['--run'] if a.run else [])
         call('hair.py', args)
     if a.cmd == 'look':
         if a.list or not a.id:

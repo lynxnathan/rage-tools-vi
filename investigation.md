@@ -14554,3 +14554,11 @@ ped whose ids are **all 43 kit ids of Jason's look records** — the game fell b
 (Jason) for the unknown 32-bit model value, not to Vicki (ped model keys are 64-bit; ViceHook
 `player-model.md`). So the save `model` value remains no way to swap the ped model; `CHANGE_PLAYER_PED`
 (ViceHook) is the route. Restored the save to the pre-model state (`/tmp/saves-pre-model`).
+
+`run_dump.py --expect <hex>` now takes several ids; `hair.py`/`modtool hair` take `--run` (writes then
+calls run_dump with the barber item ids). Test on the save wearing the Mandy look:
+`modtool hair --style "High Bun & MyMy Clip" --run` → dump settles `count=35` with `0060fe0e`,
+`5d8591e7` and the `0x78eb0121` fallback, not the barber id `254bc70b` (barber logs the style written):
+a barber style change does not compose cleanly with the cross-ped look (fallback item appears). On a
+stock save the barber path works (dial haircut/colour earlier -> `04978c49`/`09002d44` in dump). Save
+restored to `/tmp/saves-pre-model` (Mandy look).
