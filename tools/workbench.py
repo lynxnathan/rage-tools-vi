@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""RAGE Workbench server: a local web UI over save_dial.py / palette_patch.py / save_view.py.
+
+    python3 tools/workbench.py [--port 8770] [--host 127.0.0.1]
+
+Endpoints: GET / (the UI), GET /api/state, POST /api/apply {slot,item},
+POST /api/colour {item,rgb}, POST /api/render, GET /api/status, GET /preview.png.
+"""
+import argparse, json, os, re, shutil, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.path.join(ROOT, 'tools')
+PARTS = os.path.join(ROOT, 'handoff/tint/ped-parts-player_story000_00.json')
+PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
+PREVIEW = '/tmp/workbench-preview.png'
+PREVIEW_PALETTES = '/tmp/modtool-palettes'
+SLOTS = ('top', 'outer', 'bottom', 'feet', 'glasses', 'hat', 'bag', 'bracelet', 'watch', 'necklace')
+TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 210], 'grey': [126, 132, 142],
+           'brown': [132, 82, 48], 'red': [205, 56, 62], 'olive': [116, 124, 62], 'khaki': [176, 150, 96],
+           'yellow': [240, 204, 64], 'orange': [242, 138, 48], 'navy': [32, 48, 98], 'pink': [236, 120, 160],
+           'purple': [136, 82, 196], 'gold': [208, 168, 68], 'silver': [190, 194, 200], 'cream': [224, 214, 190]}
+
+lock = threading.Lock()
+render_state = {'busy': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0}
+
+
+def load_catalogue():
+    pj = json.load(open(PARTS))
+    pj = pj.get('set', pj)
+    from PIL import Image
+    palette_cache = {}
+    out = {}
+    for part in pj['parts']:
+        slot = part.get('slot', '?')
+        for v in part.get('variants', []):
+            item = v['item']
+            t = v.get('tint') or {}
+            pe = out.setdefault(slot, {}).setdefault(item, {
+                'item': item, 'drawable': part['drawable'], 'slot': slot,
+                'colour_tag': v.get('colour_tag', ''), 'palette': '', 'rows': [], 'rgb': None,
+            })
+            if pe['rgb'] is None:
+                pe['rgb'] = TAG_RGB.get((v.get('colour_tag') or '').lower())
+            if t.get('palette_name') and t.get('rows'):
+                pe['palette'] = t['palette_name']
+                pe['rows'] = t['rows']
+                path = os.path.join(PALETTES, t['palette_name'] + '.png')
+                try:
+                    if t['palette_name'] not in palette_cache:
+                        palette_cache[t['palette_name']] = Image.open(path).convert('RGB')
+                    im = palette_cache[t['palette_name']]
+                    r, g, b = im.getpixel((20, t['rows'][0] % im.height))
+                    pe['rgb'] = [r, g, b]
+                except Exception:
+                    pass
+    return out
+
+
+def worn_state():
+    sys.path.insert(0, TOOLS)
+    import save_view
+    ver, kits = save_view.worn_kits('lucia')
+    return ver, kits
+
+
+def state_payload():
+    cat = load_catalogue()
+    ver, kits = worn_state()
+    idx = {}
+    for slot, d in cat.items():
+        for item, pe in d.items():
+            idx.setdefault(item, []).append(pe)
+    worn = []
+    cur = {}
+    for k in kits:
+        for pe in idx.get(k, []):
+            worn.append(pe)
+            cur.setdefault(pe['slot'], pe['item'])
+    slots = []
+    for s in SLOTS:
+        if s not in cat:
+            continue
+        cur_item = cur.get(s, '')
+        items = sorted(cat[s].values(), key=lambda x: (x['item'] != cur_item, x['drawable'], x['item']))
+        slots.append({'name': s, 'current': cur_item, 'items': items})
+    return {
+        'save_version': ver, 'character': 'Lucia', 'model': 'player_story000_00',
+        'slots': slots, 'worn': worn, 'worn_kits': len(kits),
+        'preview': '/preview.png?t=' + str(int(render_state.get('preview_ts', 0) * 1000)),
+        'rendering': render_state['busy'],
+    }
+
+
+def start_render():
+    with lock:
+        if render_state['busy']:
+            return False
+        render_state['busy'] = True
+        render_state['error'] = ''
+    def work():
+        try:
+            args = [sys.executable, os.path.join(TOOLS, 'save_view.py'),
+                    '--out', PREVIEW, '--size', '1100x1100']
+            if os.path.isdir(PREVIEW_PALETTES):
+                args += ['--palettes', PREVIEW_PALETTES]
+            r = subprocess.run(args, capture_output=True, text=True)
+            if r.returncode != 0:
+                raise RuntimeError((r.stderr or r.stdout).strip()[-300:])
+            with lock:
+                render_state['preview_ts'] = os.path.getmtime(PREVIEW)
+        except Exception as e:
+            with lock:
+                render_state['error'] = str(e)
+        finally:
+            with lock:
+                render_state['busy'] = False
+    threading.Thread(target=work, daemon=True).start()
+    return True
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        print('[workbench] ' + fmt % args, flush=True)
+
+    def send_json(self, obj, status=200):
+        body = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_file(self, path, ctype):
+        try:
+            data = open(path, 'rb').read()
+        except OSError:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = self.path.split('?')[0]
+        if path in ('/', '/index.html'):
+            html = open(os.path.join(TOOLS, 'workbench.html')).read()
+            try:
+                st = json.dumps(state_payload())
+                html = html.replace('__INITIAL_STATE__', st)
+            except Exception as e:
+                html = html.replace('__INITIAL_STATE__', 'null')
+            data = html.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path == '/api/state':
+            try:
+                return self.send_json(state_payload())
+            except Exception as e:
+                return self.send_json({'error': str(e)}, 500)
+        if path == '/api/status':
+            with lock:
+                return self.send_json({'rendering': render_state['busy'],
+                    'preview_ts': render_state['preview_ts'], 'error': render_state['error']})
+        if path == '/preview.png':
+            return self.send_file(PREVIEW, 'image/png')
+        self.send_error(404)
+
+    def do_POST(self):
+        path = self.path.split('?')[0]
+        n = int(self.headers.get('Content-Length', 0) or 0)
+        try:
+            body = json.loads(self.rfile.read(n) or b'{}')
+        except Exception:
+            return self.send_json({'ok': False, 'error': 'bad json'}, 400)
+        if path == '/api/render':
+            start_render()
+            return self.send_json({'ok': True})
+        if path == '/api/apply':
+            slot, item = body.get('slot'), body.get('item')
+            if not slot or not item:
+                return self.send_json({'ok': False, 'error': 'slot and item required'}, 400)
+            ver, kits = worn_state()
+            cat = load_catalogue()
+            current = ''
+            for pe in cat.get(slot, {}).values():
+                if pe['item'] in kits:
+                    current = pe['item']
+                    break
+            args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--item', item]
+            if current and current != item:
+                args += ['--from', current]
+            r = subprocess.run(args + ['--state', 'auto'], capture_output=True, text=True)
+            out = (r.stdout + '\n' + r.stderr).strip()
+            if r.returncode != 0 or 'not in wearstates' in out or 'save_dial failed' in out:
+                r = subprocess.run(args, capture_output=True, text=True)
+                out = (r.stdout + '\n' + r.stderr).strip()
+            ok = r.returncode == 0 and 'wrote' in out
+            if ok:
+                start_render()
+            return self.send_json({'ok': ok, 'message': out.splitlines()[-1] if out else ''})
+        if path == '/api/colour':
+            item, rgb = body.get('item'), (body.get('rgb') or '').lstrip('#')
+            if not item or len(rgb) != 6:
+                return self.send_json({'ok': False, 'error': 'item and 6-digit rgb required'}, 400)
+            cat = load_catalogue()
+            pe = next((p for d in cat.values() for p in d.values() if p['item'] == item and p['palette']), None)
+            if not pe:
+                return self.send_json({'ok': False, 'error': 'item has no tint palette'}, 400)
+            src = '/tmp/gtav-upper/textures.rpf' if os.path.exists('/tmp/gtav-upper/textures.rpf') else '/mnt/nvme/gta6-source/textures.rpf'
+            out = '/tmp/palette-ui-new.rpf'
+            cmd = [sys.executable, os.path.join(TOOLS, 'palette_patch.py'), '--palette', pe['palette'],
+                   '--rows', ','.join(map(str, pe['rows'])), '--rgb', rgb, '--source', src,
+                   '--out', out, '--preview-dir', PREVIEW_PALETTES]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0:
+                return self.send_json({'ok': False, 'error': (r.stderr or r.stdout).strip()[-300:]})
+            if os.path.isdir('/tmp/gtav-upper'):
+                shutil.copyfile(out, '/tmp/gtav-upper/textures.rpf')
+            start_render()
+            return self.send_json({'ok': True, 'message': (r.stdout or '').strip()[-160:]})
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--host', default='127.0.0.1')
+    ap.add_argument('--port', type=int, default=8770)
+    a = ap.parse_args()
+    if os.path.exists(PREVIEW):
+        render_state['preview_ts'] = os.path.getmtime(PREVIEW)
+    elif os.path.exists('/tmp/wb-preview.png'):
+        shutil.copyfile('/tmp/wb-preview.png', PREVIEW)
+        render_state['preview_ts'] = os.path.getmtime(PREVIEW)
+    srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    print(f'[workbench] http://{a.host}:{a.port}', flush=True)
+    srv.serve_forever()
+
+
+if __name__ == '__main__':
+    main()

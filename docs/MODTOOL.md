@@ -59,6 +59,15 @@ worn item's `tint` in `ped-parts`), so the viewer bakes them and the window's `1
 stepping recolours those garments live; fabric/preset materials pass their baked texture. `s` writes the
 palette/rows back into the scene TSV.
 
+## Web workbench (`tools/workbench.py`)
+
+`python3 tools/workbench.py --port 8770` serves the illustrated workbench at
+`http://127.0.0.1:8770/`: slot rail and searchable item cards with colour swatches, the live worn-look
+preview stage (`save_view.py`, re-rendered after edits), inspector with tint palette presets and
+custom colour, `Wear in game` (`save_dial.py`), and the worn-kit list. `POST /api/apply`
+`{slot,item}`, `POST /api/colour` `{item,rgb}`, `POST /api/render`; `GET /api/state`, `/api/status`,
+`/preview.png`. Preview image for the current save is `handoff/ui/workbench.png`.
+
 ## Viewer window keys
 
 `apps/rage-view` (PNG or `--window`): drag orbits, wheel zooms, `1`-`3` pick a tint layer, `[` `]` step

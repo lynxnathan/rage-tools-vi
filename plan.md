@@ -18,7 +18,11 @@ scene TSV and runs `apps/rage-view --scene --y-up` (PNG and `--window`). Gate me
 look (`/tmp/save-look2.png`: 38 kits -> 15 drawables, 15 parts, 166,122 vertices, 55,374 triangles;
 hoodie/leggings/sneakers/body/head textured). Known gap: hair kit `7998a2d4` isn't in the ped-parts
 JSON, so the head renders bald.
-Slice 2 (in progress): `tools/modtool_ui.py` is the terminal workbench — ↑↓ slot, ←→ item (with swatch),
+Slice 2: `tools/workbench.py` + `tools/workbench.html` is the web workbench (slot rail, searchable
+item cards with swatches, live preview stage, tint colour presets/custom picker, `Wear in game`
+through `save_dial.py`, worn-kit list; screenshot `handoff/ui/workbench.png`). Fields served by
+`/api/state`, `/api/apply`, `/api/colour`, `/api/status`. Terminal `tools/modtool_ui.py` remains the
+SSH/keyboard path — ↑↓ slot, ←→ item (with swatch),
 ⏎ writes to the newest save via `save_dial.py`, `c` cycles the item's tint colour through
 `palette_patch.py --rows` and writes `/tmp/gtav-upper/textures.rpf` plus `/tmp/modtool-palettes/`,
 `p` renders the worn look (`save_view.py --palettes`), `v` opens the viewer window. Next: carry the

@@ -14746,3 +14746,14 @@ cycles preset ramps on the selected item's `tint.palette_name`/`rows`, writes th
 `--palettes /tmp/modtool-palettes` to `save_view.py`. Test: `ped_tint_vstation_generic --rows 0,25
 --rgb 34c759` writes 18412859/18412913, 730429/730429, 2516/2516 and the preview PNG (15 parts,
 166,122 vertices). Gate: readback assert in `palette_patch.py` passes and preview PNG written.
+
+### Web workbench (`tools/workbench.py` + `tools/workbench.html`)
+
+Served locally (`GET /` injects initial `/api/state`, so first paint is populated), the workbench
+shows save v1625 at 1440x900: slot rail (`top/outer/bottom/feet/glasses/hat/bag/bracelet/watch/necklace`),
+searchable 2-col item cards with tint/tag swatches (current item first), the 1100x1100 worn-look
+preview in a framed stage, inspector with item hash/tags, tint palette presets + custom colour
+(`POST /api/colour` -> `palette_patch.py --rows` -> `/tmp/gtav-upper/textures.rpf`), `Wear in game`
+(`POST /api/apply` -> `save_dial.py`), and the 38-kit worn list. Screenshot
+`handoff/ui/workbench.png` read back; hero flex-shrink bug fixed after the first screenshot (hero body
+was clipped by the inspector flex column).
