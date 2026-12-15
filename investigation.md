@@ -14257,3 +14257,25 @@ exit 3, Breakpad minidump in `local/benchmark/20261215-023527-rt`). Bytes restor
 exact. So the running game does read `/mnt/nvme/gta6-source/packs.rpf` through the overlay; dial
 negatives are real negatives, not a harness miss. Dial 17's conclusion stands: the game does not dress
 the player from `67e54cb2` in `63b7010`.
+
+### Dials 18-19 and the 63b7010 corruption check
+
+**Dial 18 — PSO master catalogue `packs.rpf@11ccb2000`.** That entry is a 172-chunk zlib RPF entry
+(150 streams listed, 9,830,400 B assembled; `cache/sixng-work/index/packs.json` has the stream
+offsets). Its `a9d57751` kit `0xb0a4a0d9` is edge-for-edge the worn outfit (c3705dc9, 3a30a5f3,
+080c9f97, 7ed8f429, dc09f658, 6539db49, 4f4a1246, afa8b4c2) and 12 `67e54cb2` rows have
+KitName=0x7ed8f429 (StateName 0x9ed83011). Patched all 12 rows in chunk 30 (0x1e5790+; zlib level 9
+was too big, libdeflate 18,657 ≤ 18,659 pad 2), readback exact, ran → dump still `0x7ed8f429`. Negative.
+
+**Dial 19 — the item row itself.** In `63b7010`, item `f795e8ba` #583 has KitName = `0x7ed8f429`
+(next word `0x6b707daa`, raw offset `0x86e58`). Patched that one `KitName` to `0x996c190f`
+(stream 290,264 ≤ 290,283), readback exact, ran → dump still `0x7ed8f429`. Negative.
+
+**Corruption check.** Zeroing the first 64 bytes of the `63b7010` zlib stream in the overlay left
+the game running through `bench route: downtown: start` and presenting frames — 63b7010 is not
+needed to start or run the route. Restored pristine (`/tmp/wardrobe-clean.z`, 290,283 B).
+
+**What is ruled out for the worn top:** the `67e54cb2` rows in 63b7010 (dial 17), the PSO catalogue
+`11ccb2000` refs (dial 18), the 63b7010 item KitName (dial 19); 63b7010 itself is not loaded for
+startup/route. Next: the save/inventory path Kerosene describes (worn clothes as inventory items by
+GUID) or the runtime definition's own references — not another static table edit.
