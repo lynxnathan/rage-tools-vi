@@ -14130,3 +14130,28 @@ index-buffer sizes typical of UI (`393216`, `756`, `144` …): `geometry::draw` 
 **indexed draw** path in `draw.rs` only; the world and the character are drawn through indirect
 executions, which the commit does not instrument. So the switch cannot name the worn garment; naming it
 needs either indirect-draw instrumentation or the MetaPed component dump.
+
+### Correction: the look varies between loads with the stream unchanged — the dials were never proven
+
+Dial 16 was the tell: pristine stream except `2b5ab8c1` → `0xdeadbeef` (nonexistent), and the frame
+(`234126-rt`) shows the **hooded** top with the same maroon pants — and a fully pristine stream then ran
+twice back to back:
+
+* `234519-rt`: **hooded** top (hood clearly behind the neck).
+* `234921-rt`: **plain tee** (crew neck, chest print).
+
+Same `packs.rpf` content in both (the upper copy was re-written from `/tmp/wardrobe-sys.bin` before run
+A and not touched again). So the worn top changes **between loads on its own**, and the earlier
+"Crop tee → hoodie with `0xcce4d608` → `0x6d55c601`" result (dials 3/11/27) was the hooded look
+appearing for its own reason, not because of the kit edit.
+
+Consequences, recorded plainly:
+
+* Every dial in this journal whose verdict was a screenshot is **unproven** — the baseline is not
+  stable, so a look change cannot be attributed to a stream change.
+* The `0xdeadbeef` bottom test also shows the *bottom entry* is not what dresses the pants (the pants
+  stayed), consistent with the look coming from a stored outfit (Kerosene's outfit override / inventory
+  items) rather than the wardrobe kit at load time.
+* Before any further dial: make the baseline deterministic. Two candidate causes to check first — the
+  stored outfit hash the game re-dresses from (save / `_PERSCHAR_OUTFIT`), and an outfit chosen from the
+  outfit collection at load (the `a5ea6310` PSO with 272 variations for this model).
