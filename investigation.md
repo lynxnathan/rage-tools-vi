@@ -14694,3 +14694,24 @@ the reference (0.0 mm median, 0.11°), so the suspicion is the influence byte in
 joint/weight pairing for this drawable (u8 vs u32 indices, two weight sections not both normalised, or
 a wrong slot read). Next: print one vertex's raw weight/joint sections from the blob and compare with
 SixNG's exported skin.
+
+### Pose fix: skinning matrix order was reversed (`world × inverse` -> `inverse × world`)
+
+`skin_with` multiplied `world * inverse_bind` and then applied it to the row-vector point. In the
+row-vector convention the mesh's rest-world point needs `p × inverse_bind × world_pose`, so the product
+must be `inverse_bind × world_pose`; the old order is identity at rest (why the rest check and the
+single-bone ratio test never saw it) and wrong once a bone is animated.
+
+Hand LOD0, clip `0x1ad94010` clip 0 frame 0, after the swap:
+
+| metric | before | after |
+|---|---|---|
+| edges median | 2.104 | **0.797** |
+| p95 | 19.039 | **1.490** |
+| p99 | 37.343 | **2.360** |
+| max | 75.3 | **6.1** |
+| vertices past box | 266 | **0** |
+
+Rest pose stays exact (edges 1.000) and `cargo test -p rage-formats` 43 passed. The leftover median
+0.797 (a ~20 % shrink) points at weights/influence pairing (the 8-weight sets sum to 247/284 rather
+than 255): next is normalising each four-weight set or checking the joints2/weights2 pairing.

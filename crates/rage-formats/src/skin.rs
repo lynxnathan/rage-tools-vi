@@ -454,7 +454,7 @@ pub fn skin_with(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh, posed: &[(
                         [flat[12], flat[13], flat[14], flat[15]],
                     ];
                     match posed.get(bone) {
-                        Some(world) => multiply(*world, inverse),
+                        Some(world) => multiply(inverse, *world),
                         None => identity,
                     }
                 }
