@@ -14346,3 +14346,13 @@ sweatshirt ↔ hoodie both dump-verified.
 (`base` 44e21c90, `hooddown` 9ed83011, `hoodup` a03cdd16, `open` 9c783318, `down` 026594cd,
 `raised` ebfd59b5, tucked_* etc.) or a hex hash. Dry run `--item 0x6d55c601 --state hooddown --from
 0x7ed8f429` resolves to state 0x9ed83011.
+
+### Dial 24-25: state must be one of the item template's own states
+
+Dial 24: `--item 0x6d55c601 --state hooddown` (`0x9ed83011`, a hoodie word) resolved to the fallback
+item `0x78eb0121` (`b7174333`/`ca9d1af9`): `0x9ed83011` belongs to the hoodiepullover template
+`0x6b707daa`, not to hoodiezip_001's template `0x353984a0`. In `63b7010`, item `0x6d55c601`'s
+States are `0x47dd78c2` and `0xd859b1dc` (no word in save-garage's table). Dial 25 with
+`--state 0x47dd78c2` gives `count=38`, top `33 cat=70d4be6a d0=353984a0 0x6d55c601` (hoodiezip_001).
+Rule: the row's state must come from the item's template States list in the meta; an unknown state
+falls back to item `0x78eb0121` without error.
