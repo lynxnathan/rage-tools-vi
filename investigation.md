@@ -14300,3 +14300,34 @@ worn top back to `0x7ed8f429`. So **the worn outfit (item selection) is saved in
 dial-20 run's changed outfit was persisted into the next save (`Player v196`). Diff of the two
 2,012-byte `Player` chunks: 12 bytes — u32 at 0x160 (`0x6a6c2316`→`0xc12252d2`), u32/u64 at 0x178
 (`0xbe510cb6ea`→`0xbe7c7f3b49`), a byte at 0x1b0, and the header.
+
+### Dial 21-22: the save dial works end to end
+
+Fetched the community save tools (`cache/save-tools/`): `alfizari/GTA-6-Save-decrypt` (SARC/ASAV
+decrypt/encrypt), `NotHGM/save-garage` (full editor; `engine/xboxsave.py::save_game_header` builds
+the 296-byte "Save Game Header"), `Noamb15/gta6-save-to-anything` (Rust port: ASAV header 0x170,
+AES-256-CTR, LZ4, JOAAT), `SenjuWoo/GTA6-Save-Forge` (outfit presets). No need to implement any of it.
+
+`gta6_save_tool.py decrypt SARC0015 ...` gives a 1.48 MB JSAV JSON; the worn outfit is a kit object
+`$key 0x9d26590d`, `$0xfb5bb20d` = rows `{ $0x65121749: item, $0x3eaddcd7: state }`
+(leggings `0x080c9f97`, hoodie `0x7ed8f429` state `0x9ed83011`, sneakers `0xdc09f658`, bracelet
+`0x6539db49`, piercing `0x4f4a1246`).
+
+Dial 21 changed `0x7ed8f429`→`0x996c190f` keeping state `0x9ed83011`: game stuck at the title because
+`v1625/1` (Save Game Header) still described the old data blob (`0x6c5d2`/`0x169380`). Rebuilding `1`
+with `xboxsave.save_game_header(data)` (validated: reproduces the original `1` byte-exact) let the
+game load, but the top resolved to `0x78eb0121` (the fallback item of category `b7174333`): state
+`0x9ed83011` belongs to the hoodie template `0x6b707daa`, not the sweatshirt.
+
+Dial 22: row `0x996c190f` + state **`0x44e21c90`** (the sweatshirt template `0x0a22230c` has exactly
+one state, StateName `0x44e21c90`; hoodie template states are `0x9ed83011`, `0xa03cdd16`), written
+into the newest version (`v1626` after the previous run saved) with its rebuilt `1`. Dump (37
+components):
+
+```
+33  cat=b7174333  d0=0a22230c  0x996c190f
+```
+
+**The worn top is the sweatshirt.** The loop is: decrypt `SARC0015` → edit the kit row
+(item + a state of that item's template) → encrypt with the original as template → write `1` from
+`save_game_header(new_data)` → newest `v<N>` folder → run → `VICTORY_OUTFIT_DUMP` confirms.
