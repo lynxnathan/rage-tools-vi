@@ -34,6 +34,13 @@ palette swatch, ⏎ writes the choice to the newest save (`save_dial.py`), `p` r
 `/tmp/modtool-ui-preview.png` (`save_view.py`), `v` opens the viewer window on it, `q` quits. `--dump`
 prints the slots and counts without a terminal.
 
+## Viewer window keys
+
+`apps/rage-view` (PNG or `--window`): drag orbits, wheel zooms, `1`-`3` pick a tint layer, `[` `]` step
+its row, `{` `}` step 16, `P`/`p` walk the palette catalog, `r` resets rows, `s` writes the tint
+palette/rows back into the scene TSV it was opened from (`--scene`), `F1` toggles the stats readout,
+`Esc` closes. The title bar lists the keys.
+
 ## Rules learned on Victory (game 1.0.2.1 build, 2026-12-12/15)
 
 - The worn outfit lives in the **ActiveOutfitSlot record** of the character's PlayerAppearance entry

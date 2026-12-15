@@ -26,11 +26,18 @@ pub struct Part {
 }
 
 pub fn show_parts(parts: Vec<Part>, camera: Camera, title: &str) -> Result<(), String> {
+    show_parts_scene(parts, camera, title, None)
+}
+
+/// As [`show_parts`], and `s` writes every part's tint palette/rows back into the scene TSV it came from.
+pub fn show_parts_scene(parts: Vec<Part>, camera: Camera, title: &str, scene: Option<String>) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let mut app = App {
         parts,
         camera,
         title: title.to_string(),
+        scene,
+        note: None,
         window: None,
         surface: None,
         dragging: None,
@@ -48,6 +55,10 @@ struct App {
     parts: Vec<Part>,
     camera: Camera,
     title: String,
+    /// The scene TSV this window was opened from; `s` writes the tint choices back into it.
+    scene: Option<String>,
+    /// One-line note shown after a key action (saved / failed).
+    note: Option<String>,
     window: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
     /// Where the mouse was when a drag started.
@@ -65,8 +76,9 @@ struct App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let hint = " · drag orbit · wheel zoom · 1-3 layer · [ ] row · P palette · s save scene · F1 stats";
         let attributes = Window::default_attributes()
-            .with_title(&self.title)
+            .with_title(format!("{}{hint}", self.title))
             .with_inner_size(winit::dpi::LogicalSize::new(self.size.0, self.size.1));
         let Ok(window) = event_loop.create_window(attributes) else {
             event_loop.exit();
@@ -140,6 +152,7 @@ impl ApplicationHandler for App {
                             // The palette itself: walk the catalog beside the one in use.
                             "p" => self.step_palette(1),
                             "P" => self.step_palette(-1),
+                            "s" => self.save_scene(),
                             "r" | "R" => {
                                 for part in self.parts.iter_mut() {
                                     if let Some(tint) = part.tint.as_mut() {
@@ -229,6 +242,51 @@ impl App {
             self.rebake();
             self.dirty = true;
         }
+    }
+
+    /// Writes the parts' current tint palette names and rows back into the scene TSV (columns 3/4),
+    /// leaving everything else on each line as it was.
+    fn save_scene(&mut self) {
+        let Some(path) = self.scene.clone() else {
+            self.note = Some("no scene file to save".into());
+            return;
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            self.note = Some(format!("cannot read {path}"));
+            return;
+        };
+        let mut out = String::new();
+        let mut part = 0usize;
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                out.push_str(line);
+                out.push('\n');
+                continue;
+            }
+            if let Some(tint) = self.parts.get(part).and_then(|p| p.tint.as_ref()) {
+                let mut fields: Vec<String> = line.split('\t').map(str::to_string).collect();
+                while fields.len() < 6 {
+                    fields.push(String::new());
+                }
+                if fields[3].starts_with('#') {
+                    // flat colour column: leave the line's own colour alone
+                } else {
+                    fields[3] = tint.palette_name.clone();
+                    fields[4] = format!("{},{},{}", tint.rows[0], tint.rows[1], tint.rows[2]);
+                }
+                out.push_str(&fields.join("\t"));
+            } else {
+                out.push_str(line);
+            }
+            out.push('\n');
+            part += 1;
+        }
+        match std::fs::write(&path, out) {
+            Ok(()) => self.note = Some(format!("saved {path}")),
+            Err(error) => self.note = Some(format!("cannot write {path}: {error}")),
+        }
+        println!("rage-view: {}", self.note.as_deref().unwrap_or(""));
     }
 
     /// Re-bakes every tinted part's texture from its own mask and palette.

@@ -602,7 +602,7 @@ fn main() {
                     tint: None,
                 })
                 .collect();
-            if let Err(error) = rage_view::window::show_parts(window_parts, camera, "scene") {
+            if let Err(error) = rage_view::window::show_parts_scene(window_parts, camera, "scene", Some(path.clone())) {
                 eprintln!("rage-view: window: {error}");
             }
         }
