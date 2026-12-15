@@ -65,7 +65,7 @@ def main():
     if r.returncode != 0:
         sys.exit('sixng outfit failed: ' + (r.stderr or r.stdout)[-400:])
     obj = '/tmp/look-preview.obj'
-    r = subprocess.run([VIEWER, obj, '--size', a.size, '--views', '1', '--out', a.out], capture_output=True, text=True)
+    r = subprocess.run([VIEWER, obj, '--y-up', '--size', a.size, '--views', '1', '--out', a.out], capture_output=True, text=True)
     print(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-200:])
     out0 = re.sub(r'(\.png)$', r'-0\1', a.out)
     print('wrote', out0 if os.path.exists(out0) else a.out)

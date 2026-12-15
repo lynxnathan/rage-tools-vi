@@ -2,7 +2,7 @@
 //!
 //! Usage:
 //!   rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg]
-//!             [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4]
+//!             [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4] [--y-up]
 
 use rage_view::render::{render, render_many, Corner, Paint};
 use rage_view::{frame, obj, read_raw, write_png, Look};
@@ -118,17 +118,27 @@ fn look_texture(
     Some((image, note))
 }
 
+/// Rotates Y-up geometry (sixng/glTF OBJ) into the viewer's Z-up world.
+fn y_up_to_z_up(corners: &mut [Corner]) {
+    for corner in corners.iter_mut() {
+        let [x, y, z] = corner.position;
+        corner.position = [x, -z, y];
+        let [nx, ny, nz] = corner.normal;
+        corner.normal = [nx, -nz, ny];
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The model is optional: `--archive` supplies the triangles instead.
     let model = args.first().filter(|arg| !arg.starts_with("--")).cloned();
     let placeholder = args.iter().any(|a| a == "--archive" || a == "--scene" || a == "--catalog");
     let Some(model) = model.clone().or_else(|| if placeholder { Some(String::from("--")) } else { None }) else {
-        eprintln!("usage: rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg] [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4]");
+        eprintln!("usage: rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg] [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4] [--y-up]");
         std::process::exit(2);
     };
     if model == "--help" || model == "-h" {
-        println!("usage: rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg] [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4]");
+        println!("usage: rage-view <model.obj> [--albedo tex.raw] [--tint r,g,b] [--yaw deg] [--pitch deg] [--zoom 1.0] [--size 900x900] [--out view.png] [--views 4] [--y-up]");
         return;
     }
 
@@ -140,6 +150,7 @@ fn main() {
     let mut store_dirs: Vec<std::path::PathBuf> = Vec::new();
     let mut slot: Option<usize> = None;
     let mut show_window = false;
+    let mut y_up = false;
     let mut tint_palette: Option<String> = None;
     let mut tint_rows: Option<[u8; 3]> = None;
     let mut palette_dir: Option<String> = None;
@@ -169,6 +180,10 @@ fn main() {
             }
             "--out" => look.out = value,
             "--views" => views = value.parse().unwrap_or(1),
+            "--y-up" => {
+                y_up = true;
+                index -= 1; // a flag with no value
+            }
             "--archive" => {
                 let ranges = args.get(index + 2).cloned().unwrap_or_default();
                 let at = args.get(index + 3).cloned().unwrap_or_default();
@@ -510,6 +525,7 @@ fn main() {
                 continue;
             };
             let mut corners = obj::parse(&text);
+            if y_up { y_up_to_z_up(&mut corners); }
             // Stand space: the title authors modular parts with the skeleton root a metre up.
             let lift: f32 = fields.get(5).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0);
             if lift != 0.0 {
@@ -600,7 +616,8 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let corners = obj::parse(&text);
+    let mut corners = obj::parse(&text);
+    if y_up { y_up_to_z_up(&mut corners); }
     if corners.is_empty() {
         eprintln!("rage-view: {model} has no triangles this reader understands");
         std::process::exit(1);

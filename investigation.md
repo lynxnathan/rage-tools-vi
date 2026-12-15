@@ -14582,3 +14582,8 @@ maps the Mandy look's worn kits to drawables (`da41b1ae` -> `head_fr1_cau_150_y_
 `handoff/look-preview/mandy-look-view-0.png`: a whole figure (head present) lying along X (sixng's
 Y-up OBJ). So a look can be inspected in our viewer from the save's kit ids: ped-parts -> drawables ->
 sixng outfit --parts -> rage-view — no game run.
+
+`rage-view --y-up` rotates Y-up OBJ (sixng/glTF) into the viewer's Z-up world; `tools/look_view.py`
+now passes it, so the Mandy-look preview renders upright (1100x800, 44,299 tris: tank top, shorts and
+flip-flops, head bald — the barber-style kit `254bc70b` replaced `4f8b73eb` and has no cs_mandy ped-part,
+matching the missing-hair/head problem the game showed).
