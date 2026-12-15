@@ -14570,3 +14570,15 @@ used first hid it. The `0x78eb0121` fallback in the dump was the broken look slo
 a barber style with the cross-ped look breaks the head — re-run gave the same `count=35` with
 `0x78eb0121`. Visual checks must use the full-resolution frame or, better, the viewer (`apps/rage-view`),
 not another game run.
+
+### Viewer path for a save look (no game run)
+
+Built `sixng texture-users` (13 s, 7,842 materials), then `sixng ped-parts cs_mandy -o /tmp/mandy-parts`
+maps the Mandy look's worn kits to drawables (`da41b1ae` -> `head_fr1_cau_150_y_full`, `4f8b73eb` ->
+`hairlob_fr1_008_wavy_l09_non_sm_p_full`, `9ace2691` -> `shortsjeans_fr1_018...`, `0f041bfd` ->
+`shoesflipflops_fr1_001...`, `8824ce5a` -> `tanktopcropped_fr1_001...`, …). `sixng outfit cs_mandy
+--parts <those drawables> -o /tmp/mandy-look.glb --obj` wrote a 49,883-triangle OBJ, and
+`apps/rage-view/target/release/rage-view /tmp/mandy-look.obj --size 1100x800 --views 2` rendered
+`handoff/look-preview/mandy-look-view-0.png`: a whole figure (head present) lying along X (sixng's
+Y-up OBJ). So a look can be inspected in our viewer from the save's kit ids: ped-parts -> drawables ->
+sixng outfit --parts -> rage-view — no game run.
