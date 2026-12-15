@@ -14279,3 +14279,24 @@ needed to start or run the route. Restored pristine (`/tmp/wardrobe-clean.z`, 29
 `11ccb2000` refs (dial 18), the 63b7010 item KitName (dial 19); 63b7010 itself is not loaded for
 startup/route. Next: the save/inventory path Kerosene describes (worn clothes as inventory items by
 GUID) or the runtime definition's own references — not another static table edit.
+
+### Dial 20 and the save: the worn outfit is in the save
+
+The startup read log came from `ReadFile`; the title's real reads go through **dstorage**
+(`victory_hle::modules::dstorage`, `VICTORY_DSTORAGE_LOG=<file>` gives `F` file opens with paths, `R`
+requests with file/offset/size). In one arm `packs.rpf` had 7,426 reads (6,181 distinct offsets):
+`11ccb2000` 150 reads, `11d2bc000` 165, `11cfbf000` (outfit list) 18 — and **zero reads inside
+`63b7010`**. So 63b7010 really is not the player's wardrobe at runtime.
+
+Dial 20: the PSO master catalogue `11ccb2000`'s item `f795e8ba` `KitName=0x7ed8f429` sits at
+0x7e5c8 with `TemplateName=0x6b707daa` at 0x7e5cc (chunk 7, stream `packs.rpf@11ccc3820`). Patched
+TemplateName → 0x353984a0 (hoodiezip_001's), libdeflate chunk 12759 ≤ 12760 pad 1, readback exact.
+Run (dump): the worn top changed from item `0x7ed8f429` (cat `70d4be6a`, tpl `6b707daa`) to item
+`0x78eb0121` (cat `b7174333`, tpl `ca9d1af9`), repeatable in a second run.
+
+Control 1: chunk 7 restored to original, save left as written by dial 20 → still `0x78eb0121`.
+Control 2: restore the old save (`/tmp/saves-backup`, `Player v188`, 02:56) with pristine chunk 7 →
+worn top back to `0x7ed8f429`. So **the worn outfit (item selection) is saved in the save**, and the
+dial-20 run's changed outfit was persisted into the next save (`Player v196`). Diff of the two
+2,012-byte `Player` chunks: 12 bytes — u32 at 0x160 (`0x6a6c2316`→`0xc12252d2`), u32/u64 at 0x178
+(`0xbe510cb6ea`→`0xbe7c7f3b49`), a byte at 0x1b0, and the header.
