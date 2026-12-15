@@ -3,6 +3,78 @@
 Live check/todo list. Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
 
+## Now (2026-12-15) — dials on characters: the mod tool
+
+The active product is the loop: change what the title draws for a character by rewriting data it
+already reads, then confirm it in the running title.
+
+| piece | state |
+|---|---|
+| save dial | `tools/save_dial.py`: `--item <hex\|name>` `--state auto\|<word>\|<hex>` `--from <hex\|name>` `--add-kit <hex>` `--list <category>` `--dry`; newest `SARC0015~*/v<N>/`, decrypt (`cache/save-tools/GTA-6-Save-decrypt`), edit the ActiveOutfitSlot record row, re-encrypt, rebuild `1` from `save-garage/engine/xboxsave.py::save_game_header` |
+| catalogue and state words | `save-garage` `engine/itemcatalog.py` (item → slot/name), `wearstates.py` (item → states), `docs/outfit-notes.md` (state joaat words), `bodysliders.json` (body control kits) |
+| runtime gate | `VICTORY_OUTFIT_DUMP` in VIctory-xmem (`crates/victory-hle/src/outfit.rs`): MetaPed components of the local player, per entry `cat`, `d0` (template), and the def memory with item id at `+0xd0` |
+| edit harness | overlay on `/mnt/nvme/gta6-source` with `/tmp/gtav-upper`; the game reads `packs.rpf` through **dstorage** (`VICTORY_DSTORAGE_LOG`), not `ReadFile` |
+
+### Done — dials 1–30 (evidence in `investigation.md`)
+
+- The worn outfit is saved in `SARC0015` (kit record rows `{ item 0x65121749, state 0x3eaddcd7 }`),
+  not in the meta resources: `63b7010` is never read by the running title.
+- A row's state must be one of its **item template's** states (meta `63b7010`); an unknown state
+  resolves to the fallback item `0x78eb0121` (`b7174333`/`ca9d1af9`).
+- The worn record is the `$key` named by `$0x6a7e136d` (ActiveOutfitSlot).
+- Verified in game by dump: top (sweatshirt `0x996c190f`, hoodiezip_001 `0x6d55c601`), bottom
+  (ripped black jeans `0xbc6fec64`), feet (lace-up boots `0x013863ac`).
+- Body slider kit (`--add-kit 0x2aa94b1d`) loads without error; the dump cannot see it (no component).
+
+### Next 1 — accessories: hat, mask, glasses (the equipment wheel)
+
+**Step.** Read the save section `$0x24d043f2` > `$0xe20d2759` > `$0x45a134ec`: the wheel rows
+`$0x49c1a68a` (`InventoryId`, category, item; `3221225474` = Lucia) and the last-worn list
+`$0x3614fa8b` (`$0x29162931` item). Pick Lucia's hat category (`851ebbd3`), put a wardrobe hat item
+there and in the outfit entry's `$0xcabbe057` wearable list, save, run.
+
+**Gate.** Dump shows a new component with the hat item id (at `+0xd0`) and category.
+
+**Falsifier.** If the wheel row changes but no component appears, the hat is applied through
+`$0xcabbe057` only or a separate list — read that path next.
+
+### Next 2 — NPC looks (dress the worn character as an NPC)
+
+**Step.** Use save-garage's NPC/character-look data (`engine/charlooksnpc.py`, `engine/npcdress.py`,
+`docs/outfit-notes.md` "Other characters' costume pieces") to write one NPC look's kits into the worn
+record, keeping the rules above (state per template, ActiveOutfitSlot record).
+
+**Gate.** Dump shows the NPC look's kit hashes in the worn record; every kit resolves (no
+`0x78eb0121` fallback).
+
+**Falsifier.** If a kit falls back to `0x78eb0121`, its template state does not resolve — the state
+must come from that item's template in the meta, not from the NPC record.
+
+### Next 3 — a gate for body sliders
+
+**Step.** Pick a body slider kit whose effect the dump or the log can see, or read the ped's scale
+where the title keeps it (the dump's `def` block or a documented field) and print it.
+
+**Gate.** The slider kit changes a number the dump prints.
+
+**Falsifier.** If no number in the dump moves, the slider is engine-side only and the gate has to be
+a rendered frame's measurement, not the dump.
+
+### Next 4 — wardrobe inventory: make a garment owned
+
+**Step.** Add the item row to the wardrobe list the `outfiteditor.py` / `invrepair.py` code uses
+(`save-garage`) so the in-game wardrobe shows the garment, verify in the game's own wardrobe.
+
+**Gate.** The game keeps the row after a save and load and the item appears in the wardrobe.
+
+**Falsifier.** If the game drops the row on next save, the item is not in the item catalogue or is
+missing its unlock state — compare with `gamewardrobeitems.py`/`NOT_OFFERED`.
+
+---
+
+The sections below are the earlier plan (2026-12-12/13); where they name the tint palette as
+"table not found yet" and writing as "store re-encode only", the dial work above supersedes them.
+
 ## Where we stand (2026-12-13)
 
 | what | state |
