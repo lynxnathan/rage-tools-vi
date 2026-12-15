@@ -14765,3 +14765,10 @@ hash, `black`, `ped_tint_vstation_generic` rows 8/8/23 and the ten tint swatches
 with `Wear in game` enabled; screenshot `handoff/ui/workbench-tint.png`. Item cards sort the current
 item first, colour-tag fallback fills swatches for preset garments (all 17 tags mapped), and the
 selected card scrolls into view.
+
+### Workbench HTTP colour path checked end to end
+
+`POST /api/colour {"item":"bc6fec64","rgb":"00c7be"}` on port 8775 returns `ok` after
+`palette_patch.py --rows 8,8,23` (18,412,880/18,412,913, 730,429/730,429, 2,516/2,516), copies
+`/tmp/gtav-upper/textures.rpf`, starts `save_view.py`, and `/api/status` flips `rendering` false with
+`preview_ts` advanced (workspace left clean: overlay `textures.rpf` removed, server stopped).
