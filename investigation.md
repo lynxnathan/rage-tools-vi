@@ -14715,3 +14715,24 @@ Hand LOD0, clip `0x1ad94010` clip 0 frame 0, after the swap:
 Rest pose stays exact (edges 1.000) and `cargo test -p rage-formats` 43 passed. The leftover median
 0.797 (a ~20 % shrink) points at weights/influence pairing (the 8-weight sets sum to 247/284 rather
 than 255): next is normalising each four-weight set or checking the joints2/weights2 pairing.
+
+### Pose fix completed: inverse-bind homogeneous `1` and the eight-weight sets
+
+The earlier weight suspicion was wrong: `theirs.weights + theirs.weights1` sums to 255 on all 5,821
+hand LOD0 vertices (3,516 of them carry 5-8 influences; the "four bytes != 255" line checked only
+the first four). The real bug was the inverse-bind matrix layout: the stored matrices are 4x3
+(D3D row-vector), their 16th float is unused. `skin_with` built a full 4x4 with `inverse[3][3] = 0`,
+so after the order fix `inverse × world` dropped the world translation; with `inverse[3][3] = 1.0`:
+
+| hand LOD0, clip 0x1ad94010 clip 0 frame 0 | before | after |
+|---|---|---|
+| edges median | 0.797 | **1.000** |
+| p95 | 1.490 | **1.143** |
+| p99 | 2.360 | **1.289** |
+| max | 6.1 | **2.5** |
+| vertices past box | 0 | 0 |
+
+Reference hand skinned at t=0 (`glb_skin.py`; 10,440 v, reference's merged geometry): median 1.000,
+p95 1.113, p99 1.278, max 2.26 — the same shape (`tools/glb_edge_ratio.py` is the comparison
+script). Rest pose edges 1.000; `cargo test -p rage-formats` 43 passed. `RAGE_POSE_NO_CLIP=1` also
+returns median/p95 1.000 now. Next: render the posed hand/head and check the head seam pictures.

@@ -447,12 +447,15 @@ pub fn skin_with(skeleton: &Skeleton, binding: &Binding, mesh: &Mesh, posed: &[(
                     let flat = skeleton.inverse_bind.get(bone).copied().unwrap_or([
                         1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
                     ]);
-                    let inverse = [
+                    let mut inverse = [
                         [flat[0], flat[1], flat[2], flat[3]],
                         [flat[4], flat[5], flat[6], flat[7]],
                         [flat[8], flat[9], flat[10], flat[11]],
                         [flat[12], flat[13], flat[14], flat[15]],
                     ];
+                    // Stored 4x3 (D3D row-vector): the last element is unused; a 4x4 product
+                    // needs its homogeneous 1 or the world translation is dropped.
+                    inverse[3][3] = 1.0;
                     match posed.get(bone) {
                         Some(world) => multiply(inverse, *world),
                         None => identity,
