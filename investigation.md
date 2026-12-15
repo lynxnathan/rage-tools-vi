@@ -14635,3 +14635,21 @@ reads a 9-bone skeleton (bind 5.96e-7 m) and binds 0 / 198 palette bones (198 ex
 the garment/fragment's local 9-bone rig, not the 596-bone body; the body skeleton has to come from
 `rage skelscan packs.rpf ...` over a palette file (the hoodie/body palette) or the character's own
 fragment, as the plan says.
+
+### Body-drawable probe: hand `player_story000_00` posed on the 596-bone skeleton still tears
+
+`rage skelscan packs.rpf ... /tmp/hand-palette.txt 20` (palette 209 hashes from `hand_fr1_000_nude_cull`
+drawable at `packs.rpf@0x80c50010`): 4 skeletons share >=20 %; **209/209 palette bones in a 596-bone
+skeleton at stream `0x45417010` (`ambient_femalebody_head`)** and at `0x4544f010`; 560-bone at
+`0x454ed010`; 160-bone at `0x458c4010`. Joining the first 8 zlib streams from `0x45417010` gives the
+fragment blob (`/tmp/frag8.bin`, 514,608 B; header at 0x1f1c0). `rage bind ... 0x45417010`: 596 bones,
+bind 7.03e-6 m, palette 198/198 bound, 0 extras, rest 1.9e-6 m. Clip dictionary `0x1ad94010` clip 0
+(`breakout_quick_backleft`, 385 frames, slice 10.467..12.800 = block frames 315..385).
+
+`RAGE_POSE` on the hand at frame 0 (LOD0 5821 v): 40 of 198 palette bones animated, weight off skeleton
+0.0 %; **edges ratio median 2.104, p95 19.039, p99 37.343, max 75.3 over 15,504 edges**; 49 bones
+turned >25°; 266 vertices past box, worst 1.463 m; travel 1.366 m. So the hand also tears; this is not
+a head-specific seam. `RAGE_QUAT_W_DEFAULT=1` gives byte-identical numbers on this clip (no track here
+relies on the default-w branch). Next: the pose matrix convention itself (hand bind bones vs this
+skeleton) — the rest is exact and every palette bone binds, so the error is in composed world ×
+inverse or in which bones the clip's tracks name.
