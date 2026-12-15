@@ -38,7 +38,14 @@ there and in the outfit entry's `$0xcabbe057` wearable list, save, run.
 **Falsifier.** If the wheel row changes but no component appears, the hat is applied through
 `$0xcabbe057` only or a separate list — read that path next.
 
-### Next 2 — NPC looks (dress the worn character as an NPC)
+### Next 2 — NPC looks (dress the worn character as an NPC) — tried, kits do not resolve in Victory
+
+**Outcome (2026-12-15).** `tools/npc_look.py` (`charlooks.apply`, preset `mandy`) wrote the look
+records and the 12 `worn` kits into the ActiveOutfitSlot record and the cache; the game loads, but
+the dump has none of Mandy's kit ids (`count=30`, 26 of 37 baseline ids, dialed clothes gone). The
+cross-ped kits fall back to the player's own pieces, like the `0x78eb0121` top fallback. Next:
+what a working community play-as save changes on Victory that `charlooks` does not (Player blob,
+model swap `mmchar`).
 
 **Step.** Use save-garage's NPC/character-look data (`engine/charlooksnpc.py`, `engine/npcdress.py`,
 `docs/outfit-notes.md` "Other characters' costume pieces") to write one NPC look's kits into the worn

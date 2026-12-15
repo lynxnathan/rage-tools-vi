@@ -14386,3 +14386,23 @@ bottom and feet, all dump-verified.
 the worn record with top `0x6d55c601`: game loads, dump `count=38` unchanged — top/bottom/feet same,
 no component for the slider kit. The dump reads MetaPed components; body-shape kits only change
 geometry/skinning, so the dump is not a gate for sliders (save-garage tested them on PS5).
+
+### NPC look via save-garage charlooks.apply (Mandy on Lucia)
+
+`tools/npc_look.py` (new): decrypt newest SARC0015 JSAV (`gta6_save_tool.decrypt_save`) →
+`charlooks.apply(jsav, {'experimental': True, 'lucia': {'preset': 'mandy'}})` →
+`encrypt_save` → `xboxsave.save_game_header` → write `0`/`1`.
+
+Dry log: `confirmed: True, cw: True, tested: True, records: ['2750d0b2','3db5f65a','a714bf1a'],
+worn: True, cache: True`. Applied file (v1627/0, 435,728 B): the worn record `9d26590d` now holds
+the preset's 12 `worn` kits (`9ace2691 … 58ed26d1`) and the look records its kits; Lucia's own
+kits (`144e6ee3`, `9b098d4e`) are gone from the JSON.
+
+Game run: route starts, dump `count=30`. **None of Mandy's kits appear in the MetaPed components**
+(checked the bytes of 5 kit ids in the whole dump: 0 each); 26 of the 37 baseline ids are still
+there, the dialed clothes are gone, and `18cd978d`, `c3705dc9`, `daf6ac13`, `dc09f658`, `afa8b4c2`
+replaced them. So on Victory the cross-ped look kits do not resolve into ped definitions: the ped
+falls back to its own/default pieces (the same silent fallback family as the `0x78eb0121` top).
+
+Next: compare with what a community "play-as" save changes on Victory that charlooks does not
+(Player blob, mmchar / ped model patch), or use the model swap instead of kit swap.
