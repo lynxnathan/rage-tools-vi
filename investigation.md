@@ -14185,3 +14185,25 @@ With the look varying per load *and* the character's orientation varying per run
 several runs before it can be scored, and even then it reads a marker that the camera can hide.
 The dependable route is therefore the runtime read (dressed outfit / MetaPed components in
 VIctory-xmem), not more screenshot arms.
+
+### Runtime read works: VICTORY_OUTFIT_DUMP (victory-hle `outfit.rs`, commit cb66fbe7)
+
+`VICTORY_OUTFIT_DUMP=<path>` in VIctory-xmem (diag build) dumps the local player's MetaPed component
+list. The Kerosene RVAs hold on this exe (TimeDateStamp `0x6AF783D4`): `LOCAL_PLAYER` at
+`base+0x0ab56e38`; the MetaPed getter `0x00FE83B0` takes the **ped handle u32 in ECX** (disassembly:
+`(ecx & 0x3E0000) == 0x60000`, `ecx & 0x1FFFF`, then `stride[0xabbeecc]` + `map[0xabbeeed8]` +
+`pools[0xabbeee8]` slot 7 → pointer) — not the `CPed*` (first attempt passed the pointer and got 0).
+The list: count at MetaPed `+0x160`, blocks of 3 at `+0x168 + (i/3)*8`, entry `(i%3)*0x28`, def
+pointer at `+0`, category at def `+0x54`. Categories match joaat32 names: `bracelets`, `piercings`,
+`hair`, `eyes`, `heads`, `teeth`; the other 24 names are not in the guessed list.
+
+One pristine run captured 3 states: count=1 during load, then **30**, then **37** components (she
+enters the world, exits the car — the dressed list grows). Each component also dumps 0x100 bytes of
+its definition struct (`mem=...`): it holds MM3-64-style hashes but not the drawable asset ids we know
+(`0xd5892ddad74bcac9` tee, `0x639ad17b7da3261e` hoodie) in the first 0x100 bytes. Saved:
+`handoff/outfit/dump-pristine-1.jsonl`.
+
+Next: decode the definition layout (which offset names the drawable/scene hash) or diff dumps between
+a tee look and a hoodie look (the changing entry is the top), and resolve the category names from the
+game's category table (`settings.zmt`). Tool: `tools/bench_arm.sh <label>` runs an arm end to end; the
+overlay must be bound first (recipe in this journal).
