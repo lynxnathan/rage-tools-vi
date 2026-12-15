@@ -14155,3 +14155,14 @@ Consequences, recorded plainly:
 * Before any further dial: make the baseline deterministic. Two candidate causes to check first — the
   stored outfit hash the game re-dresses from (save / `_PERSCHAR_OUTFIT`), and an outfit chosen from the
   outfit collection at load (the `a5ea6310` PSO with 272 variations for this model).
+
+### Searching the save for the outfit: noise, not a record
+
+Scanning the seven `vNN/0` chunks for the 272 outfit-list variation ids, the 279 wardrobe kit names and
+the 1291 item hashes found exactly two u32 hits (`0xd53a1198`, `0x86c626f5`) — with 1291 patterns over
+~400 KB per chunk that is about 0.12 expected random hits per file, so they read as coincidences, not as
+a stored outfit. The outfit the game dresses from is therefore not a plain u32 table in the save either.
+
+Baseline check continues: with the stream pinned to the pristine bytes, two loads gave the hooded top
+and the plain tee, so a dial can only be judged once the look is repeatable — or by running both arms
+several times and comparing distributions.
