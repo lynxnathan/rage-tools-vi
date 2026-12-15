@@ -12,6 +12,8 @@
     modtool hair --style <id|name> --colour <id|name> [--list] [--dry]
                                                hairstyle / hair colour (save-garage barber)
     modtool look <id> [--list]                 apply a save-garage character look (charlooks)
+    modtool palette --palette <name> --row <n> --copy-row <m>|--rgb rrggbb --out <textures.rpf> [--zero-rows A-B]
+                                               patch a tint palette row in a textures.rpf copy
 
 <item> is a hash or part of a garment name. All the save work calls the community tools under
 ~/code/rage-tools-vi/cache/save-tools (GTA-6-Save-decrypt, save-garage) via tools/save_dial.py,
@@ -73,6 +75,10 @@ def main():
     p.add_argument('--dry', action='store_true')
     p = sub.add_parser('look'); p.add_argument('id', nargs='?'); p.add_argument('--list', action='store_true')
     p.add_argument('--who', default='lucia', choices=('lucia', 'jason')); p.add_argument('--dry', action='store_true')
+    p = sub.add_parser('palette'); p.add_argument('--palette', required=True); p.add_argument('--row', type=int, required=True)
+    p.add_argument('--copy-row', type=int, default=None); p.add_argument('--rgb', default=None)
+    p.add_argument('--out', required=True); p.add_argument('--zero-rows', dest='zero_rows', default=None)
+    p.add_argument('--source', default=None)
     p = sub.add_parser('hair'); p.add_argument('--style', default=None); p.add_argument('--colour', default=None)
     p.add_argument('--brows', default=None); p.add_argument('--lashes', default=None)
     p.add_argument('--beard', default=None); p.add_argument('--beard-colour', dest='beard_colour', default=None)
@@ -99,6 +105,13 @@ def main():
             + (['--beard-colour', a.beard_colour] if a.beard_colour else []) \
             + (['--dry'] if a.dry else []) + (['--run'] if a.run else [])
         call('hair.py', args)
+    if a.cmd == 'palette':
+        args = ['--palette', a.palette, '--row', str(a.row), '--out', a.out]
+        if a.copy_row is not None: args += ['--copy-row', str(a.copy_row)]
+        if a.rgb: args += ['--rgb', a.rgb]
+        if a.zero_rows: args += ['--zero-rows', a.zero_rows]
+        if a.source: args += ['--source', a.source]
+        call('palette_patch.py', args)
     if a.cmd == 'look':
         if a.list or not a.id:
             call('npc_look.py', ['--list', '--who', a.who])
