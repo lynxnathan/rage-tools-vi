@@ -14175,3 +14175,13 @@ recovery needed` (process `main pid 220862 thread vkd3d_queue`). The two benchma
 died with `device removed: 0x887A0005` before the route started. So the arm runs (and the earlier
 "transient" GPU failures, dials 10/13/14 era) are the card timing out under repeated RT benchmark
 loads, not a data problem — a reboot is the fix, and the baseline arms resume after it.
+
+### Arms run, but screenshots are a poor classifier: orientation varies too
+
+`tools/bench_arm.sh pristine1` completed in 109 s after the GPU reset and wrote
+`/tmp/arm-pristine1-001328.png`. Reviewing the crop: the character is turned so that the hair covers the
+neck, and the hood/tee difference (the only marker between the two looks seen so far) is not visible.
+With the look varying per load *and* the character's orientation varying per run, a screenshot arm needs
+several runs before it can be scored, and even then it reads a marker that the camera can hide.
+The dependable route is therefore the runtime read (dressed outfit / MetaPed components in
+VIctory-xmem), not more screenshot arms.
