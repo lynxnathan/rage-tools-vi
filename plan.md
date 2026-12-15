@@ -18,8 +18,9 @@ scene TSV and runs `apps/rage-view --scene --y-up` (PNG and `--window`). Gate me
 look (`/tmp/save-look2.png`: 38 kits -> 15 drawables, 15 parts, 166,122 vertices, 55,374 triangles;
 hoodie/leggings/sneakers/body/head textured). Known gap: hair kit `7998a2d4` isn't in the ped-parts
 JSON, so the head renders bald.
-Then slice 2: keys cycle garment / colour per slot, and `s` writes the choice back with
-`tools/save_dial.py` (then `dial_run.py` to confirm in the title).
+Slice 2 (in progress): `tools/modtool_ui.py` is the terminal workbench — ↑↓ slot, ←→ item (with swatch),
+⏎ writes to the newest save via `save_dial.py`, `p` renders the worn look (`save_view.py`), `v` opens
+the viewer window. Next: carry the same keys into the viewer window itself.
 
 ## Now (2026-12-15) — dials on characters: the mod tool
 

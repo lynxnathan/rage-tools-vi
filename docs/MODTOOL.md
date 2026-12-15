@@ -26,6 +26,14 @@ overlay, starts `run.sh play VICTORY_BENCH=rt … BENCH_NO_RESTART=1`, waits for
 `PASS: item 0x… in dump` or `FAIL` (naming the `0x78eb0121` fallback when present), then stops the
 game and unmounts.
 
+## Interactive workbench
+
+`python3 tools/modtool_ui.py` opens the terminal workbench: ↑↓ pick a slot (top, outer, bottom, feet, bag,
+bracelet, watch, necklace, glasses, hat), ←→ step the slot's catalogue items with their drawable and
+palette swatch, ⏎ writes the choice to the newest save (`save_dial.py`), `p` renders the worn look to
+`/tmp/modtool-ui-preview.png` (`save_view.py`), `v` opens the viewer window on it, `q` quits. `--dump`
+prints the slots and counts without a terminal.
+
 ## Rules learned on Victory (game 1.0.2.1 build, 2026-12-12/15)
 
 - The worn outfit lives in the **ActiveOutfitSlot record** of the character's PlayerAppearance entry
