@@ -83,11 +83,11 @@ def main():
     if a.list:
         list_items(a.list, a.who)
         return
-    if not a.item:
-        ap.error('--item is required (or use --list)')
-    item = resolve(a.item, a.who)
+    if not a.item and not a.add:
+        ap.error('--item is required (or use --list / --add-kit)')
+    item = resolve(a.item, a.who) if a.item else None
     state = None
-    if a.state:
+    if a.state and item:
         st = a.state.lower()
         if st == 'auto':
             from wearstates import GAME
@@ -121,35 +121,62 @@ def main():
     if r.returncode != 0:
         sys.exit('decrypt failed:\n' + r.stdout[-400:] + r.stderr[-400:])
     body = open(js, encoding='utf-8').read()
+    # only the chosen character's PlayerAppearance entry: both entries share the same ActiveOutfitSlot value, so
+    # their worn records have the same $key and must be told apart by which entry they sit in
+    arr = body.find('"$0x32fe6867"')
+    pj = body.find('"$key":"0x072b3ff4"', arr) if arr >= 0 else -1
+    pl = body.find('"$key":"0xd058819f"', arr) if arr >= 0 else -1
+    if pj < 0 or pl < 0:
+        sys.exit(f'no PlayerAppearance entries in the save ({pj}, {pl})')
+    # in the K_PLAYERS array Jason's entry comes before Lucia's
+    pstart, pend = (pl, len(body)) if a.who == 'lucia' else (pj, pl)
 
     row_re = re.compile(r'\{"\$0x65121749":\{"\$data":"0x([0-9a-fA-F]+)"\},"\$0x3eaddcd7":\{"\$data":"0x([0-9a-fA-F]+)"\}\}')
     rows = list(row_re.finditer(body))
     # the worn record is the one whose "$key" ActiveOutfitSlot ($0x6a7e136d) names
     active = set(x.lower() for x in re.findall(r'\"\$0x6a7e136d\":\{\"\$data\":\"0x([0-9a-fA-F]{8})\"\}', body))
     cand = []
-    for x in rows:
-        if src is not None and x.group(1).lower() != src:
-            continue
-        k = body.rfind('"$key":"0x', 0, x.start())
-        key = body[k + len('"$key":"0x'):k + len('"$key":"0x') + 8].lower() if k >= 0 else ''
-        if key in active:
-            cand.append(x)
-            globals()['_lastkey'] = key
-    if not cand:
-        sys.exit('no worn-kit row in the ActiveOutfitSlot record' + (f' with item {src}' if src else '') + f' ({len(rows)} rows total, active {sorted(active)})')
-    if len(cand) > 1:
-        sys.exit(f'{len(cand)} rows in the worn record match' + ('' if src is None else f' item {src}'))
-    m = cand[0]
-    key_used = globals().get('_lastkey','')
-    old_state = m.group(2).lower()
-    new = f'{{"$0x65121749":{{"$data":"0x{item}"}},"$0x3eaddcd7":{{"$data":"0x{state or old_state}"}}}}'
-    print(f'row at {m.start()}: item 0x{m.group(1)} state 0x{old_state} -> item 0x{item} state 0x{state or old_state}')
-    body = body[:m.start()] + new + body[m.end():]
+    if item:
+        for x in rows:
+            if not (pstart <= x.start() < pend):
+                continue
+            if src is not None and x.group(1).lower() != src:
+                continue
+            k = body.rfind('"$key":"0x', 0, x.start())
+            key = body[k + len('"$key":"0x'):k + len('"$key":"0x') + 8].lower() if k >= 0 else ''
+            if key in active:
+                cand.append(x)
+                globals()['_lastkey'] = key
+        if not cand:
+            sys.exit('no worn-kit row in the ActiveOutfitSlot record' + (f' with item {src}' if src else '') + f' ({len(rows)} rows total, active {sorted(active)})')
+        if len(cand) > 1:
+            sys.exit(f'{len(cand)} rows in the worn record match' + ('' if src is None else f' item {src}'))
+    else:
+        for x in rows:
+            if not (pstart <= x.start() < pend):
+                continue
+            k = body.rfind('"$key":"0x', 0, x.start())
+            kv = body[k+len('"$key":"0x'):k+len('"$key":"0x')+8].lower() if k >= 0 else ''
+            if kv in active:
+                cand.append(x); globals()['_lastkey'] = kv; globals()['_rowstart'] = x.start(); break
+        if not cand:
+            sys.exit('no worn record to add a kit to')
+    if item:
+        m = cand[0]
+        key_used = globals().get('_lastkey','')
+        old_state = m.group(2).lower()
+        new = f'{{"$0x65121749":{{"$data":"0x{item}"}},"$0x3eaddcd7":{{"$data":"0x{state or old_state}"}}}}'
+        print(f'row at {m.start()}: item 0x{m.group(1)} state 0x{old_state} -> item 0x{item} state 0x{state or old_state}')
+        body = body[:m.start()] + new + body[m.end():]
+    else:
+        m = None
+        key_used = globals().get('_lastkey','')
     if a.add:
         addkit = a.add.lower().removeprefix('0x')
         # the row's own record: from the nearest "$key" before the row to its list end
-        k = body.rfind('"$key":"0x', 0, m.start())
-        end = body.find('],"$0x890aca98"', m.start())
+        rs = m.start() if m else globals().get('_rowstart', 0)
+        k = body.rfind('"$key":"0x', 0, rs)
+        end = body.find('],"$0x890aca98"', rs)
         if k < 0 or end < 0:
             sys.exit('cannot find the worn record end for --add-kit')
         if '"$0x65121749":{"$data":"0x' + addkit + '"}' in body[k:end]:

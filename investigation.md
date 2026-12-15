@@ -14406,3 +14406,22 @@ falls back to its own/default pieces (the same silent fallback family as the `0x
 
 Next: compare with what a community "play-as" save changes on Victory that charlooks does not
 (Player blob, mmchar / ped model patch), or use the model swap instead of kit swap.
+
+### Dial 31 and `tools/dial_run.py`: accessories (glasses) work; the dial loop is one command
+
+`tools/dial_run.py` wraps the whole loop: `save_dial.py` → overlay mount/bind (guard: game exe) → `run.sh
+play VICTORY_BENCH=rt ... BENCH_NO_RESTART=1` with `VICTORY_OUTFIT_DUMP` → wait for
+`bench route: downtown: start` → write `f` to `VICTORY_KEYS_FILE` → wait for the dump line → parse
+each MetaPed definition's item id at `mem[0xd0]` → print `PASS: item 0x… in dump` or `FAIL` (naming
+the `0x78eb0121` fallback if there) → stop the scope and unmount unless `--keep`.
+
+`save_dial.py --add-kit <hex>` now works without `--item` (adds a `base` row at the end of the chosen
+character's ActiveOutfitSlot record), and the row lookup is scoped to that character's PlayerAppearance
+entry (`$0x32fe6867`: Jason `0x072b3ff4` first, Lucia `0xd058819f` second) — both characters'
+`$key 0x9d26590d` records share the same key, so the entry order is what tells them apart.
+
+Dial 31: `dial_run.py --add-kit 0x0e8a9c30` (shadeswrap_fr1_006_008, glasses, wearstates `item` base)
+→ `PASS: item 0x0e8a9c30 in dump (count=38)` (was 37): a new MetaPed component appears with the
+glasses item id, so glasses are worn from a worn-record kit row on Victory. Dial 30 (top sweatshirt
+`0x996c190f` via `dial_run.py --item 0x996c190f --state auto --from 0x7ed8f429`) also PASSes through
+the same script.

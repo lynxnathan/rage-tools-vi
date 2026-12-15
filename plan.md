@@ -26,7 +26,12 @@ already reads, then confirm it in the running title.
   (ripped black jeans `0xbc6fec64`), feet (lace-up boots `0x013863ac`).
 - Body slider kit (`--add-kit 0x2aa94b1d`) loads without error; the dump cannot see it (no component).
 
-### Next 1 — accessories: hat, mask, glasses (the equipment wheel)
+### Next 1 — accessories: hat, mask, glasses (the equipment wheel) — done via worn-record kit row
+
+**Outcome (2026-12-15).** `dial_run.py --add-kit 0x0e8a9c30` (glasses, base) → `PASS: item 0x0e8a9c30
+in dump (count=38)` (37→38): adding the kit row to the worn record wears the glasses and the dump
+shows the new component. No wheel/`$0xcabbe057` edit was needed. The tool now is `tools/dial_run.py`
+(dial + overlay + game + F + dump verdict + cleanup) over `save_dial.py`.
 
 **Step.** Read the save section `$0x24d043f2` > `$0xe20d2759` > `$0x45a134ec`: the wheel rows
 `$0x49c1a68a` (`InventoryId`, category, item; `3221225474` = Lucia) and the last-worn list
