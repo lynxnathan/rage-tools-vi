@@ -37,6 +37,12 @@ character, an animation to copy — and the tool's job is to show it honestly an
   model swap are ignored (`tools/npc_look.py`), and cross-ped look kits written there fall back to the
   player's own pieces.
 
+- **Mod tool (`tools/modtool.py`).** The front door over the save tools: `status` prints the worn outfit
+  record with slot and name; `list <category>` the catalogue; `wear <item> [--from …] [--state auto]
+  [--run]`; `add <kit> [--run]`; `own <item>`; `look <id>`. `--run` goes through `tools/dial_run.py`
+  and ends with `PASS`/`FAIL` from the dump. Example: `modtool wear sweatshirtcrewneck --from hoodiepullover
+  --run`.
+
 ## Look at something
 
 ```sh
