@@ -27,11 +27,15 @@ character, an animation to copy — and the tool's job is to show it honestly an
 - **Writing.** In-place stream and store writes that read themselves back, so a write either verifies
   or reports the exact byte that did not take.
 
-- **Save dial (`tools/save_dial.py`).** One command changes a character's worn outfit in a VIctory save:
-  `--item <hex|name>` picks a garment from save-garage's catalogue (`--list tops|bottoms|shoes|...`),
-  `--state auto` takes its state from `wearstates`, the row inside the ActiveOutfitSlot record is edited,
-  the save re-encrypted and its 296-byte Save Game Header rebuilt (`GTA-6-Save-decrypt` + `save-garage`).
-  Verified in game with `VICTORY_OUTFIT_DUMP` (top, bottom, feet).
+- **Save dial (`tools/save_dial.py`, `tools/dial_run.py`).** `save_dial.py --item <hex|name>`
+  (`--state auto`, `--from`, `--add-kit`, `--list tops|bottoms|shoes|...`) edits a row of the
+  ActiveOutfitSlot record in the newest `SARC0015` autosave, re-encrypts it and rebuilds the 296-byte
+  Save Game Header (`GTA-6-Save-decrypt` + `save-garage`). `dial_run.py` runs the whole loop in one
+  command — dial, overlay, game to the bench route, F to go on foot, read `VICTORY_OUTFIT_DUMP`, print
+  `PASS`/`FAIL` — and top, bottom, feet and glasses are dump-verified (`PASS: item … in dump`).
+  The ped on Victory is built from that record's rows: PlayerAppearance look records and a PlayerPed
+  model swap are ignored (`tools/npc_look.py`), and cross-ped look kits written there fall back to the
+  player's own pieces.
 
 ## Look at something
 
