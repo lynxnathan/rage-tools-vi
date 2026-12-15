@@ -26,6 +26,19 @@ overlay, starts `run.sh play VICTORY_BENCH=rt … BENCH_NO_RESTART=1`, waits for
 `PASS: item 0x… in dump` or `FAIL` (naming the `0x78eb0121` fallback when present), then stops the
 game and unmounts.
 
+## Palette write (`tools/palette_patch.py`)
+
+```sh
+python3 tools/palette_patch.py --palette ped_tint_vstation_generic --row 8 --copy-row 76 \
+    --out /tmp/textures.rpf [--zero-rows 248-254]
+python3 tools/palette_patch.py --palette ped_tint_generic_clean --row 146 --rgb 00ff00 --out ...
+```
+Copies `textures.rpf` to `--out`, decodes the three graphics streams of `textures.rpf@2263010`, un-swizzles
+the 64x256 RGBA8 palette (`SW_4KB_S`), patches the row, re-swizzles, recompresses each stream with
+libdeflate and fits the stored room (fails and names the overrun; `--zero-rows` reclaims bytes), then
+verifies by re-reading. Only items whose `preset` is empty take their colour from palette rows (see
+`handoff/tint/ped-parts-*.json`); preset garments (jeans, henley) keep the preset colour.
+
 ## Interactive workbench
 
 `python3 tools/modtool_ui.py` opens the terminal workbench: ↑↓ pick a slot (top, outer, bottom, feet, bag,
