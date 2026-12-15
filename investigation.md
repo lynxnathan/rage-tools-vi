@@ -14086,3 +14086,26 @@ re-dressed from the kit (the hoodie) and silently keep the old item when the wor
 what gets dressed (the other slots). Next: find the GUID→item-definition mapping the dressing code
 reads (inventory item record or the item's own record), and edit *that* pairing instead of only the
 kit entry — and/or test the outfit natives' getter to see which outfit hash is actually active.
+
+### VISE's binary notes: what hashes are what, and how an outfit is specified
+
+`letilav0/VISE` `docs/re-deep/wardrobe-ped-models-1.0.2.1.md` (disassembly of the same
+`game_scarlett_master.exe`, 1.0.2.1, ImageBase 0x140000000):
+
+* **Model hashes are 64-bit `MurmurHash3_x64_128` low 64, seed 0, lower-case** — so the state `Asset`
+  u64 we keep calling the drawable id is an MM3-64 model hash, not `asset_id` of a name we guessed.
+* **Outfit / Kit / Preset / Tag / PersChar hashes are 32-bit JOAAT32** — our `a9d57751` kit names,
+  `f795e8ba` `KitName`s, tag keys and values are joaat32.
+* `PED::_CREATE_PED_OUTFIT` takes an **outfit spec `(u64 model, u32 outfit)` at `+0x38..+0x47`**,
+  heading in radians, script resource id `0`; `MISC::_FETCH_OUTFIT_COLLECTION_KITS_ASYNC` fetches
+  outfit-collection kits asynchronously. `PED::_GET_ELEMENTS_OF_OUTFIT` returns the outfit's elements
+  as a managed script array.
+
+So the outfit is a `(model, outfit-hash)` pair resolved through an **outfit collection** (kits), and each
+kit's elements are the items — the same shape as the wardrobe kits we edited. The open question for the
+dial failures is therefore which outfit hash the player is actually wearing (the getter
+`_PERSCHAR_OUTFIT` answers it in game) and whether the kit elements the game resolves are the
+`67e54cb2` records we patched or a runtime-composed copy (the inventory GUID path Kerosene describes).
+The cleanest next measurement is a Victory diagnostics log of the live MetaPed components on the player
+(definition + category per entry) with and without a dial, so the worn item is read from the game rather
+than inferred from a screenshot.
