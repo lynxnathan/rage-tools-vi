@@ -14341,3 +14341,8 @@ components):
 sweatshirt row; real run put the hoodie back (`0x7ed8f429` + state `0x9ed83011`, `v1626/0` 430,576 B,
 `1` 296 B) and the dump after the run shows `33 cat=70d4be6a d0=6b707daa 0x7ed8f429`. Round trip
 sweatshirt ↔ hoodie both dump-verified.
+
+`save_dial.py --state` now takes the joaat state words from save-garage's `docs/outfit-notes.md`
+(`base` 44e21c90, `hooddown` 9ed83011, `hoodup` a03cdd16, `open` 9c783318, `down` 026594cd,
+`raised` ebfd59b5, tucked_* etc.) or a hex hash. Dry run `--item 0x6d55c601 --state hooddown --from
+0x7ed8f429` resolves to state 0x9ed83011.

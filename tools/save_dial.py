@@ -18,18 +18,37 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.expanduser('~/code/rage-tools-vi/cache/save-tools')
 SAVETOOL = os.path.join(TOOLS, 'GTA-6-Save-decrypt', 'gta6_save_tool.py')
 SAVEGARAGE = os.path.join(TOOLS, 'save-garage', 'engine')
+
+# StateName words (save-garage docs/outfit-notes.md): the state a garment is worn in.
+STATES = {
+    'base': '44e21c90', 'down': '026594cd', 'raised': 'ebfd59b5',
+    'hooddown': '9ed83011', 'hoodup': 'a03cdd16', 'open': '9c783318',
+    'tucked_short_tshirt': 'cf0f312f', 'tucked_long_tshirt': '7374b376',
+    'tucked_mid_tshirt': 'f8a80346', 'no_belt': '0ca9532a',
+    'holster_right_alt': '89d84801', 'gloves_alt': '30f6ae8b',
+    'var_001': 'fa6fcbe5', 'var_002': '07b2e66b', 'var_003': 'f4fa40f6',
+    'var_007': 'cc446f8f', 'state_002': 'e5b8a1a9', 'up_helmet': 'b84fc004',
+}
 DEFAULT_SAVES = os.path.expanduser('~/code/VIctory-xmem/local/data/7952987A/saves')
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--item', required=True, help='item hash to wear (hex)')
-    ap.add_argument('--state', default=None, help='state name hash for that item (hex)')
+    ap.add_argument('--state', default=None, help='state a name (base, hooddown, hoodup, ...) or hex')
     ap.add_argument('--from', dest='src', default=None, help='only replace the row carrying this item (hex)')
     ap.add_argument('--saves', default=DEFAULT_SAVES)
     ap.add_argument('--dry', action='store_true')
     a = ap.parse_args()
     item = a.item.lower().removeprefix('0x')
-    state = a.state.lower().removeprefix('0x') if a.state else None
+    state = None
+    if a.state:
+        st = a.state.lower()
+        if st in STATES:
+            state = STATES[st]
+        elif st.removeprefix('0x').isalnum() and all(c in '0123456789abcdef' for c in st.removeprefix('0x')):
+            state = st.removeprefix('0x')
+        else:
+            sys.exit('unknown state %r; known: %s' % (a.state, ', '.join(sorted(STATES))))
     src = a.src.lower().removeprefix('0x') if a.src else None
 
     dirs = sorted(glob.glob(os.path.join(a.saves, '*', '*', 'SARC0015~*')))
