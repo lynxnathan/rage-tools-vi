@@ -14490,3 +14490,12 @@ d0=0a22230c 0x996c190f`.
 ActiveOutfitSlot is another slot (a saved outfit): the game re-applies the active saved outfit over
 `0x9d26590d` (radicle fursuit commit), so the piece has to be in both. Current save's pointers are
 `0x9d26590d`/`0x9d26590d` and `0x9dc7a0b3` is empty, so the mirror path is untested live yet.
+
+### Saved-outfit path tested: active slot 0x9DC7A0B3 + mirrored 0x9D26590D
+
+Constructed a save with `ActiveOutfitSlot`/`PreferredActiveOutfitSlot` = `0x9dc7a0b3`, its record given the
+same rows as `0x9d26590d` (the empty slot filled), then `dial_run.py --item 0x996c190f --state 0x44e21c90
+--from 0x6d55c601`: `save_dial.py` edited the active record and mirrored the row into the `0x9d26590d`
+current-appearance record → **PASS: item 0x996c190f in dump (count=38)**. `save_dial.py` also fixed: the
+active slot set is read from the chosen character's own PlayerAppearance entry (not the whole body), so
+both pointers sharing a value or Jason's pointer don't create false candidate rows.

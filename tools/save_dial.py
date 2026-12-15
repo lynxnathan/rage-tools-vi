@@ -134,7 +134,7 @@ def main():
     row_re = re.compile(r'\{"\$0x65121749":\{"\$data":"0x([0-9a-fA-F]+)"\},"\$0x3eaddcd7":\{"\$data":"0x([0-9a-fA-F]+)"\}\}')
     rows = list(row_re.finditer(body))
     # the worn record is the one whose "$key" ActiveOutfitSlot ($0x6a7e136d) names
-    active = set(x.lower() for x in re.findall(r'\"\$0x6a7e136d\":\{\"\$data\":\"0x([0-9a-fA-F]{8})\"\}', body))
+    active = set(x.lower() for x in re.findall(r'"\$0x6a7e136d":\{"\$data":"0x([0-9a-fA-F]{8})"\}', body[pstart:pend]))
     cand = []
     if item:
         for x in rows:
