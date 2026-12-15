@@ -32,9 +32,47 @@ STATES = {
 }
 DEFAULT_SAVES = os.path.expanduser('~/code/VIctory-xmem/local/data/7952987A/saves')
 
+CAT_SETUP = {'tops', 'bottoms', 'shoes', 'hats', 'glasses', 'underwear', 'jewellery', 'other', 'piercings', 'bags', 'gear'}
+
+def _who_letter(who):
+    return 'L' if who == 'lucia' else 'J'
+
+def resolve(val, who):
+    """hex id, or a substring of an item's internal garment name in save-garage's catalogue."""
+    v = val.lower().removeprefix('0x')
+    if len(v) == 8 and all(c in '0123456789abcdef' for c in v):
+        return v
+    import itemcatalog as ic
+    w = _who_letter(who)
+    hits = [r for r in ic.ITEMS if r.get('l') == 4 and r.get('n') and v in r['n'].lower() and w in r.get('c', '')]
+    if len(hits) == 1:
+        print(f'name {val!r} -> 0x{hits[0]["id"]} {hits[0]["n"]}')
+        return hits[0]['id']
+    if not hits:
+        sys.exit(f'no catalogue item matching {val!r} for {who}')
+    print(f'{len(hits)} catalogue items match {val!r}:')
+    for h in hits[:25]:
+        print(' ', h['id'], h.get('n'))
+    sys.exit(1)
+
+def list_items(what, who):
+    import itemcatalog as ic, charlookshash as ch
+    w = _who_letter(who)
+    rows = [r for r in ic.ITEMS if r.get('l') == 4 and w in r.get('c', '')]
+    what = what.lower()
+    if what in CAT_SETUP:
+        rows = [r for r in rows if r.get('cat') == what]
+    else:
+        sel = [s for s, n in ch.SLOTS.items() if what in n.lower() or s.startswith(what)]
+        rows = [r for r in rows if r.get('s') in sel]
+    for r in rows[:400]:
+        print(r['id'], ch.SLOTS.get(r.get('s'), r.get('s')), r.get('n') or f'[{r.get("cat")}]')
+    print(f'{len(rows)} items')
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--item', required=True, help='item hash to wear (hex)')
+    ap.add_argument('--item', default=None, help='item hash (hex) or part of its garment name')
+    ap.add_argument('--list', default=None, help='list catalogue items in a category (tops, bottoms, shoes, hats, ...) or slot')
     ap.add_argument('--state', default=None, help="state name (base, hooddown, ...), hex, or 'auto' (save-garage wearstates)")
     ap.add_argument('--who', default='lucia', choices=('lucia', 'jason'), help='character for --state auto')
     ap.add_argument('--from', dest='src', default=None, help='only replace the row carrying this item (hex)')
@@ -42,7 +80,12 @@ def main():
     ap.add_argument('--add-kit', dest='add', default=None, help='also add a kit row (body slider kit, hex) at the end of the worn record')
     ap.add_argument('--dry', action='store_true')
     a = ap.parse_args()
-    item = a.item.lower().removeprefix('0x')
+    if a.list:
+        list_items(a.list, a.who)
+        return
+    if not a.item:
+        ap.error('--item is required (or use --list)')
+    item = resolve(a.item, a.who)
     state = None
     if a.state:
         st = a.state.lower()
@@ -59,7 +102,7 @@ def main():
             state = st.removeprefix('0x')
         else:
             sys.exit('unknown state %r; known: %s' % (a.state, ', '.join(sorted(STATES))))
-    src = a.src.lower().removeprefix('0x') if a.src else None
+    src = resolve(a.src, a.who) if a.src else None
 
     dirs = sorted(glob.glob(os.path.join(a.saves, '*', '*', 'SARC0015~*')))
     if not dirs:
@@ -103,14 +146,18 @@ def main():
     print(f'row at {m.start()}: item 0x{m.group(1)} state 0x{old_state} -> item 0x{item} state 0x{state or old_state}')
     body = body[:m.start()] + new + body[m.end():]
     if a.add:
-        # append the kit row after the last row of the worn record (the ActiveOutfitSlot record)
-        k = body.find('"$key":"0x' + key_used + '"')
-        end = body.find('],"$0x890aca98"', k)
+        addkit = a.add.lower().removeprefix('0x')
+        # the row's own record: from the nearest "$key" before the row to its list end
+        k = body.rfind('"$key":"0x', 0, m.start())
+        end = body.find('],"$0x890aca98"', m.start())
         if k < 0 or end < 0:
             sys.exit('cannot find the worn record end for --add-kit')
-        row = f',{{"$0x65121749":{{"$data":"0x{a.add.lower().removeprefix("0x")}"}},"$0x3eaddcd7":{{"$data":"0x{STATES["base"]}"}}}}'
-        body = body[:end] + row + body[end:]
-        print(f'add kit 0x{a.add} (state base) at {end}')
+        if '"$0x65121749":{"$data":"0x' + addkit + '"}' in body[k:end]:
+            print(f'kit 0x{addkit} already in the worn record; not added')
+        else:
+            row = f',{{"$0x65121749":{{"$data":"0x{addkit}"}},"$0x3eaddcd7":{{"$data":"0x{STATES["base"]}"}}}}'
+            body = body[:end] + row + body[end:]
+            print(f'add kit 0x{addkit} (state base) at {end}')
     if a.dry:
         return
     open(js, 'w', encoding='utf-8').write(body)

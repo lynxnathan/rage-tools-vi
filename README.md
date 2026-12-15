@@ -27,6 +27,12 @@ character, an animation to copy — and the tool's job is to show it honestly an
 - **Writing.** In-place stream and store writes that read themselves back, so a write either verifies
   or reports the exact byte that did not take.
 
+- **Save dial (`tools/save_dial.py`).** One command changes a character's worn outfit in a VIctory save:
+  `--item <hex|name>` picks a garment from save-garage's catalogue (`--list tops|bottoms|shoes|...`),
+  `--state auto` takes its state from `wearstates`, the row inside the ActiveOutfitSlot record is edited,
+  the save re-encrypted and its 296-byte Save Game Header rebuilt (`GTA-6-Save-decrypt` + `save-garage`).
+  Verified in game with `VICTORY_OUTFIT_DUMP` (top, bottom, feet).
+
 ## Look at something
 
 ```sh
