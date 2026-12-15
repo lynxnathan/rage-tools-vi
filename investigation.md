@@ -14625,3 +14625,13 @@ upper (`/tmp/gtav-upper/textures.rpf`, file offset `0x2264040`, 18,412,913 B), d
 (`local/benchmark/20261215-175855-rt/screenshot.png`, crop in
 `handoff/palette-loop/bra-green-palette-row0-row25.png`): the title samples the palette texture we
 wrote. Loop: edit the palette texture in `textures.rpf` → swap the copy in → look; proven.
+
+### Skeleton choice probe: fragment `0xb9879010` is the 9-bone local rig, not the body
+
+`rage clips anim.rpf` gives dictionary `0x1ad94010` clip 0 `breakout_quick_backleft` (385 frames).
+Cutting `packs.rpf@0x80c50010` (drawable dictionary, `hand_fr1_000_nude_cull`) via `rage resource`:
+scene finds `drawable at 0xa70`, LOD0 5821 v / 5168 tri, palette 198. `rage bind ... 0xb9879010`
+reads a 9-bone skeleton (bind 5.96e-7 m) and binds 0 / 198 palette bones (198 extras). That stream is
+the garment/fragment's local 9-bone rig, not the 596-bone body; the body skeleton has to come from
+`rage skelscan packs.rpf ...` over a palette file (the hoodie/body palette) or the character's own
+fragment, as the plan says.
