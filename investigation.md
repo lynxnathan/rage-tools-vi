@@ -14356,3 +14356,8 @@ States are `0x47dd78c2` and `0xd859b1dc` (no word in save-garage's table). Dial 
 `--state 0x47dd78c2` gives `count=38`, top `33 cat=70d4be6a d0=353984a0 0x6d55c601` (hoodiezip_001).
 Rule: the row's state must come from the item's template States list in the meta; an unknown state
 falls back to item `0x78eb0121` without error.
+
+`save_dial.py --state auto` reads save-garage's `engine/wearstates.py` (`GAME['lucia'|'jason'][item]
+= (kind, states…)`) and takes its first StateName — e.g. `0x6d55c601` → `0x47dd78c2`,
+`0x996c190f` → `0x44e21c90`. Dry runs resolve before writing; an item not in the table stops and asks
+for a hex state.

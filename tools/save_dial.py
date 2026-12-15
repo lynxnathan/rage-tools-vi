@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.expanduser('~/code/rage-tools-vi/cache/save-tools')
 SAVETOOL = os.path.join(TOOLS, 'GTA-6-Save-decrypt', 'gta6_save_tool.py')
 SAVEGARAGE = os.path.join(TOOLS, 'save-garage', 'engine')
+sys.path.insert(0, SAVEGARAGE)
 
 # StateName words (save-garage docs/outfit-notes.md): the state a garment is worn in.
 STATES = {
@@ -34,7 +35,8 @@ DEFAULT_SAVES = os.path.expanduser('~/code/VIctory-xmem/local/data/7952987A/save
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--item', required=True, help='item hash to wear (hex)')
-    ap.add_argument('--state', default=None, help='state a name (base, hooddown, hoodup, ...) or hex')
+    ap.add_argument('--state', default=None, help="state name (base, hooddown, ...), hex, or 'auto' (save-garage wearstates)")
+    ap.add_argument('--who', default='lucia', choices=('lucia', 'jason'), help='character for --state auto')
     ap.add_argument('--from', dest='src', default=None, help='only replace the row carrying this item (hex)')
     ap.add_argument('--saves', default=DEFAULT_SAVES)
     ap.add_argument('--dry', action='store_true')
@@ -43,7 +45,14 @@ def main():
     state = None
     if a.state:
         st = a.state.lower()
-        if st in STATES:
+        if st == 'auto':
+            from wearstates import GAME
+            rec = GAME[a.who].get(int(item, 16))
+            if not rec:
+                sys.exit(f'--state auto: item 0x{item} not in wearstates for {a.who}; pass a hex state')
+            state = '%08x' % rec[1][0]
+            print(f'auto state for 0x{item}: 0x{state} (kind {rec[0]}, {len(rec[1])} state(s))')
+        elif st in STATES:
             state = STATES[st]
         elif st.removeprefix('0x').isalnum() and all(c in '0123456789abcdef' for c in st.removeprefix('0x')):
             state = st.removeprefix('0x')
