@@ -14233,3 +14233,18 @@ look was outfit 238 `0xaf8363` (tshirtcrop_002, pantsjeans_004, sneakers_006). S
 
 From here the dial is testable: read the worn top item from the dump (e.g. `0x7ed8f429` in outfit 36),
 rewrite that item in its kit `67e54cb2` entry, and check the next dump shows the replacement hash.
+
+### Dial 17: the kit list is not what dresses the player
+
+Baseline is stable now: worn outfit = kit `0xb0a4a0d9` (hoodiepullover `0x7ed8f429`, leggings
+`0x080c9f97`, sneakers_027, ponytail, brabalcony). Dial 17 rewrote `67e54cb2` `KitName` `0x7ed8f429`
+→ `0x996c190f` (sweatshirtcrewneck_001, 11 entries of 2696) in `packs.rpf@63b7010`, read back exact,
+stream mounted. The dump after the run (`/tmp/outfit-dial17.jsonl`, 3 lines, same 37-component state)
+still lists **`0x7ed8f429`** as the worn top and no `0x996c190f` anywhere.
+
+So the `a9d57751`/`67e54cb2` `IncludedKits` table in the wardrobe resource is not the list the game
+dresses the player from (even though the outfits are described by it). The worn item hashes are in the
+MetaPed definitions; the outfit the game selected is outfit 36, but its items come from somewhere else
+— the outfit-collection PSO (`11cfbf000`, map `78262a67`, `a5ea6310` variation entries) or the
+inventory/save are the remaining candidates. Next probe: rewrite the same top in the outfit-collection
+PSO or find where `0x7ed8f429` is named to the game.
