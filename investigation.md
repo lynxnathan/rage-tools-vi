@@ -14499,3 +14499,16 @@ same rows as `0x9d26590d` (the empty slot filled), then `dial_run.py --item 0x99
 current-appearance record → **PASS: item 0x996c190f in dump (count=38)**. `save_dial.py` also fixed: the
 active slot set is read from the chosen character's own PlayerAppearance entry (not the whole body), so
 both pointers sharing a value or Jason's pointer don't create false candidate rows.
+
+### NPC model swap: community already ships it (ViceHook, protagonist-swap-mod)
+
+Cloned `0x000NULL/vicehook` (MIT, 85★) under `cache/vicehook`. Its `docs/SPAWNING.md`: GTA VI has no
+`CREATE_PED`; peds spawn through `VI_CREATE_PED_ASYNC` (handler `0x4BC8CF0`, 14 cells, model is a u64
+key, the script task token is per-program, weak handle pinned by the engine's strong-handle helper) or
+by running the game's own script wrapper functions. `docs/research/player-model.md`: ViceHook's
+ViceMenu "Player → Change model" spawns a ped (`spawnPed`) and calls `CHANGE_PLAYER_PED`
+`0x0AB768C90340657C`, parking the own ped and waiting for `PLAYER_PED_ID()`, and tested under VIctory
+and larp. Sweet-Victory/protagonist-swap-mod (150★) is a drop-in F5-menu swap for Darner/CNF;
+hadobedo/PedSwitcher and Kerosene offer the same. Reimplementing a native hook in victory-hle would
+duplicate that: for an NPC model swap, use ViceHook (or protagonist-swap-mod) alongside our save
+dials, which already change the outfit/clothing rows the save carries.
