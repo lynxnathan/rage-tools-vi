@@ -80,11 +80,20 @@ def main():
 
     row_re = re.compile(r'\{"\$0x65121749":\{"\$data":"0x([0-9a-fA-F]+)"\},"\$0x3eaddcd7":\{"\$data":"0x([0-9a-fA-F]+)"\}\}')
     rows = list(row_re.finditer(body))
-    cand = [m for m in rows if src is None or m.group(1).lower() == src]
+    # the worn record is the one whose "$key" ActiveOutfitSlot ($0x6a7e136d) names
+    active = set(x.lower() for x in re.findall(r'\"\$0x6a7e136d\":\{\"\$data\":\"0x([0-9a-fA-F]{8})\"\}', body))
+    cand = []
+    for x in rows:
+        if src is not None and x.group(1).lower() != src:
+            continue
+        k = body.rfind('"$key":"0x', 0, x.start())
+        key = body[k + len('"$key":"0x'):k + len('"$key":"0x') + 8].lower() if k >= 0 else ''
+        if key in active:
+            cand.append(x)
     if not cand:
-        sys.exit('no worn-kit row' + (f' with item {src}' if src else '') + f' ({len(rows)} rows total)')
-    if len(cand) > 1 and src is None:
-        sys.exit(f'{len(cand)} rows match; pass --from <item> to choose: ' + ', '.join(sorted({m.group(1) for m in cand})))
+        sys.exit('no worn-kit row in the ActiveOutfitSlot record' + (f' with item {src}' if src else '') + f' ({len(rows)} rows total, active {sorted(active)})')
+    if len(cand) > 1:
+        sys.exit(f'{len(cand)} rows in the worn record match' + ('' if src is None else f' item {src}'))
     m = cand[0]
     old_state = m.group(2).lower()
     new = f'{{"$0x65121749":{{"$data":"0x{item}"}},"$0x3eaddcd7":{{"$data":"0x{state or old_state}"}}}}'

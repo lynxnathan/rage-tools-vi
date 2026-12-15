@@ -14361,3 +14361,13 @@ falls back to item `0x78eb0121` without error.
 = (kind, states…)`) and takes its first StateName — e.g. `0x6d55c601` → `0x47dd78c2`,
 `0x996c190f` → `0x44e21c90`. Dry runs resolve before writing; an item not in the table stops and asks
 for a hex state.
+
+### Dial 26-27: worn record selection (ActiveOutfitSlot) and the bottom
+
+Dial 26 failed because items repeat across saved outfit records: `0x080c9f97` is in both an
+inactive kit (`0x41e5e6b6`) and the worn one (`0x9d26590d`), and the script edited the first. The
+save's `$0x6a7e136d` (ActiveOutfitSlot) `$data` is the `$key` of the worn outfit record
+(save-garage `outfits.py` `_worn`), so `save_dial.py` now only edits a row inside that record.
+Dial 27: `--item 0xbc6fec64 --state base --from 0x080c9f97` (ripped black jeans, doc PS5-tested
+with state `44e21c90`; not in wearstates so `base` given) → dump `count=38`, bottom
+`32 cat=1d4c528a d0=00000000 0xbc6fec64`, top still `0x6d55c601`.
