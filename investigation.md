@@ -14666,3 +14666,17 @@ t=10.467. At t=0 the worst are the `OH_*` aim/direction helpers; at 10.467 the t
 positions are wrong against the reference by hundreds of millimetres — the edge tearing follows from
 that, not from the weights. Next: compare per-chain to find which bones' local/world are first wrong
 (base slice, bind fallback, or track values), starting with the root chain.
+
+### Correction: hand pose joints DO match the reference; the tear is in the weights
+
+Fixing `tools/glb_joints.py` (8-column joints table; y-up conversion of our Z-up positions;
+animation channels applied per path without clobbering the other components) and comparing the posed
+hand frame 0 against `/tmp/ref-clip.glb`: aligned on `SKEL_ROOT`, **median 0.0 mm, worst 7.8 mm**
+(`FB_MaskLeft/Right`); rest pose 0.0005 mm. Local rotations also match (largest 0.11°; reference has
+110 rotation channels, ours 596 local rows; only `PH_Face` has no row). So the pose composition and
+tracks are right; the earlier 663 mm reading was a stale comparison (rest joints file plus missing
+y-up conversion). What remains is the skinning weights: on the hand 3,516 of 5,821 vertices have
+their four weight bytes not summing to 255 (worst off by 95) though eight-influence (`weights2`)
+exists; rest edges 1.000 exactly, posed edges median 2.104/p95 19.0 — the influence bytes or their
+joint pairing for this drawable are the next thing to check (`joints`/`weights` slots 8/9 & 6/7).
+`RAGE_QUAT_W_DEFAULT` changes nothing on this clip.

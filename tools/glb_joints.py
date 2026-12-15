@@ -81,11 +81,9 @@ def compose(translation, rotation, scale=(1.0, 1.0, 1.0)):
 def glb_pose(path, clip_index, seconds):
     gltf, binary = read_glb(path)
     nodes = gltf["nodes"]
-    local = []
-    for node in nodes:
-        local.append(compose(node.get("translation", [0, 0, 0]),
-                             node.get("rotation", [0, 0, 0, 1]),
-                             node.get("scale", [1, 1, 1])))
+    trans = [node.get("translation", [0, 0, 0]) for node in nodes]
+    rot = [node.get("rotation", [0, 0, 0, 1]) for node in nodes]
+    scale = [node.get("scale", [1, 1, 1]) for node in nodes]
     animation = gltf["animations"][clip_index]
     for channel in animation["channels"]:
         sampler = animation["samplers"][channel["sampler"]]
@@ -99,10 +97,12 @@ def glb_pose(path, clip_index, seconds):
         target = channel["target"]
         node = target["node"]
         if target["path"] == "rotation":
-            local[node] = compose([local[node][0][3], local[node][1][3], local[node][2][3]], values[pick])
+            rot[node] = values[pick]
         elif target["path"] == "translation":
-            rotation = [0.0, 0.0, 0.0, 1.0]
-            local[node] = compose(values[pick], rotation)
+            trans[node] = values[pick]
+        elif target["path"] == "scale":
+            scale[node] = values[pick]
+    local = [compose(trans[i], rot[i], scale[i]) for i in range(len(nodes))]
     world = [None] * len(nodes)
     parent = {}
     for index, node in enumerate(nodes):
@@ -150,22 +150,31 @@ def main():
     # The mover's own displacement sits on the root: align on one bone so the chain is compared
     # rather than the clip's travel.
     anchor = int(sys.argv[5], 16) if len(sys.argv) > 5 else joaat("SKEL_ROOT")
-    shift = (0.0, 0.0, 0.0)
-    if anchor in ours and anchor in reference:
-        _, ax, ay, az = reference[anchor]
-        bx, by, bz = ours[anchor]
-        shift = (ax - bx, ay - by, az - bz)
-        print(f"aligned on 0x{anchor:08x}: reference sits {shift[0]:+.3f} {shift[1]:+.3f} {shift[2]:+.3f} m from ours")
-    rows = []
-    for h in shared:
-        name, rx, ry, rz = reference[h]
-        ox, oy, oz = ours[h]
-        ox, oy, oz = ox + shift[0], oy + shift[1], oz + shift[2]
-        rows.append((math.dist((rx, ry, rz), (ox, oy, oz)), h, name))
-    rows.sort()
-    common = len(rows)
-    med = rows[common // 2][0]
-    print(f"joints in both: {common} of {len(reference)} reference, {len(ours)} ours; median {med*1000:.1f} mm, worst {rows[-1][0]*1000:.1f} mm")
+    # The glTF is Y-up and `rage pose` is Z-up: try our positions as stored and turned a quarter
+    # about X ((x, y, z) -> (x, z, -y)), and report the one that agrees.
+    variants = {
+        "as stored": ours,
+        "y-up converted": {h: (v[0], v[2], -v[1]) for h, v in ours.items()},
+    }
+    best = None
+    for label, table in variants.items():
+        shift = (0.0, 0.0, 0.0)
+        if anchor in table and anchor in reference:
+            _, ax, ay, az = reference[anchor]
+            bx, by, bz = table[anchor][0], table[anchor][1], table[anchor][2]
+            shift = (ax - bx, ay - by, az - bz)
+        rows = []
+        for h in shared:
+            name, rx, ry, rz = reference[h]
+            ox, oy, oz = table[h]
+            rows.append((math.dist((rx, ry, rz), (ox + shift[0], oy + shift[1], oz + shift[2])), h, name))
+        rows.sort()
+        med = rows[len(rows) // 2][0]
+        if best is None or med < best[0]:
+            best = (med, label, shift, rows)
+    med, label, shift, rows = best
+    print(f"aligned ({label}) on 0x{anchor:08x}: reference sits {shift[0]:+.3f} {shift[1]:+.3f} {shift[2]:+.3f} m from ours")
+    print(f"joints in both: {len(rows)} of {len(reference)} reference, {len(ours)} ours; median {med*1000:.1f} mm, worst {rows[-1][0]*1000:.1f} mm")
     print("worst 10:")
     for distance, h, name in rows[-10:]:
         print(f"  {name:34s} 0x{h:08x} {distance*1000:9.1f} mm")
@@ -173,4 +182,6 @@ def main():
     for distance, h, name in rows[:5]:
         print(f"  {name:34s} 0x{h:08x} {distance*1000:9.1f} mm")
 
-main()
+
+if __name__ == "__main__":
+    main()
