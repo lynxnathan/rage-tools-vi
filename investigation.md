@@ -14562,3 +14562,8 @@ calls run_dump with the barber item ids). Test on the save wearing the Mandy loo
 a barber style change does not compose cleanly with the cross-ped look (fallback item appears). On a
 stock save the barber path works (dial haircut/colour earlier -> `04978c49`/`09002d44` in dump). Save
 restored to `/tmp/saves-pre-model` (Mandy look).
+
+Visual check of `local/benchmark/20261215-170511-rt/screenshot.png` (the `modtool hair --style "High Bun
+& MyMy Clip" --run` run on the Mandy-look save): the character renders normally — high bun, dark top
+and dark trousers (Mandy look), nothing missing or glitched. So the `0x78eb0121` fallback id the dump
+reported for that mix does not mean a broken character; the barber style shows.
