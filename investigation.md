@@ -14466,3 +14466,22 @@ carries top `0x996c190f` + glasses `0x0e8a9c30`, with leggings `0x080c9f97` and 
 the frame shows Lucia on foot in the grey crewneck sweatshirt (`0x996c190f`) with dark tights and white
 sneakers — the dialled garment is what the title draws, matching the dump's `33 cat=70d4be6a
 d0=0a22230c 0x996c190f`.
+
+### Web check after the Victory look finding (2026-12-15)
+
+- **radicle commit "Write the fursuit head into the active Mascot outfit"** (v.victory): the game
+  **re-applies the active saved outfit over the current-appearance slot**, so a piece written only to
+  `0x9D26590D` is dropped on the next save; the head kit must go into **both** the active saved outfit
+  slot `0x9DC7A0B3` and `0x9D26590D`, with `ActiveOutfitSlot`/`PreferredActiveOutfitSlot` pointing at
+  `0x9DC7A0B3`. Our save's pointers are `0x9D26590D` (no saved outfit active), so that wasn't the
+  cause of the Mandy/story look falling back — but any dial on a save wearing a saved outfit must
+  write both records and move the pointers.
+- **vicehook `docs/research/player-model.md`** (0x000NULL, 2026-12-12): `PLAYER::SET_PLAYER_MODEL`
+  does nothing in 1.0.2.1 (`0x451BDA0` queues into a ring no code reads); the working change is
+  **`CHANGE_PLAYER_PED` `0x0AB768C90340657C`** (handler `0x44FCEA0` → `0x451BC50` → `0x284A940`),
+  which moves the player into another ped. ViceMenu 0.9.0 "Player → Change model" parks the own ped,
+  spawns a ped of the model, calls `CHANGE_PLAYER_PED(GET_PLAYER_INDEX(), ped, FALSE, TRUE, FALSE)`
+  and waits for `PLAYER_PED_ID()`; tested in game under VIctory and larp; since 0.9.1 the menu returns
+  to the own character before an autosave. That matches our `mmchar` save `model` swap being ignored:
+  the title changes the ped only through that native, not through the save's PlayerPed number.
+  (Other community routes: Sweet-Victory/protagonist-swap-mod, hadobedo/PedSwitcher, Kerosene.)
