@@ -14772,3 +14772,12 @@ selected card scrolls into view.
 `palette_patch.py --rows 8,8,23` (18,412,880/18,412,913, 730,429/730,429, 2,516/2,516), copies
 `/tmp/gtav-upper/textures.rpf`, starts `save_view.py`, and `/api/status` flips `rendering` false with
 `preview_ts` advanced (workspace left clean: overlay `textures.rpf` removed, server stopped).
+
+### Barbershop kits resolve through `shops_v1.json`; hair styles are strand grooms
+
+`save-garage`'s storyhair table names only the story styles; SixNG's cached
+`cache/sixng-work/index/shops_v1.json` (876 barbershop items) maps any kit id to its drawable
+(`e5b081a3` -> `hairlob_fr1_018_straight_l08_non_sm_n_full`). `save_view.py` now falls back to that
+map for kits absent from ped-parts (38 kits -> 16 drawables). That hair drawable is 3 vertices /
+1 triangle: the visible hairstyle is a strand groom exported by `sixng outfit --hair`, not a
+triangle mesh, so the bald preview is the viewer's known groom gap, not a missing kit.

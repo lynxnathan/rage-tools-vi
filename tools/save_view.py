@@ -71,12 +71,22 @@ def main():
             t = v.get('tint') or {}
             if t.get('palette_name') and t.get('rows'):
                 drawable_tint.setdefault(part['drawable'], (t['palette_name'], t['rows']))
+    shop_drawable = {}
+    shop_path = os.path.join(WORK, 'index', 'shops_v1.json')
+    if os.path.exists(shop_path):
+        try:
+            for it in json.load(open(shop_path)).get('items', []):
+                if it.get('id') and it.get('drawable'):
+                    shop_drawable.setdefault(it['id'], it['drawable'])
+        except Exception:
+            pass
     drawables = []
     kit_tint = {}
     for k in kits:
-        d = idx.get(k)
+        d = idx.get(k) or shop_drawable.get(k)
         if d and d not in drawables:
             drawables.append(d)
+        d = idx.get(k)
         if d:
             pj_parts = pj['parts']
             for part in pj_parts:
