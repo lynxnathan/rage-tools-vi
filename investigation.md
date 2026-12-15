@@ -14757,3 +14757,11 @@ preview in a framed stage, inspector with item hash/tags, tint palette presets +
 (`POST /api/apply` -> `save_dial.py`), and the 38-kit worn list. Screenshot
 `handoff/ui/workbench.png` read back; hero flex-shrink bug fixed after the first screenshot (hero body
 was clipped by the inspector flex column).
+
+### Workbench deep links and tint inspector
+
+`/?slot=bottom&item=bc6fec64` boots the workbench on the ripped-jeans item: the inspector shows its
+hash, `black`, `ped_tint_vstation_generic` rows 8/8/23 and the ten tint swatches + custom colour,
+with `Wear in game` enabled; screenshot `handoff/ui/workbench-tint.png`. Item cards sort the current
+item first, colour-tag fallback fills swatches for preset garments (all 17 tags mapped), and the
+selected card scrolls into view.

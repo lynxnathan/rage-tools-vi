@@ -334,6 +334,7 @@ function drawItems(){
     </button>`;
   }).join('');
   document.querySelectorAll('.card').forEach(b=>b.onclick=()=>{ itemId=b.dataset.item; drawItems(); drawInspector(); });
+  requestAnimationFrame(()=>document.querySelector('.card.sel')?.scrollIntoView({block:'nearest'}));
 }
 function drawInspector(){
   const it = currentItem();
@@ -440,9 +441,11 @@ function boot(){
     $('crumb-name').textContent = state.character;
     $('crumb-model').textContent = state.model;
     $('footer-model').textContent = `rage-view · ${state.worn_kits || (state.worn||[]).length} kits · ${state.slots.length} slots`;
-    const pref = state.slots.find(s=>s.current) || state.slots[0];
+    const qp = new URLSearchParams(location.search);
+    const wantSlot = qp.get('slot');
+    const pref = (wantSlot && state.slots.find(s=>s.name===wantSlot)) || state.slots.find(s=>s.current) || state.slots[0];
     slotName = pref ? pref.name : 'top';
-    itemId = pref && pref.current ? pref.current : (pref && pref.items[0] && pref.items[0].item);
+    itemId = qp.get('item') || (pref && pref.current ? pref.current : (pref && pref.items[0] && pref.items[0].item));
     if(state.preview) $('preview').src = state.preview;
     previewTs = state.preview_ts || 0;
     $('frame').classList.remove('loading');
