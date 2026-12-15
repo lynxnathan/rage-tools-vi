@@ -14564,6 +14564,9 @@ stock save the barber path works (dial haircut/colour earlier -> `04978c49`/`090
 restored to `/tmp/saves-pre-model` (Mandy look).
 
 Visual check of `local/benchmark/20261215-170511-rt/screenshot.png` (the `modtool hair --style "High Bun
-& MyMy Clip" --run` run on the Mandy-look save): the character renders normally — high bun, dark top
-and dark trousers (Mandy look), nothing missing or glitched. So the `0x78eb0121` fallback id the dump
-reported for that mix does not mean a broken character; the barber style shows.
+& MyMy Clip" --run` run on the Mandy-look save): **CORRECTED** — the full-resolution crop shows the
+head is gone: only the high bun hair and a jaw fragment float over the collar. The 1000-px thumbnail
+used first hid it. The `0x78eb0121` fallback in the dump was the broken look slot after all, and mixing
+a barber style with the cross-ped look breaks the head — re-run gave the same `count=35` with
+`0x78eb0121`. Visual checks must use the full-resolution frame or, better, the viewer (`apps/rage-view`),
+not another game run.
