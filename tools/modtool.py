@@ -9,6 +9,8 @@
                                                waits for the bench route / F, and prints PASS/FAIL from the dump
     modtool add <kit> [--run]                  append a kit row (body slider kit) to the worn record
     modtool own <item>                         add an item to the wardrobe inventory (kept by the game)
+    modtool hair --style <id|name> --colour <id|name> [--list] [--dry]
+                                               hairstyle / hair colour (save-garage barber)
     modtool look <id> [--list]                 apply a save-garage character look (charlooks)
 
 <item> is a hash or part of a garment name. All the save work calls the community tools under
@@ -71,6 +73,9 @@ def main():
     p.add_argument('--dry', action='store_true')
     p = sub.add_parser('look'); p.add_argument('id', nargs='?'); p.add_argument('--list', action='store_true')
     p.add_argument('--who', default='lucia', choices=('lucia', 'jason')); p.add_argument('--dry', action='store_true')
+    p = sub.add_parser('hair'); p.add_argument('--style', default=None); p.add_argument('--colour', default=None)
+    p.add_argument('--list', action='store_true'); p.add_argument('--who', default='lucia', choices=('lucia', 'jason'))
+    p.add_argument('--dry', action='store_true')
     a = ap.parse_args()
     if a.cmd == 'status':
         return status(a.who)
@@ -85,6 +90,10 @@ def main():
     if a.cmd == 'own':
         args = ['--item', a.item, '--who', a.who] + (['--dry'] if a.dry else [])
         call('own_item.py', args)
+    if a.cmd == 'hair':
+        args = ['--who', a.who] + (['--list'] if a.list else []) + (['--style', a.style] if a.style else []) \
+            + (['--colour', a.colour] if a.colour else []) + (['--dry'] if a.dry else [])
+        call('hair.py', args)
     if a.cmd == 'look':
         if a.list or not a.id:
             call('npc_look.py', ['--list', '--who', a.who])

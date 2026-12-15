@@ -13,6 +13,7 @@ python3 tools/modtool.py list glasses                    # catalogue items (tops
 python3 tools/modtool.py wear 0x6d55c601 --from 0x996c190f --state 0x47dd78c2 --run
 python3 tools/modtool.py add 0x0e8a9c30 --run            # append a kit row (glasses, slider kit)
 python3 tools/modtool.py own 0x008ef27d                  # wardrobe item (kept by the game's next save)
+python3 tools/modtool.py hair --style 04978c49 --colour 09002d44   # hairstyle / colour (dump-verified)
 python3 tools/modtool.py look mandy                      # save-garage character look (see limits below)
 ```
 
@@ -31,10 +32,11 @@ game and unmounts.
   error — the game falls back to item `0x78eb0121` (category `b7174333`, template `0xca9d1af9`).
   `--state auto` takes the first state from save-garage `wearstates.py`; state words (`base`,
   `hooddown`, `hoodup`, …) are in `docs/outfit-notes.md` of save-garage.
-- Only the ActiveOutfitSlot record's rows are what the ped is built from: clothing, glasses, owned
-  cosmetics resolve. **PlayerAppearance look records are ignored** (a character-look preset and a
-  PlayerPed `model` save field both leave the dump byte-identical), and cross-ped look kits fall back
-  to the player's own pieces.
+- The ped is built from the ActiveOutfitSlot record's rows plus the PlayerAppearance look records:
+  `barber.apply` (hairstyle + colour, via `tools/hair.py` / `modtool hair`) changes the dump's hair ids
+  and the game keeps them in its own next save. The save-garage **charlooks presets** (Mandy, story
+  face) and a PlayerPed `model` save value do not show in the dump: cross-ped look kits fall back to
+  the player's own pieces, and the story face preset's kit mix is not accepted either.
 - When a **saved outfit** is active the game re-applies `0x9DC7A0B3` over `0x9D26590D`
   (radicle fursuit commit): write both records and point `ActiveOutfitSlot`/`PreferredActiveOutfitSlot`
   at the saved slot. `save_dial.py` mirrors into `0x9d26590d` when the active record is another slot.

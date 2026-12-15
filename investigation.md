@@ -14512,3 +14512,15 @@ and larp. Sweet-Victory/protagonist-swap-mod (150★) is a drop-in F5-menu swap 
 hadobedo/PedSwitcher and Kerosene offer the same. Reimplementing a native hook in victory-hle would
 duplicate that: for an NPC model swap, use ViceHook (or protagonist-swap-mod) alongside our save
 dials, which already change the outfit/clothing rows the save carries.
+
+### Correction + hair dial: look records ARE read (barber.apply works)
+
+The earlier conclusion "PlayerAppearance look records are ignored on Victory" was wrong as a general
+rule. `barber.apply(jsav, {'lucia': {'style': '04978c49', 'colour': '09002d44'}})` (barber logs:
+`Straight Classic -> Long Straight Ponytail`, `Copper Brown -> Jet Black`, 3 records, row: True) →
+re-encrypt + header → game → dump `count=38` with hair ids `04978c49` + `09002d44` and `e5b081a3` gone;
+the game's own next save (v1630) keeps both (`04978c49` 3×, `09002d44` 5×, `e5b081a3` 0×) along with
+top `996c190f` and glasses `0e8a9c30`. So the look records are read; the Mandy look and the story-face
+preset failed because of the kits they put there (cross-ped kits / that mix), not because look records
+are ignored. New tool: `tools/hair.py` (`--style`, `--colour`, `--list`, names from `barber.OFFER`) and
+`modtool hair`.
