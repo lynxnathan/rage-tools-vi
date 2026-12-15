@@ -25,7 +25,9 @@ through `save_dial.py`, worn-kit list; screenshot `handoff/ui/workbench.png`). F
 SSH/keyboard path — ↑↓ slot, ←→ item (with swatch),
 ⏎ writes to the newest save via `save_dial.py`, `c` cycles the item's tint colour through
 `palette_patch.py --rows` and writes `/tmp/gtav-upper/textures.rpf` plus `/tmp/modtool-palettes/`,
-`p` renders the worn look (`save_view.py --palettes`), `v` opens the viewer window. Apply and colour HTTP paths are verified (save write + re-render; overlay palette write + re-render); next: carry item selection into the native `rage-view` window itself.
+`p` renders the worn look (`save_view.py --palettes`), `v` opens the viewer window. Apply, colour and barber (hair/colour/brows/lashes) HTTP paths are verified (save write + re-render;
+overlay palette write + re-render); preview auto-fits transparent and has zoom/Export PNG; next: carry
+item selection into the native `rage-view` window itself.
 
 ## Now (2026-12-15) — dials on characters: the mod tool
 

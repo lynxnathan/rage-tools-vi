@@ -14792,3 +14792,14 @@ re-rendered (grey off-shoulder sweatshirt), then the save was restored from `/tm
 (v1625 top `7ed8f429`). A stale `/tmp/modtool-palettes` tint was still passed to `save_view.py` after
 the overlay copy was removed; the server now clears the preview palette dir unless
 `/tmp/gtav-upper/textures.rpf` exists. Overlay copy and temp palettes removed, servers stopped.
+
+### Workbench barbershop slots: hair, hair colour, brows, lashes
+
+`workbench.py` now exposes `barber.OFFER['lucia']` as four more slots (137 hair styles, 53 hair
+colours, 3 brows, 4 lashes), current item from look-record kits (`e5b081a3`, `02851771`, `2e50b2e8`,
+`5305781b`), hair-colour swatches from the colour name, hair-card swatches keyed from the kit hash.
+Apply routes those slots to `hair.py --style/--colour/--brows/--lashes`. Test: `POST /api/apply`
+`{"slot":"hair","item":"04978c49"}` wrote `v1625/0` 430,608 B + `v1625/1`, preview re-rendered;
+save restored from `/tmp/saves-wb-test2` (v1625 top `7ed8f429`). Added preview auto-fit
+(`tools/preview_fit.py`: trim background, 11 % margin, transparent PNG) and stage zoom + Export PNG;
+screenshot `handoff/ui/workbench-hair.png`. Server stopped.

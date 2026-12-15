@@ -15,7 +15,48 @@ PARTS = os.path.join(ROOT, 'handoff/tint/ped-parts-player_story000_00.json')
 PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
-SLOTS = ('top', 'outer', 'bottom', 'feet', 'glasses', 'hat', 'bag', 'bracelet', 'watch', 'necklace')
+SLOTS = ('top', 'outer', 'bottom', 'feet', 'glasses', 'hat', 'bag', 'bracelet', 'watch', 'necklace',
+         'hair', 'hair colour', 'brows', 'lashes')
+BARBER_SLOTS = {'style': 'hair', 'colour': 'hair colour', 'brows': 'brows', 'lashes': 'lashes'}
+BARBER_FLAGS = {'hair': '--style', 'hair colour': '--colour', 'brows': '--brows', 'lashes': '--lashes'}
+BARBER_CACHE = None
+
+def hair_rgb(name):
+    n = name.lower()
+    if 'black' in n: return [18, 16, 17]
+    if 'pink' in n or 'rose' in n: return [214, 132, 148]
+    if 'lilac' in n or 'blue' in n: return [164, 146, 210]
+    if 'copper' in n or 'orange' in n or 'red' in n: return [188, 96, 54]
+    if 'blonde' in n or 'platinum' in n or 'bleach' in n: return [220, 190, 134]
+    if 'ash' in n: return [154, 150, 140]
+    if 'brown' in n: return [110, 72, 46]
+    return [138, 98, 68]
+
+def load_barber():
+    global BARBER_CACHE
+    if BARBER_CACHE is not None:
+        return BARBER_CACHE
+    sys.path.insert(0, os.path.join(ROOT, 'cache/save-tools/save-garage/engine'))
+    out = {}
+    try:
+        import barber
+        offer = barber.OFFER['lucia']
+        for kind, slot in BARBER_SLOTS.items():
+            out[slot] = []
+            for o in offer.get(kind, []):
+                if slot == 'hair colour':
+                    rgb = hair_rgb(o['name'])
+                elif slot == 'hair':
+                    h = int(o['id'], 16)
+                    rgb = [84 + h % 46, 66 + (h >> 8) % 40, 62 + (h >> 16) % 44]
+                else:
+                    rgb = [66, 56, 52]
+                out[slot].append({'item': o['id'], 'drawable': o['name'], 'slot': slot,
+                                  'colour_tag': '', 'palette': '', 'rows': [], 'rgb': rgb, 'barber': True})
+    except Exception as e:
+        print('[workbench] barber offer unavailable:', e, flush=True)
+    BARBER_CACHE = out
+    return out
 TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 210], 'grey': [126, 132, 142],
            'brown': [132, 82, 48], 'red': [205, 56, 62], 'olive': [116, 124, 62], 'khaki': [176, 150, 96],
            'yellow': [240, 204, 64], 'orange': [242, 138, 48], 'navy': [32, 48, 98], 'pink': [236, 120, 160],
@@ -67,6 +108,7 @@ def worn_state():
 
 def state_payload():
     cat = load_catalogue()
+    barber = load_barber()
     ver, kits, active = worn_state()
     idx = {}
     for slot, d in cat.items():
@@ -80,8 +122,20 @@ def state_payload():
     for k in active:
         for pe in idx.get(k, []):
             cur.setdefault(pe['slot'], pe['item'])
+    for slot, items in barber.items():
+        ids = {i['item']: i for i in items}
+        for k in kits:
+            if k in ids:
+                cur.setdefault(slot, k)
+                worn.append(ids[k])
+                break
     slots = []
     for s in SLOTS:
+        if s in barber:
+            cur_item = cur.get(s, '')
+            items = sorted(barber[s], key=lambda x: (x['item'] != cur_item, x['drawable'], x['item']))
+            slots.append({'name': s, 'current': cur_item, 'items': items})
+            continue
         if s not in cat:
             continue
         cur_item = cur.get(s, '')
@@ -110,6 +164,10 @@ def start_render():
             r = subprocess.run(args, capture_output=True, text=True)
             if r.returncode != 0:
                 raise RuntimeError((r.stderr or r.stdout).strip()[-300:])
+            fit = subprocess.run([sys.executable, os.path.join(TOOLS, 'preview_fit.py'),
+                                  '--in', PREVIEW, '--out', PREVIEW], capture_output=True, text=True)
+            if fit.returncode != 0:
+                raise RuntimeError((fit.stderr or fit.stdout).strip()[-300:])
             with lock:
                 render_state['preview_ts'] = os.path.getmtime(PREVIEW)
         except Exception as e:
@@ -194,20 +252,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({'ok': False, 'error': 'slot and item required'}, 400)
             ver, kits, active = worn_state()
             cat = load_catalogue()
-            current = ''
-            for pe in cat.get(slot, {}).values():
-                if pe['item'] in active:
-                    current = pe['item']
-                    break
-            args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--item', item]
-            if current and current != item:
-                args += ['--from', current]
-            r = subprocess.run(args + ['--state', 'auto'], capture_output=True, text=True)
-            out = (r.stdout + '\n' + r.stderr).strip()
-            if r.returncode != 0 or 'not in wearstates' in out or 'save_dial failed' in out:
-                r = subprocess.run(args, capture_output=True, text=True)
+            if slot in BARBER_FLAGS:
+                cmd = [sys.executable, os.path.join(TOOLS, 'hair.py'), BARBER_FLAGS[slot], item]
+                r = subprocess.run(cmd, capture_output=True, text=True)
                 out = (r.stdout + '\n' + r.stderr).strip()
-            ok = r.returncode == 0 and 'wrote' in out
+                ok = r.returncode == 0 and 'wrote' in out
+            else:
+                current = ''
+                for pe in cat.get(slot, {}).values():
+                    if pe['item'] in active:
+                        current = pe['item']
+                        break
+                args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--item', item]
+                if current and current != item:
+                    args += ['--from', current]
+                r = subprocess.run(args + ['--state', 'auto'], capture_output=True, text=True)
+                out = (r.stdout + '\n' + r.stderr).strip()
+                if r.returncode != 0 or 'not in wearstates' in out or 'save_dial failed' in out:
+                    r = subprocess.run(args, capture_output=True, text=True)
+                    out = (r.stdout + '\n' + r.stderr).strip()
+                ok = r.returncode == 0 and 'wrote' in out
             if ok:
                 start_render()
             return self.send_json({'ok': ok, 'message': out.splitlines()[-1] if out else ''})
