@@ -14207,3 +14207,29 @@ Next: decode the definition layout (which offset names the drawable/scene hash) 
 a tee look and a hoodie look (the changing entry is the top), and resolve the category names from the
 game's category table (`settings.zmt`). Tool: `tools/bench_arm.sh <label>` runs an arm end to end; the
 overlay must be bound first (recipe in this journal).
+
+### The dump names the worn variation: outfit 36 `0xb0a4a0d9`, not the tee's 238
+
+The definition memory (`mem=`, 0x100 bytes) carries the worn wardrobe **item hashes as u32 LE** (and
+variant guids as u64 LE): mapping them against `ped-parts` gave the worn items of the final state (37
+components, on foot):
+
+| slot | item | drawable |
+|---|---|---|
+| top | `0x7ed8f429` | `hoodiepullover_fr1_004_slim_c_hd_non_full` |
+| bottom | `0x080c9f97` | `pantsleggings_fr1_008_compression_hw_long_full` |
+| feet | `0xdc09f658` | `shoessneakers_fr1_027_mid_fh_full` |
+| hair | `0xc3705dc9` | `player_story000_00_hairponytail_fr1_000_...` |
+| top (bra) | `0x49400ca6` | `brabalcony_fr1_000_regular_ws00_full` |
+| bracelet | `0x6539db49` | `braceletchain_fr1_004_small_ws00_full` |
+| piercing | `0x4f4a1246` | `piercingshoop_fr1_001_ear_c_ws00_full` |
+| body | `0x07d27af3` / `0xc4a50ff5` / `0x1058a252` | feet/hand/bodyhair |
+
+That set is variation kit **`0xb0a4a0d9`** (outfit 36, "pants leggings, hoodie pullover, bra balcony",
+6 of 7 items directly; `brabalcony` comes through nested body kit `0x3a30a5f3`). The earlier "tee"
+look was outfit 238 `0xaf8363` (tshirtcrop_002, pantsjeans_004, sneakers_006). So the game chooses a
+**different variation per load**, which is the baseline nondeterminism — and every dial aimed at outfit
+238's items was editing a variation that was not the one being worn.
+
+From here the dial is testable: read the worn top item from the dump (e.g. `0x7ed8f429` in outfit 36),
+rewrite that item in its kit `67e54cb2` entry, and check the next dump shows the replacement hash.
