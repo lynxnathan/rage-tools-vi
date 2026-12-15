@@ -14022,3 +14022,24 @@ The one tag the working hoodie **lacks** that tee, sweatshirt, pants and (dial 9
 `0x3a57a0fc = 0x6d155a1b`. Next: resolve those tag names from the name registry (or test a tar top item
 that lacks `0x3a57a0fc`), and re-test the sweatshirt dial with `0x3a57a0fc` removed from its tags —
 that separates "replacement needs an item without this tag" from the own-States hunch.
+
+### Dials 12-15: only `0x6d55c601` ever renders as the tee replacement
+
+* dial 12 tees → sweatshirtcrewneck_001 `0x996c190f` (lacks tag `0x3a57a0fc`): frame `210132-rt` tee.
+  Tag hypothesis dead.
+* dial 13 sneakers `0xd205d43a` → boots `0x013863ac` alone: frame `210547-60` sneakers (same look as
+  pristine). Boots replacement fails on its own, not only in combo.
+* dial 14 tee → tshirthenley `0xf4e74838` (own states 2): frame `210926-rt` tee. Own-States hypothesis
+  dead.
+* dial 15 tee → other hoodie `0x1be2fd88` (hoodiezip_002, own states 4): frame `211253-rt` tee. Not
+  "hoodies work".
+* So across 15 dials the only replacement that ever changed the frame is `cce4d608` → `6d55c601`
+  (dial 3 and its repeat dial 11, frames `174050-rt` and `200732-rt`). Everything else — sweatshirts,
+  henley, boots, pants, shorts, jeans, all 72 bottoms, boots combos — comes back as the tee + maroon
+  leggings look.
+* Open question reframed: is the "tee" look the *fallback* and the "hoodie" look the only state where
+  outfit `0xaf8363` actually resolved (with item `6d55c601` accepted), or did dial 3/11 switch the game
+  to a different listed variation ("hoodie pullover, pants leggings, bra balcony" is one such outfit)?
+  Next: compare the hoodie in `174050`/`200732` with `hoodiezip` vs `hoodiepullover` drawables (the
+  garment has short sleeves and a zip-less look), and re-run dial 3 with the bottom AND top set
+  different to see whether 6d55c601 + bottom change both stick or the outfit falls back.
