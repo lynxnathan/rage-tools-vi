@@ -14458,3 +14458,11 @@ save keeps the row`) is the gate used.
 (v1628/0) → run → game's own save v1629 decrypts with `items.classify(...) == ['has']`: the game kept
 the wardrobe row for `008ef27d` (brasports_fr1_006_007). Tool: decrypt newest SARC0015 → items.apply →
 encrypt → save_game_header → write `0`/`1`, with `--dry`.
+
+### Visual confirmation of the dial (benchmark screenshot)
+
+`local/benchmark/20261215-142013-rt/screenshot.png` (the own_item run, loading the v1628 save that
+carries top `0x996c190f` + glasses `0x0e8a9c30`, with leggings `0x080c9f97` and sneakers `0xdc09f658`):
+the frame shows Lucia on foot in the grey crewneck sweatshirt (`0x996c190f`) with dark tights and white
+sneakers — the dialled garment is what the title draws, matching the dump's `33 cat=70d4be6a
+d0=0a22230c 0x996c190f`.
