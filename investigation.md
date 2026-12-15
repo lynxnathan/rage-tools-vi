@@ -14601,3 +14601,27 @@ padding, at file `0x10 + 8*(i+1)`) with the smaller padding (`stored - encoded.l
 in-memory chunk, write the encoded stream padded to `stored`. Fresh copy:
 `ttpdpatch /tmp/peds6.ttpf 0x27656dfbe0443a4b 100 0x7f` → `byte 100 0x07 -> 0x7f in 6 chunk(s); read
 back 0x7f` (chunk 0x1348700 padding 86 -> 77, encoded 435); reopen and read back still 0x7f.
+
+### The palette write loop is proven in the title (first honest loop of the plan)
+
+Tint palettes are textures in `textures.rpf` entry `0x2263010` (`textures.rpf@2263010`,
+`csize 19,149,996`, 4 streams: system 20,960 B + three graphics streams 33,554,432 + 1,507,328 +
+28,672 B; texture data offsets are into the concatenation of the three graphics streams).
+`ped_tint_generic_clean` starts at 33,529,856 (crosses into the second graphics stream);
+`ped_tint_vstation_generic` at 33,267,712 (all in the first). Palettes are the swizzled
+`SW_4KB_S` RGBA8 layout (`swizzle4`), and untiled they equal our PNGs byte for byte.
+
+Test 1 (default-palette garment jeans `bc6fec64`, rows 8,8,23): patching
+`ped_tint_vstation_generic` row 8 to red — the title's own screenshot showed the jeans still
+brown-grey; the item carries a `GarmentPreset` (`7efc5bdc`), so its colour doesn't come from the
+tint rows (the henley `f4e74838`, also with a preset look, likewise stayed its preset colour with
+its palette row 146 green).
+
+Test 2 (explicit-palette garment, bra `efcaa2b1`, palette `ped_tint_vstation_generic` rows 0,25,0):
+copied row 76 (27,185,27 green) into rows 0 and 25 (and zeroed unused rows 248..254 so the zlib
+stream fit the 18,412,913 B room: 18,412,726 B), wrote the stream into `textures.rpf` in the overlay
+upper (`/tmp/gtav-upper/textures.rpf`, file offset `0x2264040`, 18,412,913 B), dialled the top to
+`efcaa2b1` via `save_dial.py`, ran the benchmark once. **The bra renders bright green**
+(`local/benchmark/20261215-175855-rt/screenshot.png`, crop in
+`handoff/palette-loop/bra-green-palette-row0-row25.png`): the title samples the palette texture we
+wrote. Loop: edit the palette texture in `textures.rpf` → swap the copy in → look; proven.

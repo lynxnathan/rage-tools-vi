@@ -26,6 +26,12 @@ already reads, then confirm it in the running title.
   (ripped black jeans `0xbc6fec64`), feet (lace-up boots `0x013863ac`).
 - Body slider kit (`--add-kit 0x2aa94b1d`) loads without error; the dump cannot see it (no component).
 
+### Done — the palette write loop is proven in the title (2026-12-15)
+
+See `investigation.md`: `ped_tint_vstation_generic` rows 0/25 -> green in `textures.rpf@2263010` -> the ba
+`efcaa2b1` renders bright green (`handoff/palette-loop/bra-green-palette-row0-row25.png`); garments
+with a `GarmentPreset`/preset colour keep their preset colour regardless of the tint palette rows.
+
 ### Done — store write (padding) fixed: ttpdpatch reads back in peds_loose.ttpf
 
 ### Next 1 — accessories: hat, mask, glasses (the equipment wheel) — done via worn-record kit row
