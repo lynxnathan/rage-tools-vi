@@ -14425,3 +14425,22 @@ Dial 31: `dial_run.py --add-kit 0x0e8a9c30` (shadeswrap_fr1_006_008, glasses, we
 glasses item id, so glasses are worn from a worn-record kit row on Victory. Dial 30 (top sweatshirt
 `0x996c190f` via `dial_run.py --item 0x996c190f --state auto --from 0x7ed8f429`) also PASSes through
 the same script.
+
+### Controls: model swap and a player-owned look preset (both ignored by the game)
+
+`npc_look.py --model cs_vicki` (save-garage `mmchar.apply`, PlayerPed `e528fe31` `$0x4e97df33`
+`Lucia`→`Vicki`; log written) → game loads, dump `count=38`, ids byte-for-byte the same as the
+dialled Lucia run: the model swap has no effect on the ped on Victory.
+
+`npc_look.py --look story_d5a7889f` (Lucia's own "Face from story look 36": face kits `abc637da`,
+`cd0b9b15` …, hair `a5b42fb1`; `charlooks.apply` log `worn: False, cache: False, records: 3`) → dump
+`count=38`, identical list again, none of its kits present. So on Victory **the PlayerAppearance look
+records are not what the ped is built from**: only the ActiveOutfitSlot record's rows are (clothing,
+glasses all resolve; look-preset face/hair edits never show). The Mandy `count=30` was that look's
+`worn: True`: its 12 `worn` kits replaced the outfit record's clothes and none of those cross-ped
+kits resolve, leaving the player's own defaults.
+
+Consequences for NPC looks: kits written into the worn record resolve only when the kit is one the
+player's own ped wardrobe knows (catalogue clothing, glasses, player cosmetics/hair in the worn
+record). A cross-ped look (Mandy/Vicki face, body) cannot be dialled by writing its kits on Victory
+through `charlooks`/`mmchar`.

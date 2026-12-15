@@ -19,6 +19,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--look', default=None, help='look id from save-garage charlooksdata presets (e.g. mandy, vicki)')
     ap.add_argument('--who', default='lucia', choices=('lucia', 'jason'))
+    ap.add_argument('--model', default=None, help='also swap the ped model (PlayerPed e528fe31) to this name or joaat hex')
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--saves', default=DEFAULT_SAVES)
     ap.add_argument('--dry', action='store_true')
@@ -29,8 +30,8 @@ def main():
             if p['who'] == a.who:
                 print(p['id'], '|', p.get('name'), '|', p.get('about', ''))
         return
-    if not a.look:
-        ap.error('--look is required (or --list)')
+    if not a.look and not a.model:
+        ap.error('--look or --model is required (or --list)')
     dirs = sorted(glob.glob(os.path.join(a.saves, '*', '*', 'SARC0015~*')))
     if not dirs:
         sys.exit('no SARC0015 container under ' + a.saves)
@@ -46,11 +47,21 @@ def main():
     import charlooks, xboxsave
     orig = open(blob, 'rb').read()
     jsav, body, rep = S.decrypt_save(orig)
-    try:
-        out, log = charlooks.apply(jsav, {'experimental': True, a.who: {'preset': a.look}})
-    except Exception as e:
-        sys.exit(f'charlooks.apply failed: {type(e).__name__}: {e}')
-    print('look log:', log if not isinstance(log, list) else log[:3])
+    out = jsav
+    if a.look:
+        try:
+            out, log = charlooks.apply(out, {'experimental': True, a.who: {'preset': a.look}})
+        except Exception as e:
+            sys.exit(f'charlooks.apply failed: {type(e).__name__}: {e}')
+        print('look log:', log if not isinstance(log, list) else log[:3])
+    if a.model:
+        import mmchar, featurelib as fl
+        hx = a.model if re.fullmatch(r'(0x)?[0-9a-fA-F]{8}', a.model) else '%08x' % fl.joaat(a.model)
+        try:
+            out, mlog = mmchar.apply(out, {'experimental': True, 'model': hx})
+        except Exception as e:
+            sys.exit(f'mmchar.apply failed: {type(e).__name__}: {e}')
+        print('model log:', mlog)
     if a.dry:
         return
     sarc, ok = S.encrypt_save(out, orig)
