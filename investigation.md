@@ -14587,3 +14587,17 @@ sixng outfit --parts -> rage-view — no game run.
 now passes it, so the Mandy-look preview renders upright (1100x800, 44,299 tris: tank top, shorts and
 flip-flops, head bald — the barber-style kit `254bc70b` replaced `4f8b73eb` and has no cs_mandy ped-part,
 matching the missing-hair/head problem the game showed).
+
+### Store write fix: the chunk's padding was counted as room (`ttpdpatch` works)
+
+`ttpdpatch` on `peds_loose.ttpf` palette `0x27656dfbe0443a4b` (bytes 100) failed with
+`write did not take at virtual 0x3d40000 (4560 of 16384 bytes differ)`. Cause: `read_virtual` cuts a
+chunk's stored bytes at `next_file - file_offset - padding` (the chunk's zlib stream ends before its
+padding; on chunk `0x1348700` stored 512, padding 86, stream 426), while `write_virtual` compared the
+recompressed stream against the whole stored room (512) and wrote it padded; the readback then cut the
+new stream at 426, truncating zlib and treating the chunk as absent. Fix in `write_virtual`: the room is
+`stored - padding`; if the new stream is longer than that, rewrite the chunk's table word (bits 52+
+padding, at file `0x10 + 8*(i+1)`) with the smaller padding (`stored - encoded.len()`), update the
+in-memory chunk, write the encoded stream padded to `stored`. Fresh copy:
+`ttpdpatch /tmp/peds6.ttpf 0x27656dfbe0443a4b 100 0x7f` → `byte 100 0x07 -> 0x7f in 6 chunk(s); read
+back 0x7f` (chunk 0x1348700 padding 86 -> 77, encoded 435); reopen and read back still 0x7f.

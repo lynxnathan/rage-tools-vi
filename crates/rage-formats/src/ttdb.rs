@@ -75,6 +75,10 @@ pub struct Chunk {
     codec: u8,
     /// Bytes of padding after the chunk's stored data (`b >> 20`).
     padding: u32,
+    /// The raw table word this chunk was read from, and where it sits in the file (0x10 + 8 * i),
+    /// so a write can lower the padding when the recompressed stream is longer.
+    word: u64,
+    word_at: u64,
 }
 
 /// An open store.
@@ -172,6 +176,8 @@ impl Store {
                 virt_offset: ((w >> 30) & 0x3F_FFFF) << 12,
                 codec: ((w >> 26) & 0xF) as u8,
                 padding: (w >> 52) as u32,
+                word: w,
+                word_at: 0x10 + index as u64 * 8,
             });
         }
         // Word 0 names the index as a file offset in 256-byte units.
@@ -409,12 +415,20 @@ impl Store {
             let page_end = chunk.virt_offset + page.len() as u64;
             let (from, to) = (offset.max(chunk.virt_offset), end.min(next_virtual).min(page_end));
             if from >= to {
+                if std::env::var("TTDB_WRITE_DEBUG").is_ok() {
+                    eprintln!("  skip chunk virt {:#x} file {:#x} codec {} padding {} stored {} page {} next_virtual {:#x} (from {:#x} to {:#x})",
+                        chunk.virt_offset, chunk.file_offset, chunk.codec, chunk.padding, stored, page.len(), next_virtual, from, to);
+                }
                 continue;
             }
             let (src_from, src_to) = (from - offset, to - offset);
             let (dst_from, dst_to) = (from - chunk.virt_offset, to - chunk.virt_offset);
             if dst_to > page.len() as u64 || src_to > bytes.len() as u64 {
                 return Err(Error::Short);
+            }
+            if std::env::var("TTDB_WRITE_DEBUG").is_ok() {
+                eprintln!("  edit chunk virt {:#x} file {:#x} codec {} padding {} stored {} page {} compressed {} from {:#x} to {:#x}",
+                    chunk.virt_offset, chunk.file_offset, chunk.codec, chunk.padding, stored, page.len(), compressed, from, to);
             }
             page[dst_from as usize..dst_to as usize].copy_from_slice(&bytes[src_from as usize..src_to as usize]);
             let mut encoded = if compressed {
@@ -430,16 +444,41 @@ impl Store {
             } else {
                 page.clone()
             };
-            if encoded.len() > stored as usize {
+            // The chunk's stored room carries its padding at the end: the reader cuts the stored
+            // stream at `stored - padding`, so the compressed stream has to end inside that. The
+            // padding is a number in the chunk's own table word, so when the new stream is longer
+            // than the old room the word is rewritten with the smaller padding instead of failing.
+            let usable = stored.saturating_sub(u64::from(chunk.padding));
+            let mut new_padding = None;
+            if encoded.len() > usable as usize {
+                let padding = stored.saturating_sub(encoded.len() as u64);
+                if padding > 0xFFF {
+                    return Err(Error::Short);
+                }
                 if std::env::var("TTDB_WRITE_DEBUG").is_ok() {
                     eprintln!(
-                        "  chunk at {:#x}: stored {stored}, page {}, encoded {}, compressed {compressed}",
+                        "  chunk at {:#x}: stored {stored}, padding {} -> {padding}, page {}, encoded {}, compressed {compressed}",
                         chunk.file_offset,
+                        chunk.padding,
                         page.len(),
                         encoded.len()
                     );
                 }
-                return Err(Error::Short);
+                new_padding = Some(padding as u32);
+            }
+            if let Some(padding) = new_padding {
+                let word = (chunk.word & ((1u64 << 52) - 1)) | (u64::from(padding) << 52);
+                handle
+                    .seek(SeekFrom::Start(chunk.word_at))
+                    .map_err(|e| Error::Io(e.to_string()))?;
+                handle
+                    .write_all(&word.to_le_bytes())
+                    .map_err(|e| Error::Io(e.to_string()))?;
+                for c in self.chunks.iter_mut() {
+                    if c.file_offset == chunk.file_offset && c.virt_offset == chunk.virt_offset {
+                        c.padding = padding;
+                    }
+                }
             }
             encoded.resize(stored as usize, 0);
             handle

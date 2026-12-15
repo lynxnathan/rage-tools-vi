@@ -19,7 +19,7 @@ One screen. A session opens here, reads the row that is unfinished, and runs the
 | Facial rig | teeth/tongue/inner mouth parented under `FB_Jaw` and posed in code, not by clips; our seams are there | optional layer, not a blocker for edit-and-write-back | teeth follow the jaw |
 | Pose | rest pose **exact** (0.0 mm over 8,983 vertices); influences byte-identical; local rotations median **1.5°**; the 43-joint 90° is a gate artifact that never reaches a vertex; shape at clip frame 0 p95 **15.97** against the reference's **1.17** | check the composition of animated bones: the per-bone scale and the parent world reused across a level — visible only when a bone is animated, invisible at rest by construction | shape p95 within 1.30 of 1.17 |
 | Viewer | parts composed by depth; render ms and fps from frame one | — | window shows the same frame as the PNG |
-| Writing | store chunk re-encode into existing room, read back exact | write a palette row, swap a copy in, launch | re-read equals written |
+| Writing | `write_virtual` fixed: confined to `stored - padding`, lowers the chunk table padding when the recompressed stream is longer; `ttpdpatch` on `peds_loose.ttpf` palette `0x27656dfbe0443a4b` reads back (`0x07 -> 0x7f`, chunk padding 86 -> 77) | patch a palette row in `textures.rpf` (tint palettes are texture dictionaries there, not in the stores), swap the copy in for one launch, look | re-read equals written and the title draws the new colour |
 
 ## Reading order for a session
 

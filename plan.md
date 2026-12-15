@@ -26,6 +26,8 @@ already reads, then confirm it in the running title.
   (ripped black jeans `0xbc6fec64`), feet (lace-up boots `0x013863ac`).
 - Body slider kit (`--add-kit 0x2aa94b1d`) loads without error; the dump cannot see it (no component).
 
+### Done — store write (padding) fixed: ttpdpatch reads back in peds_loose.ttpf
+
 ### Next 1 — accessories: hat, mask, glasses (the equipment wheel) — done via worn-record kit row
 
 **Outcome (2026-12-15).** `dial_run.py --add-kit 0x0e8a9c30` (glasses, base) → `PASS: item 0x0e8a9c30
