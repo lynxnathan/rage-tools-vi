@@ -87,13 +87,21 @@ def main():
         open(VKEYS, 'w').close()
     # wait for dump with player state
     last = ''
+    prev = None
+    stable = 0
     while time.time() - t0 < a.timeout + 60:
         if os.path.exists(dump):
             lines = open(dump, errors='ignore').read().splitlines()
             if lines and lines[-1].startswith('count='):
                 n = int(lines[-1].split()[0].split('=')[1])
                 last = lines[-1]
-                if n >= 30 or time.time() - t0 > a.timeout:
+                if last == prev:
+                    stable += 2
+                else:
+                    prev = last; stable = 0
+                # the game writes several states while loading and after the look applies: wait until the
+                # line has been the same for 6 s and has the full component count
+                if (stable >= 6 and n >= 28) or time.time() - t0 > a.timeout:
                     break
         time.sleep(2)
     verdict = 'FAIL (no dump)'

@@ -14524,3 +14524,18 @@ top `996c190f` and glasses `0e8a9c30`. So the look records are read; the Mandy l
 preset failed because of the kits they put there (cross-ped kits / that mix), not because look records
 are ignored. New tool: `tools/hair.py` (`--style`, `--colour`, `--list`, names from `barber.OFFER`) and
 `modtool hair`.
+
+### Correction 2: the NPC look works — the dump was read before it settled
+
+`npc_look.py --look mandy` on v1631 + `run_dump.py` (waiting until the dump line stays the same 6 s
+and count ≥ 28): `count=37` with Mandy's look kits (`7733f39e`, `bdee046e`, `a28df068`, `14e0819e`,
+`c6d57c1b`, `63cb7182`, `e50b1137`, …hair colour `18661102`) — the cross-ped Mandy look DOES resolve
+in the ped. Earlier reads saw the first dump line after load (`count=30` before the look is applied,
+with the player's own pieces) and concluded the look was ignored. The dump writes several states while
+the game loads and applies the look (e.g. 30 → 29 → 28, or 30 → 37); `dial_run.py` and `run_dump.py`
+now wait for the line to be unchanged for 6 s with count ≥ 28 before judging.
+
+Face-only story preset (`story_d5a7889f`, parts ['face']) settled at `count=28` with `abc637da`,
+`cd0b9b15`, `6d...` (its face kits) plus our hair (`04978c49`/`09002d44`), top `996c190f` and glasses
+`0e8a9c30` — also works. The earlier "look records ignored" and "Mandy falls back" findings were
+measurement artifacts and are withdrawn.

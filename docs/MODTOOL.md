@@ -33,10 +33,13 @@ game and unmounts.
   `--state auto` takes the first state from save-garage `wearstates.py`; state words (`base`,
   `hooddown`, `hoodup`, …) are in `docs/outfit-notes.md` of save-garage.
 - The ped is built from the ActiveOutfitSlot record's rows plus the PlayerAppearance look records:
-  `barber.apply` (hairstyle + colour, via `tools/hair.py` / `modtool hair`) changes the dump's hair ids
-  and the game keeps them in its own next save. The save-garage **charlooks presets** (Mandy, story
-  face) and a PlayerPed `model` save value do not show in the dump: cross-ped look kits fall back to
-  the player's own pieces, and the story face preset's kit mix is not accepted either.
+  `barber.apply` (`tools/hair.py` / `modtool hair`) changes the dump's hair ids and the game keeps them
+  in its own next save; **charlooks presets work too** (`tools/npc_look.py --look mandy`: dump settles
+  at `count=37` with Mandy's look kits, `story_d5a7889f` face at `count=28`). The dump writes several
+  states while loading and applying the look (30 → 29 → 28 or 30 → 37) — judge only after it has
+  stayed the same for a few seconds (`dial_run.py` and `run_dump.py` do).
+- A PlayerPed `model` save value (`mmchar`) had no effect in the earlier spot check; the working model
+  swap is the native `CHANGE_PLAYER_PED` (ViceHook).
 - When a **saved outfit** is active the game re-applies `0x9DC7A0B3` over `0x9D26590D`
   (radicle fursuit commit): write both records and point `ActiveOutfitSlot`/`PreferredActiveOutfitSlot`
   at the saved slot. `save_dial.py` mirrors into `0x9d26590d` when the active record is another slot.

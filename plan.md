@@ -43,7 +43,7 @@ there and in the outfit entry's `$0xcabbe057` wearable list, save, run.
 **Falsifier.** If the wheel row changes but no component appears, the hat is applied through
 `$0xcabbe057` only or a separate list — read that path next.
 
-### Next 2 — NPC looks (dress the worn character as an NPC) — tried, kits do not resolve in Victory
+### Next 2 — NPC looks — works (earlier negative was a premature dump read)
 
 **Outcome (2026-12-15).** `tools/npc_look.py` (`charlooks.apply`, preset `mandy`) wrote the look
 records and the 12 `worn` kits into the ActiveOutfitSlot record and the cache; the game loads, but
