@@ -39,6 +39,7 @@ def main():
     ap.add_argument('--who', default='lucia', choices=('lucia', 'jason'), help='character for --state auto')
     ap.add_argument('--from', dest='src', default=None, help='only replace the row carrying this item (hex)')
     ap.add_argument('--saves', default=DEFAULT_SAVES)
+    ap.add_argument('--add-kit', dest='add', default=None, help='also add a kit row (body slider kit, hex) at the end of the worn record')
     ap.add_argument('--dry', action='store_true')
     a = ap.parse_args()
     item = a.item.lower().removeprefix('0x')
@@ -90,17 +91,29 @@ def main():
         key = body[k + len('"$key":"0x'):k + len('"$key":"0x') + 8].lower() if k >= 0 else ''
         if key in active:
             cand.append(x)
+            globals()['_lastkey'] = key
     if not cand:
         sys.exit('no worn-kit row in the ActiveOutfitSlot record' + (f' with item {src}' if src else '') + f' ({len(rows)} rows total, active {sorted(active)})')
     if len(cand) > 1:
         sys.exit(f'{len(cand)} rows in the worn record match' + ('' if src is None else f' item {src}'))
     m = cand[0]
+    key_used = globals().get('_lastkey','')
     old_state = m.group(2).lower()
     new = f'{{"$0x65121749":{{"$data":"0x{item}"}},"$0x3eaddcd7":{{"$data":"0x{state or old_state}"}}}}'
     print(f'row at {m.start()}: item 0x{m.group(1)} state 0x{old_state} -> item 0x{item} state 0x{state or old_state}')
+    body = body[:m.start()] + new + body[m.end():]
+    if a.add:
+        # append the kit row after the last row of the worn record (the ActiveOutfitSlot record)
+        k = body.find('"$key":"0x' + key_used + '"')
+        end = body.find('],"$0x890aca98"', k)
+        if k < 0 or end < 0:
+            sys.exit('cannot find the worn record end for --add-kit')
+        row = f',{{"$0x65121749":{{"$data":"0x{a.add.lower().removeprefix("0x")}"}},"$0x3eaddcd7":{{"$data":"0x{STATES["base"]}"}}}}'
+        body = body[:end] + row + body[end:]
+        print(f'add kit 0x{a.add} (state base) at {end}')
     if a.dry:
         return
-    open(js, 'w', encoding='utf-8').write(body[:m.start()] + new + body[m.end():])
+    open(js, 'w', encoding='utf-8').write(body)
 
     newblob = os.path.join(tmp, 'new0')
     r = subprocess.run([sys.executable, SAVETOOL, 'encrypt', js, blob, newblob], capture_output=True, text=True)

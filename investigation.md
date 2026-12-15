@@ -14378,3 +14378,11 @@ with state `44e21c90`; not in wearstates so `base` given) → dump `count=38`, b
 `44e21c90`) → dump `count=38`: bottom `0xbc6fec64`, top `0x6d55c601`, feet
 `34 cat=777ec6ef d0=945771ca 0x013863ac`. Dials 22, 25, 27, 28 cover top (sweatshirt, hoodiezip),
 bottom and feet, all dump-verified.
+
+### Dial 29: body slider kit added (dump cannot see it)
+
+`save_dial.py --add-kit <hex>` appends a kit row at the end of the ActiveOutfitSlot record (state
+`base`). Added `0x2aa94b1d` (save-garage bodysliders: layer `c3f0ff7d` "Butt: shape", amount 1.0) to
+the worn record with top `0x6d55c601`: game loads, dump `count=38` unchanged — top/bottom/feet same,
+no component for the slider kit. The dump reads MetaPed components; body-shape kits only change
+geometry/skinning, so the dump is not a gate for sliders (save-garage tested them on PS5).
