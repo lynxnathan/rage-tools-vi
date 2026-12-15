@@ -14812,3 +14812,10 @@ runs `save_dial.py --add-kit <item>` when the slot has no current item. Test: `P
 {"slot":"hat","item":"78b79ccd"}` -> ok, wrote `v1625/0` (430,608 B) + `v1625/1`, active kits became
 `080c9f97 7ed8f429 dc09f658 6539db49 4f4a1246 78b79ccd` (hatcaparmy added), preview re-rendered;
 save restored from `/tmp/saves-wb-test3`. Server stopped.
+
+### Workbench slot groups: glasses and necklace populated
+
+The ped-parts catalogue names eyewear under `shades*`/`specs*`/`gogglestactical` and pendants under
+`neck`; `workbench.py` groups them into `glasses` (22 items) and `necklace` (3), so the workbench now
+serves all 14 slots: top 87, outer 9, bottom 72, feet 45, glasses 22, hat 19, bag 1, bracelet 3,
+watch 3, necklace 3, hair 137, hair colour 53, brows 3, lashes 4.

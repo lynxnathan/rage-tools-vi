@@ -74,6 +74,10 @@ def load_catalogue():
     out = {}
     for part in pj['parts']:
         slot = part.get('slot', '?')
+        if slot.startswith(('shades', 'specs')) or slot == 'gogglestactical':
+            slot = 'glasses'
+        elif slot == 'neck':
+            slot = 'necklace'
         for v in part.get('variants', []):
             item = v['item']
             t = v.get('tint') or {}
