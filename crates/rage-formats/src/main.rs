@@ -611,6 +611,16 @@ fn main() {
             let mut faces = String::new();
             let mut parts: Vec<String> = Vec::new();
             let mut total = (0usize, 0usize);
+            if let Ok(path) = std::env::var("RAGE_SCENE_PALETTE") {
+                if let Ok(mut f) = std::fs::File::create(path) {
+                    use std::io::Write;
+                    for part in &walk.parts {
+                        for hash in &part.palette {
+                            let _ = writeln!(f, "{hash:08x}");
+                        }
+                    }
+                }
+            }
             for part in &walk.parts {
                 let mesh = &part.mesh;
                 let mut part_vertices = String::new();
