@@ -14680,3 +14680,17 @@ their four weight bytes not summing to 255 (worst off by 95) though eight-influe
 exists; rest edges 1.000 exactly, posed edges median 2.104/p95 19.0 — the influence bytes or their
 joint pairing for this drawable are the next thing to check (`joints`/`weights` slots 8/9 & 6/7).
 `RAGE_QUAT_W_DEFAULT` changes nothing on this clip.
+
+### Hand weights: the remaining tear after joints match
+
+Reference hand skinned at t=0 via `sixng outfit player_story000_00 --parts hand_fr1_000_nude_cull
+--clip .../breakout_quick_backleft -o /tmp/ref-hand.glb` + `tools/glb_skin.py` (10,440 v, 13,534 tri;
+the reference export includes more geometry/lods than our 5,821 v LOD0, bbox 0.583 x 0.506 x 0.622 vs
+ours 1.173 x 0.384 x 0.548 — ours spans both hands, so vertex-by-vertex needs splitting by hand/geometry).
+Our hand LOD0 mesh sections: weights 6/7 (0x26), joints 8/9 (0x25); 3,516 of 5,821 first-four weight
+sums differ from 255 (worst off by 95), and for worst vertex 1256 the two four-byte weight sets sum to
+247 and 284; `skin_with` normalises by the total. Rest edges 1.000 exactly and joints/rotations match
+the reference (0.0 mm median, 0.11°), so the suspicion is the influence byte interpretation or
+joint/weight pairing for this drawable (u8 vs u32 indices, two weight sections not both normalised, or
+a wrong slot read). Next: print one vertex's raw weight/joint sections from the blob and compare with
+SixNG's exported skin.
