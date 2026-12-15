@@ -14248,3 +14248,12 @@ MetaPed definitions; the outfit the game selected is outfit 36, but its items co
 — the outfit-collection PSO (`11cfbf000`, map `78262a67`, `a5ea6310` variation entries) or the
 inventory/save are the remaining candidates. Next probe: rewrite the same top in the outfit-collection
 PSO or find where `0x7ed8f429` is named to the game.
+
+### Harness proven: the game reads the overlayed pack
+
+After dial 17's negative, the edit loop itself was tested: the first 64 bytes of `/tmp/gtav-upper/packs.rpf`
+were zeroed (lower untouched), the overlay mounted and the game launched — it died at startup (Wine
+exit 3, Breakpad minidump in `local/benchmark/20261215-023527-rt`). Bytes restored, `cmp -n 64`
+exact. So the running game does read `/mnt/nvme/gta6-source/packs.rpf` through the overlay; dial
+negatives are real negatives, not a harness miss. Dial 17's conclusion stands: the game does not dress
+the player from `67e54cb2` in `63b7010`.
