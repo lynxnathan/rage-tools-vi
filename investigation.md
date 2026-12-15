@@ -14371,3 +14371,10 @@ save's `$0x6a7e136d` (ActiveOutfitSlot) `$data` is the `$key` of the worn outfit
 Dial 27: `--item 0xbc6fec64 --state base --from 0x080c9f97` (ripped black jeans, doc PS5-tested
 with state `44e21c90`; not in wearstates so `base` given) → dump `count=38`, bottom
 `32 cat=1d4c528a d0=00000000 0xbc6fec64`, top still `0x6d55c601`.
+
+### Dial 28: feet
+
+`--item 0x013863ac --state base --from 0xdc09f658` (Lucia's lace-up boots, doc PS5-tested with
+`44e21c90`) → dump `count=38`: bottom `0xbc6fec64`, top `0x6d55c601`, feet
+`34 cat=777ec6ef d0=945771ca 0x013863ac`. Dials 22, 25, 27, 28 cover top (sweatshirt, hoodiezip),
+bottom and feet, all dump-verified.
