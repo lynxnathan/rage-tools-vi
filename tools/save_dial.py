@@ -171,6 +171,16 @@ def main():
     else:
         m = None
         key_used = globals().get('_lastkey','')
+    # when a saved outfit is worn (ActiveOutfitSlot != 0x9d26590d) the game re-applies it over the current-
+    # appearance record 0x9d26590d (fursuit commit): mirror the same change there as well
+    if item and key_used != '9d26590d':
+        cur = body.find('"$key":"0x9d26590d"', pstart)
+        if 0 <= cur < pend:
+            rend = body.find('],"$0x890aca98"', cur)
+            oldrow = f'{{"$0x65121749":{{"$data":"0x{m.group(1).lower()}"}},"$0x3eaddcd7":{{"$data":"0x{old_state}"}}}}'
+            if oldrow in body[cur:rend]:
+                body = body[:cur] + body[cur:rend].replace(oldrow, new, 1) + body[rend:]
+                print('mirrored the row into the 0x9d26590d current-appearance record')
     if a.add:
         addkit = a.add.lower().removeprefix('0x')
         # the row's own record: from the nearest "$key" before the row to its list end
@@ -185,6 +195,13 @@ def main():
             row = f',{{"$0x65121749":{{"$data":"0x{addkit}"}},"$0x3eaddcd7":{{"$data":"0x{STATES["base"]}"}}}}'
             body = body[:end] + row + body[end:]
             print(f'add kit 0x{addkit} (state base) at {end}')
+            if key_used != '9d26590d':
+                cur = body.find('"$key":"0x9d26590d"', pstart)
+                if 0 <= cur < pend:
+                    cend = body.find('],"$0x890aca98"', cur)
+                    if cend > 0 and '"$0x65121749":{"$data":"0x' + addkit + '"}' not in body[cur:cend]:
+                        body = body[:cend] + row + body[cend:]
+                        print('mirrored the kit into the 0x9d26590d current-appearance record')
     if a.dry:
         return
     open(js, 'w', encoding='utf-8').write(body)

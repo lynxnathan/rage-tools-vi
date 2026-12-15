@@ -14485,3 +14485,8 @@ d0=0a22230c 0x996c190f`.
   to the own character before an autosave. That matches our `mmchar` save `model` swap being ignored:
   the title changes the ped only through that native, not through the save's PlayerPed number.
   (Other community routes: Sweet-Victory/protagonist-swap-mod, hadobedo/PedSwitcher, Kerosene.)
+
+`save_dial.py` now mirrors an edit/add into the `0x9d26590d` current-appearance record when the
+ActiveOutfitSlot is another slot (a saved outfit): the game re-applies the active saved outfit over
+`0x9d26590d` (radicle fursuit commit), so the piece has to be in both. Current save's pointers are
+`0x9d26590d`/`0x9d26590d` and `0x9dc7a0b3` is empty, so the mirror path is untested live yet.
