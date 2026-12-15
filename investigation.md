@@ -14109,3 +14109,14 @@ dial failures is therefore which outfit hash the player is actually wearing (the
 The cleanest next measurement is a Victory diagnostics log of the live MetaPed components on the player
 (definition + category per entry) with and without a dial, so the worn item is read from the game rather
 than inferred from a screenshot.
+
+### Save chunks are ASAV, not greppable for the worn items
+
+`local/data/7952987A/saves/0009000000000001/.../` holds `SARC*`, `Player~…`, `Settings…` folders with
+`vNN/0` + `vNN/1` chunks. `vNN/0` begins `ASAV 02 000000 …` and carries raw binary; `vNN/1` is 296 bytes
+(index/footer shape: `06000000 dc070000 <checksum>`). No zstd/lz4/gzip/zlib magic anywhere; none of the
+406 `ped-parts` item hashes (`u32`) or 303 variant guids (`u64`) appear in the bytes. So the worn items
+are not stored as the hashes we know, and naming them through the save would need its own RE pass.
+
+Parked: the dial row waits on a decision between building `diag/geometry-log` in VIctory-xmem and
+reading the live MetaPed components there.
