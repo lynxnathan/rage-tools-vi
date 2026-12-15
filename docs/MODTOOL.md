@@ -47,6 +47,15 @@ palette swatch, ⏎ writes the choice to the newest save (`save_dial.py`), `p` r
 `/tmp/modtool-ui-preview.png` (`save_view.py`), `v` opens the viewer window on it, `q` quits. `--dump`
 prints the slots and counts without a terminal.
 
+## Save look preview (`tools/save_view.py`)
+
+`save_view.py --out pic.png [--window]` renders the save's worn look + look records in `apps/rage-view`:
+SixNG `outfit --parts ... --obj --tex png` exports the parts; materials whose `map_Kd` is a
+`*_g_tint_<palette>_<row>.png` mask are passed to the viewer as mask + palette name + rows (from the
+worn item's `tint` in `ped-parts`), so the viewer bakes them and the window's `1`-`3`, `[` `]`, `P`/`p`
+stepping recolours those garments live; fabric/preset materials pass their baked texture. `s` writes the
+palette/rows back into the scene TSV.
+
 ## Viewer window keys
 
 `apps/rage-view` (PNG or `--window`): drag orbits, wheel zooms, `1`-`3` pick a tint layer, `[` `]` step

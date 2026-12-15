@@ -63,14 +63,28 @@ def main():
     pj = json.load(open(a.parts))
     pj = pj.get('set', pj)
     idx = {}
+    drawable_tint = {}
     for part in pj['parts']:
         for v in part.get('variants', []):
             idx[v['item']] = part['drawable']
+            t = v.get('tint') or {}
+            if t.get('palette_name') and t.get('rows'):
+                drawable_tint.setdefault(part['drawable'], (t['palette_name'], t['rows']))
     drawables = []
+    kit_tint = {}
     for k in kits:
         d = idx.get(k)
         if d and d not in drawables:
             drawables.append(d)
+        if d:
+            pj_parts = pj['parts']
+            for part in pj_parts:
+                if part['drawable'] != d: continue
+                for v in part.get('variants', []):
+                    if v['item'] == k:
+                        t = v.get('tint') or {}
+                        if t.get('palette_name') and t.get('rows'):
+                            kit_tint[d] = (t['palette_name'], t['rows'])
         elif not d:
             print(f'kit {k}: not in ped-parts')
     print(f'v{ver}: {len(kits)} kits -> {len(drawables)} drawables')
@@ -114,21 +128,27 @@ def main():
             for t in VT: f.write('vt ' + t + '\n')
             for n in VN: f.write('vn ' + n + '\n')
             for fc in faces: f.write('f ' + fc + '\n')
-        albedo = ''; normal = ''
+        albedo = ''; normal = ''; palette = ''; rows = ''
         kd = m.get('map_Kd') or m.get('Kd', '').strip()
+        # the material name starts with the drawable name: find its tint (palette name + rows)
+        drawable_here = next((d for d in drawables if mtl.startswith(d)), None)
+        is_mask = '_g_tint_' in (kd or '')
         if kd:
             png = os.path.join(os.path.dirname(obj_path), kd) if not os.path.isabs(kd) else kd
             if os.path.exists(png):
                 albedo = png_to_raw(png, os.path.join(work, f'part{i}-albedo.raw'))
+                if is_mask and drawable_here in kit_tint:
+                    palette, rws = kit_tint[drawable_here]
+                    rows = f'{rws[0]},{rws[1]},{rws[2]}'
         bump = m.get('map_Bump', '')
         if bump:
             png = os.path.join(os.path.dirname(obj_path), bump) if not os.path.isabs(bump) else bump
             if os.path.exists(png):
                 normal = png_to_raw(png, os.path.join(work, f'part{i}-normal.raw'))
-        lines.append('\t'.join([obj_out, albedo, normal, '', '', '0']))
+        lines.append('\t'.join([obj_out, albedo, normal, palette, rows, '0']))
     scene = os.path.join(work, 'scene.tsv')
     open(scene, 'w').write('\n'.join(lines) + '\n')
-    args = [VIEWER, '--scene', scene, '--y-up', '--size', a.size, '--out', a.out]
+    args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', os.path.join(ROOT, 'handoff/tint/palettes'), '--size', a.size, '--out', a.out]
     if a.window: args.append('--window')
     r = subprocess.run(args, capture_output=True, text=True)
     print((r.stdout or r.stderr).strip())

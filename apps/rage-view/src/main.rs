@@ -513,7 +513,7 @@ fn main() {
                 std::process::exit(1);
             }
         };
-        let mut parts: Vec<(Vec<Corner>, Paint)> = Vec::new();
+        let mut parts: Vec<(Vec<Corner>, Paint, Option<rage_view::tint::Tint>)> = Vec::new();
         for (number, line) in listing.lines().enumerate() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -551,29 +551,23 @@ fn main() {
                     Some([f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0])
                 });
             let palette = if flat.is_some() { None } else { palette };
-            let texture = match (palette, rows) {
-                (Some(palette), Some(rows)) => albedo.and_then(|mask| {
-                    let catalog = palette_catalog(&palette_dir, &Some(palette.to_string()));
-                    palette_image(palette, &catalog)
-                        .map(|(_, palette)| rage_view::tint::bake(&mask, &palette, rows))
-                }),
-                _ => albedo,
-            };
-            parts.push((corners, Paint { tint: flat.unwrap_or([0.72, 0.72, 0.74]), texture, normal }));
+            let tint = tint_of(albedo.clone(), &palette.map(str::to_string), rows, &palette_dir);
+            let texture = tint.as_ref().map(|t| t.baked()).or(albedo);
+            parts.push((corners, Paint { tint: flat.unwrap_or([0.72, 0.72, 0.74]), texture, normal }, tint));
         }
         if parts.is_empty() {
             eprintln!("rage-view: {path} lists no parts");
             std::process::exit(1);
         }
-        let all: Vec<Corner> = parts.iter().flat_map(|(corners, _)| corners.iter().copied()).collect();
+        let all: Vec<Corner> = parts.iter().flat_map(|(corners, _, _)| corners.iter().copied()).collect();
         let yaw = look.yaw.unwrap_or(0.6);
         let pitch = look.pitch.unwrap_or(0.22);
         let mut camera = frame(&all, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);
         let (width, height) = look.size;
-        let vertices: usize = parts.iter().map(|(corners, _)| corners.len()).sum();
-        let textured = parts.iter().filter(|(_, paint)| paint.texture.is_some()).count();
-        let shaded = parts.iter().filter(|(_, paint)| paint.normal.is_some()).count();
+        let vertices: usize = parts.iter().map(|(corners, _, _)| corners.len()).sum();
+        let textured = parts.iter().filter(|(_, paint, _)| paint.texture.is_some()).count();
+        let shaded = parts.iter().filter(|(_, paint, _)| paint.normal.is_some()).count();
         println!(
             "rage-view: {} parts, {} vertices, {} with albedo, {} with a normal map",
             parts.len(),
@@ -581,7 +575,8 @@ fn main() {
             textured,
             shaded
         );
-        let composed = render_many(&parts, camera, width, height, 2);
+        let draw_parts: Vec<(Vec<Corner>, Paint)> = parts.iter().map(|(corners, paint, _)| (corners.clone(), paint.clone())).collect();
+        let composed = render_many(&draw_parts, camera, width, height, 2);
         match write_png(&look.out, &composed.image) {
             Ok(()) => println!(
                 "rage-view: {} parts -> {} ({} triangles, {} pixels)",
@@ -596,10 +591,10 @@ fn main() {
             // The window shows the same parts, re-composed on every orbit.
             let window_parts: Vec<rage_view::window::Part> = parts
                 .iter()
-                .map(|(corners, paint)| rage_view::window::Part {
+                .map(|(corners, paint, tint)| rage_view::window::Part {
                     corners: corners.clone(),
                     paint: paint.clone(),
-                    tint: None,
+                    tint: tint.clone(),
                 })
                 .collect();
             if let Err(error) = rage_view::window::show_parts_scene(window_parts, camera, "scene", Some(path.clone())) {
