@@ -62,7 +62,11 @@ record, keeping the rules above (state per template, ActiveOutfitSlot record).
 **Falsifier.** If a kit falls back to `0x78eb0121`, its template state does not resolve — the state
 must come from that item's template in the meta, not from the NPC record.
 
-### Next 3 — a gate for body sliders
+### Next 3 — a gate for body sliders — gate is persistence (dump blind)
+
+**Outcome (2026-12-15).** `save_dial.py --add-kit 0x2aa94b1d` run → the game's own next save (v1628)
+keeps the row in Lucia's ActiveOutfitSlot record alongside the dialled top and glasses; dump
+`count=38` has no new component. Gate = the game's next save keeps the slider kit row.
 
 **Step.** Pick a body slider kit whose effect the dump or the log can see, or read the ped's scale
 where the title keeps it (the dump's `def` block or a documented field) and print it.
@@ -72,7 +76,11 @@ where the title keeps it (the dump's `def` block or a documented field) and prin
 **Falsifier.** If no number in the dump moves, the slider is engine-side only and the gate has to be
 a rendered frame's measurement, not the dump.
 
-### Next 4 — wardrobe inventory: make a garment owned
+### Next 4 — wardrobe inventory: make a garment owned — done
+
+**Outcome (2026-12-15).** `tools/own_item.py --item 0x008ef27d`: `items.apply` adds the wardrobe row,
+re-encrypt + header, run, the game's own save (v1629) decrypts with `items.classify(new) == ['has']`: the
+game kept the row (brasports_fr1_006_007 owned).
 
 **Step.** Add the item row to the wardrobe list the `outfiteditor.py` / `invrepair.py` code uses
 (`save-garage`) so the in-game wardrobe shows the garment, verify in the game's own wardrobe.

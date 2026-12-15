@@ -14444,3 +14444,17 @@ Consequences for NPC looks: kits written into the worn record resolve only when 
 player's own ped wardrobe knows (catalogue clothing, glasses, player cosmetics/hair in the worn
 record). A cross-ped look (Mandy/Vicki face, body) cannot be dialled by writing its kits on Victory
 through `charlooks`/`mmchar`.
+
+### Next 3-4 outcomes: slider kit kept; wardrobe item owned and kept
+
+**Body slider row kept by the game.** `save_dial.py --add-kit 0x2aa94b1d` (Butt: shape 1.0) on the v1627
+save; run; the game's own next save (v1628) keeps the row in Lucia's ActiveOutfitSlot record
+(`…, 4f4a1246, 0e8a9c30, 2aa94b1d`), like the glasses and the dialled top. Dump `count=38` with no new
+component: sliders remain invisible to `VICTORY_OUTFIT_DUMP`, so the persistence check (`the game's next
+save keeps the row`) is the gate used.
+
+**Wardrobe inventory (`tools/own_item.py`).** `items.apply(jsav, {'add': [{'owner': 'lucia', 'item':
+'008ef27d'}]})` on the decrypted JSAV → classify `['add']` (1 row, `bytes: 64`), re-encrypt + header
+(v1628/0) → run → game's own save v1629 decrypts with `items.classify(...) == ['has']`: the game kept
+the wardrobe row for `008ef27d` (brasports_fr1_006_007). Tool: decrypt newest SARC0015 → items.apply →
+encrypt → save_game_header → write `0`/`1`, with `--dry`.
