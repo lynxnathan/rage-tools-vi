@@ -14539,3 +14539,7 @@ Face-only story preset (`story_d5a7889f`, parts ['face']) settled at `count=28` 
 `cd0b9b15`, `6d...` (its face kits) plus our hair (`04978c49`/`09002d44`), top `996c190f` and glasses
 `0e8a9c30` — also works. The earlier "look records ignored" and "Mandy falls back" findings were
 measurement artifacts and are withdrawn.
+
+Re-checked the save `PlayerPed` model swap with a settled read: `npc_look.py --model cs_vicki` on
+v1631 (which already carries the Mandy look) → `count=37`, byte-identical Mandy-look ids: the save
+`model` value still does nothing, as ViceHook's `player-model.md` says (only `CHANGE_PLAYER_PED`).
