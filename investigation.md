@@ -14543,3 +14543,7 @@ measurement artifacts and are withdrawn.
 Re-checked the save `PlayerPed` model swap with a settled read: `npc_look.py --model cs_vicki` on
 v1631 (which already carries the Mandy look) → `count=37`, byte-identical Mandy-look ids: the save
 `model` value still does nothing, as ViceHook's `player-model.md` says (only `CHANGE_PLAYER_PED`).
+
+`tools/hair.py` also takes `--brows`, `--lashes`, `--beard`, `--beard-colour` (barber kinds). On the
+save that already wears the Mandy look, a brows/lashes pick returns the save byte-identical (the
+barber plan skips looks whose brows/lashes aren't one of its own kits); on a stock save it writes them.

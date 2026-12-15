@@ -31,6 +31,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--style', default=None)
     ap.add_argument('--colour', default=None)
+    ap.add_argument('--brows', default=None)
+    ap.add_argument('--lashes', default=None)
+    ap.add_argument('--beard', default=None)
+    ap.add_argument('--beard-colour', dest='beard_colour', default=None)
     ap.add_argument('--who', default='lucia', choices=('lucia', 'jason'))
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--saves', default=DEFAULT_SAVES)
@@ -39,16 +43,19 @@ def main():
     import barber
     offer = barber.OFFER
     if a.list:
-        for kind in ('style', 'colour', 'brows', 'lashes', 'beard'):
+        for kind in ('style', 'colour', 'brows', 'lashes', 'beard', 'beard_colour'):
             if kind in offer[a.who]:
                 for o in offer[a.who][kind]:
                     print(f"{kind:7s} {o['id']} {o['name']}")
         return
-    if not a.style and not a.colour:
-        ap.error('--style and/or --colour (or --list)')
-    pick = {}
-    if a.style: pick['style'] = resolve('style', a.style, a.who, offer)
-    if a.colour: pick['colour'] = resolve('colour', a.colour, a.who, offer)
+    picks = {'style': a.style, 'colour': a.colour, 'brows': a.brows, 'lashes': a.lashes, 'beard': a.beard, 'beard_colour': a.beard_colour}
+    picks = {k: v for k, v in picks.items() if v}
+    if not picks:
+        ap.error('--style/--colour/--brows/--lashes/--beard/--beard-colour (or --list)')
+    pick = {k: resolve(k, v, a.who, offer) for k, v in picks.items() if k in offer[a.who]}
+    if not pick: sys.exit('no such option for ' + a.who)
+    for k in picks:
+        if k not in pick: sys.exit(f'--{k} is not offered for {a.who}')
     dirs = sorted(glob.glob(os.path.join(a.saves, '*', '*', 'SARC0015~*')))
     vers = [(int(re.search(r'/v(\d+)$', d).group(1)), d) for d in glob.glob(os.path.join(dirs[0], 'v*')) if os.path.isfile(os.path.join(d, '0'))]
     ver, vdir = max(vers)
