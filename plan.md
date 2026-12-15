@@ -3,6 +3,21 @@
 Live check/todo list. Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
 
+## The UI (the workbench window) — not there yet
+
+The project's surface is `apps/rage-view`: it draws a mesh / a scene TSV, orbits, composes parts by
+depth, steps tint palettes and rows (`1`-`3`, `[` `]` `{` `}` `P`/`p`, `r`, `F1` stats), and writes
+PNGs. That is still a **viewer**, not the workbench: there is no wardrobe/look picker, no colour
+choice that writes back, and no way to see the save's worn outfit in the window (the `look_view.py` /
+sixng route renders a merged, untextured OBJ to a PNG).
+
+Next (UI slice 1): `rage-view --save` opens the current save's worn look as a scene — one part per
+worn kit, each with its drawable, tint mask and palette baked from the kit's item (palette + rows,
+GarmentPreset) — so the window shows what the title draws. Gate: the window frame matches the
+benchmark screenshot of the same save (clothing, colour) and a PNG frame is written beside it.
+Then slice 2: keys cycle garment / colour per slot, and `s` writes the choice back with
+`tools/save_dial.py` (then `dial_run.py` to confirm in the title).
+
 ## Now (2026-12-15) — dials on characters: the mod tool
 
 The active product is the loop: change what the title draws for a character by rewriting data it
