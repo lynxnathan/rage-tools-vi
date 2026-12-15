@@ -14331,3 +14331,13 @@ components):
 **The worn top is the sweatshirt.** The loop is: decrypt `SARC0015` → edit the kit row
 (item + a state of that item's template) → encrypt with the original as template → write `1` from
 `save_game_header(new_data)` → newest `v<N>` folder → run → `VICTORY_OUTFIT_DUMP` confirms.
+
+### Dial 23: `tools/save_dial.py` round trip
+
+`tools/save_dial.py --item <hex> --state <hex> [--from <hex>] [--dry]` wraps the loop: newest
+`SARC0015~*/v<N>/`, `gta6_save_tool.py decrypt`, replace the worn kit row
+(`$0x65121749` item, `$0x3eaddcd7` state), `gta6_save_tool.py encrypt` with the original as template,
+`save-garage`'s `xboxsave.save_game_header(new)` as `1`, write both into `v<N>`. Dry run located the
+sweatshirt row; real run put the hoodie back (`0x7ed8f429` + state `0x9ed83011`, `v1626/0` 430,576 B,
+`1` 296 B) and the dump after the run shows `33 cat=70d4be6a d0=6b707daa 0x7ed8f429`. Round trip
+sweatshirt ↔ hoodie both dump-verified.

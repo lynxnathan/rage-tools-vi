@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Change the worn top in the newest SARC0015 (autosave) of a VIctory save.
+
+    python3 tools/save_dial.py --item 0x996c190f --state 0x44e21c90 [--from 0x7ed8f429]
+        [--saves DIR] [--dry]
+
+Steps (all community tools, nothing reimplemented):
+  1. newest SARC0015~*/v<N>/ folder is the live autosave
+  2. GTA-6-Save-decrypt/gta6_save_tool.py decrypt  -> JSAV JSON
+  3. edit the worn kit's row: $0x65121749 (item) / $0x3eaddcd7 (state)
+  4. gta6_save_tool.py encrypt body original new
+  5. save-garage xboxsave.save_game_header(new) -> the 296-byte "Save Game Header" (file 1)
+  6. write 0 and 1 into the newest v<N>
+"""
+import argparse, glob, os, re, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.expanduser('~/code/rage-tools-vi/cache/save-tools')
+SAVETOOL = os.path.join(TOOLS, 'GTA-6-Save-decrypt', 'gta6_save_tool.py')
+SAVEGARAGE = os.path.join(TOOLS, 'save-garage', 'engine')
+DEFAULT_SAVES = os.path.expanduser('~/code/VIctory-xmem/local/data/7952987A/saves')
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--item', required=True, help='item hash to wear (hex)')
+    ap.add_argument('--state', default=None, help='state name hash for that item (hex)')
+    ap.add_argument('--from', dest='src', default=None, help='only replace the row carrying this item (hex)')
+    ap.add_argument('--saves', default=DEFAULT_SAVES)
+    ap.add_argument('--dry', action='store_true')
+    a = ap.parse_args()
+    item = a.item.lower().removeprefix('0x')
+    state = a.state.lower().removeprefix('0x') if a.state else None
+    src = a.src.lower().removeprefix('0x') if a.src else None
+
+    dirs = sorted(glob.glob(os.path.join(a.saves, '*', '*', 'SARC0015~*')))
+    if not dirs:
+        sys.exit('no SARC0015 container under ' + a.saves)
+    cont = dirs[0]
+    vers = [(int(re.search(r'/v(\d+)$', d).group(1)), d) for d in glob.glob(os.path.join(cont, 'v*')) if os.path.isfile(os.path.join(d, '0'))]
+    if not vers:
+        sys.exit('no complete v<N>')
+    ver, vdir = max(vers)
+    blob = os.path.join(vdir, '0')
+    print(f'newest SARC0015 version: v{ver} ({vdir})')
+
+    tmp = tempfile.mkdtemp(prefix='save-dial-')
+    js = os.path.join(tmp, 'body.json')
+    r = subprocess.run([sys.executable, SAVETOOL, 'decrypt', blob, js], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit('decrypt failed:\n' + r.stdout[-400:] + r.stderr[-400:])
+    body = open(js, encoding='utf-8').read()
+
+    row_re = re.compile(r'\{"\$0x65121749":\{"\$data":"0x([0-9a-fA-F]+)"\},"\$0x3eaddcd7":\{"\$data":"0x([0-9a-fA-F]+)"\}\}')
+    rows = list(row_re.finditer(body))
+    cand = [m for m in rows if src is None or m.group(1).lower() == src]
+    if not cand:
+        sys.exit('no worn-kit row' + (f' with item {src}' if src else '') + f' ({len(rows)} rows total)')
+    if len(cand) > 1 and src is None:
+        sys.exit(f'{len(cand)} rows match; pass --from <item> to choose: ' + ', '.join(sorted({m.group(1) for m in cand})))
+    m = cand[0]
+    old_state = m.group(2).lower()
+    new = f'{{"$0x65121749":{{"$data":"0x{item}"}},"$0x3eaddcd7":{{"$data":"0x{state or old_state}"}}}}'
+    print(f'row at {m.start()}: item 0x{m.group(1)} state 0x{old_state} -> item 0x{item} state 0x{state or old_state}')
+    if a.dry:
+        return
+    open(js, 'w', encoding='utf-8').write(body[:m.start()] + new + body[m.end():])
+
+    newblob = os.path.join(tmp, 'new0')
+    r = subprocess.run([sys.executable, SAVETOOL, 'encrypt', js, blob, newblob], capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.isfile(newblob):
+        sys.exit('encrypt failed:\n' + r.stdout[-400:] + r.stderr[-400:])
+    print(r.stdout.strip().splitlines()[-1])
+
+    sys.path.insert(0, SAVEGARAGE)
+    import xboxsave
+    data = open(newblob, 'rb').read()
+    header = xboxsave.save_game_header(data)
+    open(os.path.join(vdir, '0'), 'wb').write(data)
+    open(os.path.join(vdir, '1'), 'wb').write(header)
+    print(f'wrote v{ver}/0 ({len(data)} B) and v{ver}/1 ({len(header)} B)')
+
+if __name__ == '__main__':
+    main()
