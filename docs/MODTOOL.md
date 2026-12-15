@@ -39,8 +39,9 @@ game and unmounts.
   at `count=37` with Mandy's look kits, `story_d5a7889f` face at `count=28`). The dump writes several
   states while loading and applying the look (30 → 29 → 28 or 30 → 37) — judge only after it has
   stayed the same for a few seconds (`dial_run.py` and `run_dump.py` do).
-- A PlayerPed `model` save value (`mmchar`) had no effect in the earlier spot check; the working model
-  swap is the native `CHANGE_PLAYER_PED` (ViceHook).
+- A PlayerPed `model` save value is not the ped model key: writing cs_vicki's 32-bit joaat made the
+  game load the other lead's (Jason's) look; the working model swap is the native `CHANGE_PLAYER_PED`
+  (ViceHook).
 - When a **saved outfit** is active the game re-applies `0x9DC7A0B3` over `0x9D26590D`
   (radicle fursuit commit): write both records and point `ActiveOutfitSlot`/`PreferredActiveOutfitSlot`
   at the saved slot. `save_dial.py` mirrors into `0x9d26590d` when the active record is another slot.
