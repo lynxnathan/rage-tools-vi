@@ -14736,3 +14736,13 @@ Reference hand skinned at t=0 (`glb_skin.py`; 10,440 v, reference's merged geome
 p95 1.113, p99 1.278, max 2.26 — the same shape (`tools/glb_edge_ratio.py` is the comparison
 script). Rest pose edges 1.000; `cargo test -p rage-formats` 43 passed. `RAGE_POSE_NO_CLIP=1` also
 returns median/p95 1.000 now. Next: render the posed hand/head and check the head seam pictures.
+
+### Workbench colour cycle: `palette_patch.py --rows` + `modtool_ui` `c`
+
+`palette_patch.py` now takes `--rows a,b,c` (one recompressed edit for all three tint channels of an
+item) and `--preview-dir` (writes the patched 64x256 palette PNG). `tools/modtool_ui.py` key `c`
+cycles preset ramps on the selected item's `tint.palette_name`/`rows`, writes the patched copy to
+`/tmp/gtav-upper/textures.rpf` when the overlay upper exists, and `p`/`v` pass
+`--palettes /tmp/modtool-palettes` to `save_view.py`. Test: `ped_tint_vstation_generic --rows 0,25
+--rgb 34c759` writes 18412859/18412913, 730429/730429, 2516/2516 and the preview PNG (15 parts,
+166,122 vertices). Gate: readback assert in `palette_patch.py` passes and preview PNG written.

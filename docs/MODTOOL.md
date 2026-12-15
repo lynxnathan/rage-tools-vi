@@ -44,7 +44,10 @@ verifies by re-reading. Only items whose `preset` is empty take their colour fro
 `python3 tools/modtool_ui.py` opens the terminal workbench: ↑↓ pick a slot (top, outer, bottom, feet, bag,
 bracelet, watch, necklace, glasses, hat), ←→ step the slot's catalogue items with their drawable and
 palette swatch, ⏎ writes the choice to the newest save (`save_dial.py`), `p` renders the worn look to
-`/tmp/modtool-ui-preview.png` (`save_view.py`), `v` opens the viewer window on it, `q` quits. `--dump`
+`/tmp/modtool-ui-preview.png` (`save_view.py`), `v` opens the viewer window on it, `c` cycles the
+selected item's tint colour (`palette_patch.py --rows` on its three rows, writes
+`/tmp/gtav-upper/textures.rpf` when the overlay is present and a preview palette into
+`/tmp/modtool-palettes/`), `q` quits. `--dump`
 prints the slots and counts without a terminal.
 
 ## Save look preview (`tools/save_view.py`)

@@ -7,6 +7,7 @@ Keys:  up/down  pick a slot        left/right  step the item list for that slot
        enter    write the choice to the newest save (tools/save_dial.py)
        p        render the worn look to /tmp/modtool-ui-preview.png (tools/save_view.py)
        v        open the viewer window on the worn look (save_view.py --window)
+       c        cycle the selected item's tint palette colour and write textures.rpf
        q / esc  quit
 """
 import argparse, curses, json, os, subprocess, sys
@@ -106,6 +107,31 @@ def main():
                 if current[s] in ids:
                     pos[s] = ids.index(current[s])
         msg = ''
+        colour_idx = {}
+        colour_rgbs = ('ff3b30', 'ff9500', 'ffd60a', '34c759', '00c7be', '007aff', 'af52de', 'ff2d92', 'f2f2f7', '1c1c1e')
+        preview_dir = '/tmp/modtool-palettes'
+        def apply_colour(item):
+            if item not in tint:
+                return 'item has no tint palette entry'
+            palette, rows = tint[item]
+            k = (colour_idx.get(item, -1) + 1) % len(colour_rgbs)
+            colour_idx[item] = k
+            rgb = colour_rgbs[k]
+            src = '/tmp/gtav-upper/textures.rpf' if os.path.exists('/tmp/gtav-upper/textures.rpf') else '/mnt/nvme/gta6-source/textures.rpf'
+            out = '/tmp/palette-ui-new.rpf'
+            cmd = [os.path.join(TOOLS, 'palette_patch.py'), '--palette', palette, '--rows', ','.join(map(str, rows)),
+                   '--rgb', rgb, '--source', src, '--out', out, '--preview-dir', preview_dir]
+            import subprocess
+            r = subprocess.run([sys.executable] + cmd, capture_output=True, text=True)
+            if r.returncode != 0:
+                return (r.stderr or r.stdout).strip()[-80:]
+            if os.path.isdir('/tmp/gtav-upper'):
+                import shutil
+                shutil.copyfile(out, '/tmp/gtav-upper/textures.rpf')
+                note = 'overlay'
+            else:
+                note = 'out only'
+            return f'{palette} rows {rows} -> #{rgb} ({note}); p to preview'
         while True:
             stdscr.erase()
             h, w = stdscr.getmaxyx()
@@ -164,7 +190,7 @@ def main():
                         pass
             try:
                 stdscr.attron(curses.A_DIM)
-                stdscr.addnstr(h - 3, 1, '↑↓ slot   ←→ item   ⏎ apply to save   p preview PNG   v viewer   q quit', w - 2)
+                stdscr.addnstr(h - 3, 1, '↑↓ slot  ←→ item  ⏎ apply  c colour  p preview  v viewer  q quit', w - 2)
                 stdscr.attroff(curses.A_DIM)
                 if msg:
                     stdscr.attron(curses.color_pair(pair(curses.COLOR_GREEN)))
@@ -200,12 +226,19 @@ def main():
                     for k in kits:
                         if k in idx: current[idx[k][0]] = k
             elif ch == ord('p'):
-                out = run([os.path.join(TOOLS, 'save_view.py'), '--out', '/tmp/modtool-ui-preview.png'])
+                args = [os.path.join(TOOLS, 'save_view.py'), '--out', '/tmp/modtool-ui-preview.png']
+                if os.path.isdir(preview_dir): args += ['--palettes', preview_dir]
+                out = run(args)
                 msg = 'preview -> /tmp/modtool-ui-preview.png' if os.path.exists('/tmp/modtool-ui-preview.png') else out[-70:]
             elif ch == ord('v'):
-                subprocess.Popen([sys.executable, os.path.join(TOOLS, 'save_view.py'), '--window', '--out', '/tmp/modtool-ui-preview.png'],
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--window', '--out', '/tmp/modtool-ui-preview.png']
+                if os.path.isdir(preview_dir): args += ['--palettes', preview_dir]
+                subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 msg = 'viewer window opened'
+            elif ch == ord('c'):
+                s = slots[sel]
+                item = by_slot[s][pos[s]][0]
+                msg = apply_colour(item)
     curses.wrapper(ui)
     return 0
 

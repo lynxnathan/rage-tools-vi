@@ -49,9 +49,11 @@ def swizzle4(src, w, h, to_tiles):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--palette', required=True)
-    ap.add_argument('--row', type=int, required=True)
+    ap.add_argument('--row', type=int, default=None)
+    ap.add_argument('--rows', default=None, help='comma list of rows (same edit on each)')
     ap.add_argument('--copy-row', type=int, default=None)
     ap.add_argument('--rgb', default=None, help='rrggbb ramp for the row')
+    ap.add_argument('--preview-dir', default=None, help='write the patched 64x256 palette PNG here')
     ap.add_argument('--zero-rows', default=None, help='A-B or comma list of rows to zero')
     ap.add_argument('--source', default=SRC_DEFAULT)
     ap.add_argument('--out', required=True)
@@ -78,17 +80,26 @@ def main():
     g = bytearray(b''.join(decs))
     off = tex['data_off']
     lin = bytearray(swizzle4(g[off:off + 65536], 64, 256, False))
+    if a.rows:
+        rows = [int(v) for v in a.rows.split(',') if v.strip()]
+    elif a.row is not None:
+        rows = [a.row]
+    else:
+        sys.exit('--row or --rows is required')
     if a.copy_row is not None:
-        lin[a.row * 256:(a.row + 1) * 256] = lin[a.copy_row * 256:(a.copy_row + 1) * 256]
+        src_row = bytes(lin[a.copy_row * 256:(a.copy_row + 1) * 256])
+        for row in rows:
+            lin[row * 256:(row + 1) * 256] = src_row
     elif a.rgb:
         rgb = bytes.fromhex(a.rgb)
-        for x in range(64):
-            if x < 2 or x >= 56:
-                px = bytes(lin[a.row * 256 + x * 4:a.row * 256 + x * 4 + 4])
-            else:
-                t = (x - 2) / 53.0
-                px = bytes(int(round(c * (0.25 + 0.75 * t))) for c in rgb) + b'\xff'
-            lin[a.row * 256 + x * 4:a.row * 256 + x * 4 + 4] = px
+        for row in rows:
+            for x in range(64):
+                if x < 2 or x >= 56:
+                    px = bytes(lin[row * 256 + x * 4:row * 256 + x * 4 + 4])
+                else:
+                    t = (x - 2) / 53.0
+                    px = bytes(int(round(c * (0.25 + 0.75 * t))) for c in rgb) + b'\xff'
+                lin[row * 256 + x * 4:row * 256 + x * 4 + 4] = px
     else:
         sys.exit('one of --copy-row / --rgb is required')
     if a.zero_rows:
@@ -128,7 +139,11 @@ def main():
     back = swizzle4(gl[off:off + 65536], 64, 256, False)
     # compare to linear (swizzle round-trip is identity)
     assert back == bytes(lin), 'readback mismatch'
-    print(f"{a.palette} row {a.row} patched from {a.copy_row if a.copy_row is not None else a.rgb}; "
+    if a.preview_dir:
+        os.makedirs(a.preview_dir, exist_ok=True)
+        im = Image.frombytes('RGBA', (64, 256), bytes(lin))
+        im.save(os.path.join(a.preview_dir, a.palette + '.png'))
+    print(f"{a.palette} rows {rows} patched from {a.copy_row if a.copy_row is not None else a.rgb}; "
           f"streams " + ', '.join(f'{len(z)}/{cs}' for (_, cs, _), z in zip(gfx, blobs)) + f'; wrote {a.out}')
 
 if __name__ == '__main__':

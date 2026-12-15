@@ -58,6 +58,7 @@ def main():
     ap.add_argument('--size', default='1100x900')
     ap.add_argument('--out', default='/tmp/save-look.png')
     ap.add_argument('--window', action='store_true')
+    ap.add_argument('--palettes', default=os.path.join(ROOT, 'handoff/tint/palettes'))
     a = ap.parse_args()
     ver, kits = worn_kits(a.who)
     pj = json.load(open(a.parts))
@@ -148,7 +149,7 @@ def main():
         lines.append('\t'.join([obj_out, albedo, normal, palette, rows, '0']))
     scene = os.path.join(work, 'scene.tsv')
     open(scene, 'w').write('\n'.join(lines) + '\n')
-    args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', os.path.join(ROOT, 'handoff/tint/palettes'), '--size', a.size, '--out', a.out]
+    args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', a.palettes, '--size', a.size, '--out', a.out]
     if a.window: args.append('--window')
     r = subprocess.run(args, capture_output=True, text=True)
     print((r.stdout or r.stderr).strip())
