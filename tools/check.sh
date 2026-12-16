@@ -86,6 +86,12 @@ else
     note "analysis tools" "FAIL"; tail -5 /tmp/check-tools.log | sed 's/^/    /'; fail=1
 fi
 
+if $PY tests/test_mod_tools.py >/tmp/check-modtools.log 2>&1; then
+    note "mod tools" "PASS ($(grep -c '  ok' /tmp/check-modtools.log) checks)"
+else
+    note "mod tools" "FAIL"; tail -5 /tmp/check-modtools.log | sed 's/^/    /'; fail=1
+fi
+
 # A symlink named `output` slipped into the published tree once, because
 # `.gitignore`'s `/output/` matches a directory but not a symlink.
 if git ls-files -s | awk '$1 == 120000 {print $4}' | grep -q .; then

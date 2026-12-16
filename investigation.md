@@ -15183,3 +15183,11 @@ starts a re-render) and a **Reset** button on the tint colour label. Playwright 
 toast `Tint palette reset — re-rendering`, overlay absent, preview ready; label layout checked in
 the 1440×900 screenshot `handoff/ui/workbench-reset-live.png` (`TINT COLOUR` and palette name
 truncated beside Reset). Server stopped; overlay/temp palettes absent.
+
+### Correction: tests belong in the tool (`tests/test_mod_tools.py`) (2026-12-16)
+
+Added 12 pure checks wired into `tools/check.sh` as **mod tools**: `save_view.hair_rgb` colour names,
+`body_shape_arg` slider mapping via a temp `bodysliders.json`, synthetic GLB→OBJ for hair, palette
+`swizzle4` roundtrip, `join_zlib_streams` joining in offset order, `coverage_report` gap reason,
+`preview_fit` 1100 square/transparent margin, and `workbench` hair colour/slots (15 incl. body).
+`python3 tests/test_mod_tools.py` → PASS; no game or save required.

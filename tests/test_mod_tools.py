@@ -1,0 +1,151 @@
+"""Smoke tests for the mod-tool and preview helpers (no game, no save required)."""
+import csv
+import json
+import struct
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'tools'))
+FAILED = []
+
+def check(name, condition, detail=""):
+    if condition:
+        print(f"  ok    {name}")
+    else:
+        print(f"  FAIL  {name} {detail}")
+        FAILED.append(name)
+
+def main():
+    # save_view: hair colour names, body-slider argument mapping, hair GLB -> OBJ
+    import save_view
+    check("save_view hair_rgb jet black", save_view.hair_rgb("Jet Black") == [18, 16, 17])
+    check("save_view hair_rgb copper", save_view.hair_rgb("Copper Brown") == [188, 96, 54])
+    check("save_view hair_rgb light blonde", save_view.hair_rgb("Light Blonde") == [220, 190, 134])
+    with tempfile.TemporaryDirectory() as tmp:
+        engine = Path(tmp) / 'save-garage' / 'engine'
+        engine.mkdir(parents=True)
+        (engine / 'bodysliders.json').write_text(json.dumps({'sliders': [
+            {'id': 'c3f0ff7d', 'name': 'Butt: shape', 'opts': [[1.0, '2aa94b1d']]},
+            {'id': 'x', 'name': 'Weight: back', 'opts': [[0.5, 'deadbeef']]},
+            {'id': 'y', 'name': 'Other: control z', 'opts': [[1.0, 'cafebabe']]},
+        ]}))
+        old = save_view.TOOLS
+        save_view.TOOLS = tmp
+        try:
+            arg = save_view.body_shape_arg(['2aa94b1d', 'deadbeef', 'cafebabe', 'unknown'])
+        finally:
+            save_view.TOOLS = old
+        check("save_view body_shape_arg maps sliders", arg == 'gcbutt=1,gcweightback=0.5', arg)
+
+    # synthetic GLB: one triangle -> OBJ with v/f lines
+    with tempfile.TemporaryDirectory() as tmp:
+        doc = {
+            'asset': {'version': '2.0'},
+            'buffers': [{'byteLength': 42}],
+            'bufferViews': [{'buffer': 0, 'byteOffset': 0, 'byteLength': 36},
+                            {'buffer': 0, 'byteOffset': 36, 'byteLength': 6}],
+            'accessors': [
+                {'bufferView': 0, 'componentType': 5126, 'count': 3, 'type': 'VEC3'},
+                {'bufferView': 1, 'componentType': 5123, 'count': 3, 'type': 'SCALAR'},
+            ],
+            'meshes': [{'name': 'hair_x', 'primitives': [{'attributes': {'POSITION': 0}, 'indices': 1}]}],
+        }
+        jb = json.dumps(doc).encode()
+        jb += b' ' * ((4 - len(jb) % 4) % 4)
+        bb = struct.pack('<9f', 0, 0, 0, 1, 0, 0, 0, 1, 0) + struct.pack('<3H', 0, 1, 2)
+        bb += b'\0' * ((4 - len(bb) % 4) % 4)
+        glb = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(jb) + 8 + len(bb))
+        glb += struct.pack('<II', len(jb), 0x4E4F534A) + jb
+        glb += struct.pack('<II', len(bb), 0x004E4942) + bb
+        gpath = Path(tmp) / 'hair.glb'
+        gpath.write_bytes(glb)
+        opath = Path(tmp) / 'hair.obj'
+        ok = save_view.hair_glb_to_obj(str(gpath), str(opath))
+        text = opath.read_text() if opath.exists() else ''
+        lines = text.splitlines()
+        check("save_view hair GLB -> OBJ", ok and sum(l.startswith('v ') for l in lines) == 3 and sum(l.startswith('f ') for l in lines) == 1, text[:80])
+
+    # palette_patch: swizzle4 roundtrip
+    import palette_patch
+    raw = bytes((i * 37 + (i >> 5) * 11) & 0xFF for i in range(64 * 256 * 4))
+    with tempfile.TemporaryDirectory() as tmp:
+        tiled = palette_patch.swizzle4(raw, 64, 256, True)
+        back = palette_patch.swizzle4(tiled, 64, 256, False)
+        check("palette swizzle4 roundtrip", back == raw)
+
+    # join_zlib_streams: two synthetic streams joined in offset order
+    import join_zlib_streams
+    with tempfile.TemporaryDirectory() as tmp:
+        p1 = b'hello-' * 20; p2 = b'world' * 30
+        z1, z2 = zlib.compress(p1), zlib.compress(p2)
+        data = b'prefix' + z2 + b'gap' + z1
+        arch = Path(tmp) / 'a.bin'; arch.write_bytes(data)
+        ranges = Path(tmp) / 'r.tsv'
+        ranges.write_text(
+            'kind\tstart\tend\tstored_bytes\tdecoded_bytes\n'
+            f'zlib\t0x{6 + len(z2) + 3:x}\t0x{6 + len(z2) + 3 + len(z1):x}\t{len(z1)}\t{len(p1)}\n'
+            f'zlib\t0x6\t0x{6 + len(z2):x}\t{len(z2)}\t{len(p2)}\n')
+        out = Path(tmp) / 'joined.bin'
+        old_argv = sys.argv
+        try:
+            sys.argv = ['join_zlib_streams.py', str(arch), str(ranges), '0x0', '2', str(out)]
+            join_zlib_streams.main()
+        finally:
+            sys.argv = old_argv
+        check("join_zlib_streams joins in offset order", out.read_bytes() == p2 + p1)
+
+    # coverage_report: synthetic handoff artifacts produce rows and gap reason
+    import coverage_report
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / 'cov.tsv').write_text('archive\tsize\tunion_covered\tsides\nok\t100\t100\t-\nbad\t100\t60\t-\n')
+        (t / 'corpus.tsv').write_text('archive\tranges\tzlib\tpacks\texact_packs\tentries\nok\t2\t1\t0\t0\t3\n')
+        (t / 'unclass.tsv').write_text('archive\tranges\tbytes\tlargest_span\tlargest_start\n')
+        out = t / 'out.tsv'
+        old_argv = sys.argv
+        try:
+            sys.argv = ['coverage_report.py', '--coverage', str(t / 'cov.tsv'),
+                        '--corpus', str(t / 'corpus.tsv'), '--unclassified', str(t / 'unclass.tsv'),
+                        '--tsv', str(out)]
+            coverage_report.main()
+        finally:
+            sys.argv = old_argv
+        rows = list(csv.DictReader(out.open(), delimiter='\t'))
+        check("coverage_report marks a gap", rows[1]['gap_bytes'] == '40' and rows[1]['reason'] == 'not-covered',
+              str(rows))
+
+    # preview_fit: dark background trimmed, transparent corner, 1100 square
+    from PIL import Image
+    import preview_fit
+    with tempfile.TemporaryDirectory() as tmp:
+        im = Image.new('RGB', (200, 200), (10, 10, 10))
+        for y in range(50, 150):
+            for x in range(75, 125):
+                im.putpixel((x, y), (200, 100, 50))
+        src = Path(tmp) / 'in.png'; dst = Path(tmp) / 'out.png'
+        im.save(src)
+        old_argv = sys.argv
+        try:
+            sys.argv = ['preview_fit.py', '--in', str(src), '--out', str(dst)]
+            preview_fit.main()
+        finally:
+            sys.argv = old_argv
+        fitted = Image.open(dst).convert('RGBA')
+        check("preview_fit writes 1100 square", fitted.size == (1100, 1100))
+        check("preview_fit keeps transparent margin and figure", fitted.getpixel((0, 0))[3] == 0 and fitted.getpixel((550, 550))[3] > 200)
+
+    # workbench hair colour helper + slots include body
+    import workbench
+    check("workbench hair_rgb matches", workbench.hair_rgb("Copper Brown") == save_view.hair_rgb("Copper Brown"))
+    check("workbench slots include body", "body" in workbench.SLOTS and len(workbench.SLOTS) == 15)
+
+    if FAILED:
+        print(f"FAIL: {len(FAILED)} check(s)")
+        sys.exit(1)
+    print("PASS")
+
+if __name__ == '__main__':
+    main()
