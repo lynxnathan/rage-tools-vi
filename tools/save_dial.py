@@ -78,13 +78,14 @@ def main():
     ap.add_argument('--from', dest='src', default=None, help='only replace the row carrying this item (hex)')
     ap.add_argument('--saves', default=DEFAULT_SAVES)
     ap.add_argument('--add-kit', dest='add', default=None, help='also add a kit row (body slider kit, hex) at the end of the worn record')
+    ap.add_argument('--remove-kit', dest='remove', default=None, help='remove rows carrying this kit (body slider kit, hex) from the worn record')
     ap.add_argument('--dry', action='store_true')
     a = ap.parse_args()
     if a.list:
         list_items(a.list, a.who)
         return
-    if not a.item and not a.add:
-        ap.error('--item is required (or use --list / --add-kit)')
+    if not a.item and not a.add and not a.remove:
+        ap.error('--item is required (or use --list / --add-kit / --remove-kit)')
     item = resolve(a.item, a.who) if a.item else None
     state = None
     if a.state and item:
@@ -181,6 +182,39 @@ def main():
             if oldrow in body[cur:rend]:
                 body = body[:cur] + body[cur:rend].replace(oldrow, new, 1) + body[rend:]
                 print('mirrored the row into the 0x9d26590d current-appearance record')
+    if a.remove:
+        rem = a.remove.lower().removeprefix('0x')
+        row_re2 = re.compile(r'\{"\$0x65121749":\{"\$data":"0x' + re.escape(rem) + r'"\},"\$0x3eaddcd7":\{"\$data":"0x[0-9a-fA-F]{8}"\}\}')
+        targets = list(active)
+        if '9d26590d' not in targets:
+            targets.append('9d26590d')
+        removed = 0
+        for key in targets:
+            k_at = body.find('"$key":"0x' + key + '"', pstart, pend)
+            if k_at < 0:
+                continue
+            end_at = body.find('],"$0x890aca98"', k_at, pend)
+            if end_at < 0:
+                continue
+            seg = body[k_at:end_at]
+            while True:
+                mm = row_re2.search(seg)
+                if not mm:
+                    break
+                a0, b0 = mm.span()
+                if a0 > 0 and seg[a0 - 1] == ',':
+                    seg = seg[:a0 - 1] + seg[b0:]
+                elif b0 < len(seg) and seg[b0] == ',':
+                    seg = seg[:a0] + seg[b0 + 1:]
+                else:
+                    seg = seg[:a0] + seg[b0:]
+                removed += 1
+            if removed:
+                body = body[:k_at] + seg + body[end_at:]
+        if removed:
+            print(f'removed kit 0x{rem} ({removed} row(s)) from the worn record')
+        else:
+            print(f'kit 0x{rem} not present in the worn record')
     if a.add:
         addkit = a.add.lower().removeprefix('0x')
         # the row's own record: from the nearest "$key" before the row to its list end

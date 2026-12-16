@@ -12,6 +12,7 @@ python3 tools/modtool.py list glasses                    # catalogue items (tops
                                                          # glasses, jewellery, piercings, bags, ...)
 python3 tools/modtool.py wear 0x6d55c601 --from 0x996c190f --state 0x47dd78c2 --run
 python3 tools/modtool.py add 0x0e8a9c30 --run            # append a kit row (glasses, slider kit)
+python3 tools/save_dial.py --remove-kit 0x2aa94b1d         # remove a worn kit row (slider swap)
 python3 tools/modtool.py own 0x008ef27d                  # wardrobe item (kept by the game's next save)
 python3 tools/modtool.py hair --style 04978c49 --colour 09002d44   # hairstyle / colour (dump-verified)
 python3 tools/hair.py --brows "Angled brows" --lashes "Cat-eye lashes"   # also --beard/--beard-colour (Jason)

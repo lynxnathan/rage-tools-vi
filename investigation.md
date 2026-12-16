@@ -14987,3 +14987,11 @@ images** (`ImageChops.difference` bbox `None`, silhouette bbox `(250,125,550,781
 SixNG `outfit --parts` preview path does not expose the butt slider through `gcbutt`; the body-slider
 visual gate remains an in-title silhouette/frame measurement. Save restored from
 `/tmp/saves-bodytest`.
+
+### `save_dial --remove-kit` for body sliders (2026-12-16)
+
+Added `--remove-kit <hex>` alongside `--add-kit`: it removes matching worn-record rows (and the
+9d26590d mirror) with comma cleanup. Test: `--add-kit 0x2aa94b1d` → active 6 kits incl. slider;
+`--remove-kit 0x2aa94b1d` → `removed kit 0x2aa94b1d (1 row(s))`, wrote `v1625/0` 430,576 B and
+active back to `080c9f97 7ed8f429 dc09f658 6539db49 4f4a1246`; save restored from
+`/tmp/saves-rmtest`.
