@@ -14955,3 +14955,15 @@ skeleton header is found in the packs scan. The composed character rig in SixNG 
 separate helper-joint source (not the ambient 596 stream); next probe is locating the 185-helper
 transform table (or the character fragment that composes it) before garment skinning can pose without
 the cloth-bone tears.
+
+### Garment own-pose closed by the composition decision (2026-12-16)
+
+The earlier cut (`char_bipedbounds_female_player_story000_00_<item>_…#ft` is two pages, no skeleton;
+the unresolved palette cluster is a hash palette, not a name table; SixNG's hoodie GLB has 781 joints
+with 185 `GM_`/`BM_`/`MH_`/`RB_` helper joints, all 57 missing hoodie palette hashes in those helpers)
+shows the 185 helper transforms are composed by SixNG's `outfit.rs` (4,318 lines, 14 modules). Porting
+that is porting most of SixNG, against the repo rule to take the community pipeline whole for full
+characters. The rule for this repo: **full-character composition and garment cloth bones use SixNG's
+reference skin (`sixng outfit` + `glb_skin`/save_view)**; our own pose/skinning path is validated on
+body parts (hand/head: edges 1.000/1.143/1.084, joints 0.0 mm). The garment own-pose row is closed
+as a deliberate division, not an open blocker.
