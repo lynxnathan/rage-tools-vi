@@ -57,6 +57,12 @@ for _part in ('back', 'belly', 'butt', 'calf', 'chest', 'forearm', 'hip', 'neck'
     BODY_SLIDER_CONTROLS['Muscle: ' + _part] = 'gcmuscle' + _rig
 BODY_SLIDER_CONTROLS['Muscle: biceps'] = 'gcmusclebiceps'
 BODY_SLIDER_CONTROLS['Muscle: triceps'] = 'gcmuscletriceps'
+# The three "Other: control <hash>" sliders name their SixNG control by the joaat hash in the label.
+BODY_SLIDER_CONTROLS.update({
+    'Other: control 2651eb30': 'gcbreastspacing',
+    'Other: control 7de8f05d': 'gcbellyround',
+    'Other: control b0eae798': 'gcplasticbreasts',
+})
 
 def body_shape_arg(kits):
     path = os.path.join(TOOLS, 'save-garage', 'engine', 'bodysliders.json')

@@ -208,10 +208,14 @@ def main():
     check("save_view obliques maps to SixNG muffin",
           save_view.BODY_SLIDER_CONTROLS.get('Weight: obliques') == 'gcweightmuffin'
           and save_view.BODY_SLIDER_CONTROLS.get('Muscle: obliques') == 'gcmusclemuffin')
-    # every non-Other body slider name has a preview control mapping
-    mapped = {x['name'] for x in sliders if not x['name'].startswith('Other: ')}
-    check("save_view maps every named body slider", all(n in save_view.BODY_SLIDER_CONTROLS for n in mapped),
+    # every one of the 35 body slider names has a preview control mapping; Other hashes are bcrypt names
+    mapped = {x['name'] for x in sliders}
+    check("save_view maps every body slider", all(n in save_view.BODY_SLIDER_CONTROLS for n in mapped),
           str([n for n in mapped if n not in save_view.BODY_SLIDER_CONTROLS][:5]))
+    check("save_view Other controls map to SixNG names",
+          save_view.BODY_SLIDER_CONTROLS.get('Other: control 2651eb30') == 'gcbreastspacing'
+          and save_view.BODY_SLIDER_CONTROLS.get('Other: control 7de8f05d') == 'gcbellyround'
+          and save_view.BODY_SLIDER_CONTROLS.get('Other: control b0eae798') == 'gcplasticbreasts')
 
     if FAILED:
         print(f"FAIL: {len(FAILED)} check(s)")

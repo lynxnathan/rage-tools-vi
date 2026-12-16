@@ -15342,3 +15342,10 @@ sliders mapped to preview controls. The body weight is not dump-visible (no Meta
 save edit is save-garage's PS5-tested look-record write and the preview uses the game's own rig via
 SixNG; the visual body-shape gate was settled in the preview (an in-title character shot remains a
 separate capture).
+
+### Follow-up: the three `Other: control <hash>` body dials map to SixNG controls (2026-12-16)
+
+The labels carry the joaat of the control name, escaped: `2651eb30` = `gcbreastspacing`,
+`7de8f05d` = `gcbellyround`, `b0eae798` = `gcplasticbreasts` (matching SixNG's control table). Added to
+`save_view.BODY_SLIDER_CONTROLS`; every one of the 35 body slider names now maps to a SixNG preview
+control, and `tests/test_mod_tools.py` asserts all 35 plus the three Other mappings.
