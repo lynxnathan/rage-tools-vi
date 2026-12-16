@@ -15,6 +15,7 @@ pub mod anim_sixng;
 // before it compiles here. Kept in tree so the port is a wiring job, not a re-derivation.
 pub mod drawable_sixng;
 pub mod block;
+mod bc6h_enc;
 mod bc7_enc;
 pub mod drawable;
 pub mod material;

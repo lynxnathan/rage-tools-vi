@@ -15036,3 +15036,11 @@ CREDITS.md): 1-subset 7-bit RGBA + p-bits + 4-bit indices, furthest-point endpoi
 BC6/BC7 decode path was swapping R/B; fixed by swapping bytes 0 and 2 on readback. Tests: solid BC7
 within 8, 16×16 gradient mean error below 12; `cargo test --offline -p rage-formats` **48 passed**.
 BC6H remains return-None from `block::encode`; BC7 modes 0-5/7 remain decode-only.
+
+### BC6H mode-10 encoder (2026-12-16)
+
+Ported OxideAV/oxideav-dds's BC6H mode-10 unsigned encoder (`crates/rage-formats/src/bc6h_enc.rs`):
+`block::encode_bc6h(rgba16f, w, h)` emits 1-subset 10.10.10 absolute endpoints with furthest-point
+search and 4-bit indices; solid half-float block test decodes to [128,64,255,255] within tolerance.
+`cargo test --offline -p rage-formats` **49 passed**. BC7 modes 0-5/7 remain decode-only; texture-store
+write-back remains.

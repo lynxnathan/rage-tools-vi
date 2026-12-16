@@ -260,6 +260,11 @@ fn bc4(block: &[u8], channel: usize, out: &mut [[u8; 4]; 16]) {
 /// BC1/BC3/BC4/BC5 use a min/max endpoint pair per 4×4 block and nearest palette index; RGBA8 is
 /// stored verbatim. BC6H and BC7 return `None`: those need the full endpoint/partition encoders
 /// rather than a nearest-colour approximation.
+/// Encodes an RGBA half-float (`f16` × 4) surface to BC6H mode 10 unsigned blocks.
+pub fn encode_bc6h(input: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    crate::bc6h_enc::encode_bc6h(input, width, height)
+}
+
 pub fn encode(kind: Kind, width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     if rgba.len() < width as usize * height as usize * 4 {
         return None;
@@ -570,6 +575,31 @@ mod tests {
         let err: f64 = go.rgba.iter().zip(&grad).map(|(a, b)| (*a as f64 - *b as f64).abs()).sum::<f64>()
             / grad.len() as f64;
         assert!(err < 12.0, "BC7 gradient mean abs error {err}");
+    }
+
+    #[test]
+    fn bc6h_solid_half_roundtrip() {
+        // 4x4 RGBA half-float: R=0.5 (0x3800), G=0.25 (0x3400), B=1.0 (0x3c00), A=1.0.
+        let mut src = Vec::with_capacity(16 * 8);
+        for _ in 0..16 {
+            src.extend_from_slice(&0x3800u16.to_le_bytes());
+            src.extend_from_slice(&0x3400u16.to_le_bytes());
+            src.extend_from_slice(&0x3c00u16.to_le_bytes());
+            src.extend_from_slice(&0x3c00u16.to_le_bytes());
+        }
+        let data = encode_bc6h(&src, 4, 4).unwrap();
+        assert_eq!(data.len(), 16);
+        let out = decode(Kind::Bc6, &data, 4, 4);
+        assert!(out.rgba.len() == 4 * 4 * 4);
+        // Decoded half-float RGBA bytes should be near the input values.
+        for i in 0..16 {
+            let r = out.rgba[i * 4];
+            let g = out.rgba[i * 4 + 1];
+            let b = out.rgba[i * 4 + 2];
+            assert!((i32::from(r) - 128).abs() <= 4, "r {r}");
+            assert!((i32::from(g) - 64).abs() <= 4, "g {g}");
+            assert!((i32::from(b) - 255).abs() <= 2, "b {b}");
+        }
     }
 
 }
