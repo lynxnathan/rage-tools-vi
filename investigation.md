@@ -14850,3 +14850,13 @@ frame 0 reproduces edges median 1.000 / p95 1.143 / p99 1.289 / max 2.5, 0 verti
 5168 triangles drawn) and `view-1.png`: the hand/forearm reads as a solid posed shape, with no torn
 sheet across the mesh. (The dark triangles in the palm view are occluded finger surfaces behind the
 palm, not gaps in the edge metric.) The next picture gate is a posed head against the same reference.
+
+### Posed head rendered: seam clean (2026-12-16)
+
+Head drawable `packs.rpf@0xc509d010` (`player_story000_00_head_fr1_lat_000_m`, drawable `0x580`, LOD0
+2,958 v / 3,362 tri, 51-bone palette, 51 bound, 0 unresolved, weight off skeleton 0.0 %). Posed on
+the same 596-bone skeleton with clip `0x1ad94010` frame 0: edges median **1.000**, p95 **1.084**,
+p99 1.356, max 1.9; **0 of 2,958 vertices past the box**; 49 bones turned >25°. Rendered
+`handoff/meshes/pose-head-view-0.png` / `-1.png` (900×900, all 3,362 triangles drawn): the head reads
+as a solid cranium/face/ear, the neck opening is the mesh's open bottom, and no torn seam crosses the
+head. Next picture gate: skin/tint the posed head and compare against SixNG's reference frame.
