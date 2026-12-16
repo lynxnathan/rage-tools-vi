@@ -1,10 +1,37 @@
 # Plan
 
-Live check/todo list — all active items are closed; parked research is named at the end.
+Live check/todo list — open viewer/accessory/weight gates are listed first; parked research is named at the end.
  Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
 
-## The UI (the workbench window) — done
+## Now (2026-12-16) — viewer meets the bar, full character coverage
+
+The workbench is functional, but its renderer is still the software rasterizer (`apps/rage-view/src/render.rs`):
+no ray tracing, no refresh-rate pacing, and the bay UI does not expose renderer settings. Weight
+reversal stops at 49/106 hoodie palette bones against the ambient skeleton (57 `GM_`/`BM_`/`MH_`/`RB_`
+helper bones unresolved; full fabric uses SixNG reference skin), and only a few accessories have been
+visually inspected.
+
+- [ ] **BVH ray tracer over the composed scene** in `apps/rage-view`: primary-ray visibility gate
+      against the rasterizer (same covered pixels and depth), secondary bounces, shadow rays, and a
+      printed cost line (rays/s, ms/frame, spp). Step: `trace.rs` + Rust tests. Gate: primary
+      visibility matches rasterizer on the test scene; ray count/ms printed.
+- [ ] **Refresh pacing:** read the monitor refresh rate via winit, cap redraws to it with a
+      configurable target, report render time and presented fps separately, and coalesce input
+      redraws to the cap. Gate: presented fps never exceeds the selected cap.
+- [ ] **Renderer and pacing controls in the UI:** renderer mode (raster/ray), bounces, shadows, spp /
+      resolution scale, refresh/fps cap; workbench panel and/or native window keys apply them and
+      persist to the preview. Gate: screenshot of the actual UI after changing each setting.
+- [ ] **Full weight reversal:** resolve the 185 garment/muscle helper joints (`GM_`/`BM_`/`MH_`/`RB_`/
+      `SEC_`, 57 hoodie palette entries) or bind against the composed character rig; gate: 0.0%
+      weight off skeleton and posed garment edges p95 ≤ 1.3 (hand/head already 1.143/1.084).
+- [ ] **All accessories reversed and visually checked:** enumerate every accessory slot item
+      (glasses, necklace, hat, bag, bracelet, watch, piercing, mask, gloves, socks, belt, rings,
+      etc.), verify apply/dump per tool test, render full-resolution previews, and record a table of
+      results. Gate: each accessory item present in dump/preview with a screenshot or explicit
+      not-offered reason.
+
+## The UI (the workbench window) — functional; renderer below bar
 
 The project's surface is `apps/rage-view`: it draws a mesh / a scene TSV, orbits, composes parts by
 depth, steps tint palettes and rows (`1`-`3`, `[` `]` `{` `}` `P`/`p`, `r`, `F1` stats), and writes
