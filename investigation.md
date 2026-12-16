@@ -14839,3 +14839,14 @@ decoded/modelled) and unclassified span counts written to `handoff/coverage-repo
 mem[0xd0] ids include **`ed030e9a` (Angled brows)** and **`dc8c5595` (Natural lashes)** alongside the
 previous brow/lash kits (`2e50b2e8`, `5305781b` gone). Save restored from `/tmp/saves-prebrows`,
 game stopped, no process left.
+
+### Posed hand rendered: no torn edges (2026-12-16)
+
+Regenerated the pose inputs from the archive: `tools/join_zlib_streams.py /mnt/nvme/gta6-source/packs.rpf
+cache/index/packs.rpf.ranges.tsv 0x45417010 8 /tmp/frag8.bin` (8 zlib streams, 514,608 B, skeleton
+596 bones at 0x1f1c0); hand blobs via `rage resource ... 0x80c50010`. `rage pose` at clip 0x1ad94010
+frame 0 reproduces edges median 1.000 / p95 1.143 / p99 1.289 / max 2.5, 0 vertices past box.
+`rage-view /tmp/pose-p0-f0.obj --y-up --views 2` → `handoff/meshes/pose-hand-view-0.png` (1000×700,
+5168 triangles drawn) and `view-1.png`: the hand/forearm reads as a solid posed shape, with no torn
+sheet across the mesh. (The dark triangles in the palm view are occluded finger surfaces behind the
+palm, not gaps in the edge metric.) The next picture gate is a posed head against the same reference.
