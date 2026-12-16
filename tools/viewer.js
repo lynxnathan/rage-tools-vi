@@ -3,7 +3,7 @@
 // Shift+ drag or right-drag pans, wheel / Ctrl+drag zooms, double-click frames the character.
 import * as THREE from 'three';
 import { GLTFLoader } from '/vendor/three/loaders/GLTFLoader.js';
-import { createRayTracer } from '/rtviewer.js?v=20261216f';
+import { createRayTracer } from '/rtviewer.js?v=20261216h';
 
 export function createViewer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -395,7 +395,7 @@ export function createViewer(canvas, opts = {}) {
 
   function setRaySettings(s) {
     if (!s) return;
-    if (s.bounces !== undefined) rtOpts.bounces = Math.max(0, Math.min(3, Number(s.bounces)));
+    if (s.bounces !== undefined) rtOpts.bounces = Math.max(0, Math.min(16, Math.round(Number(s.bounces))));
     if (s.spp !== undefined) rtOpts.spp = Math.max(1, Math.min(2, Number(s.spp)));
     if (s.shadows !== undefined) rtOpts.shadows = !!s.shadows;
     if (s.render_scale !== undefined) rtOpts.render_scale = Math.max(0.25, Math.min(1, Number(s.render_scale)));

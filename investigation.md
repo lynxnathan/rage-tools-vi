@@ -15546,3 +15546,34 @@ Now (`tools/rtviewer.js`, commit after this entry):
   also reaches 16/16 with no errors; `tools/workbench_3d_test.py` passes; `tests/test_mod_tools.py`
   is 69 checks (ray-differential/ray-cone, R2/SVGF marker and sceneVersion guards added).
   ES modules cache-busted to `?v=20261216f`.
+
+
+### Texture V orientation, variable bounces and the scene/ambiance frame (2026-12-16)
+
+Close-up of face/chest after the sampling fix showed missing eyebrows, dark contour lines across
+the face/chin, a dark brown neck band and flat polygon/oval patches on the chest. Comparing raster
+(the Three.js GLB view) with RT (with and without the SVGF denoiser, normal maps on/off, LOD0)
+showed these were **not** sampling or lighting: RT was sampling the GLB textures **vertically
+flipped** relative to the glTF/Three convention. SixNG's OBJ `vt` values are OpenGL bottom-left;
+`webglb` wrote them unmodified into glTF (top-left), and the RT canvas-upload path maps sampling
+coordinate V top-down, so brows landed on the chin (dark lines), scalp hair on the neck (dark band),
+the denim/body atlas upside-down (chest/denim patches), and eyebrows disappeared. Fix:
+- `apps/rage-view/src/webglb.rs` converts OBJ UVs to glTF with `v' = 1 - v`; RT shader samples GLB
+  V directly (no flip) and flips only the hair swatch gradient (authored top-down for raw hair UVs).
+  Rebuilt `rage-view`; regenerated `/tmp/workbench-look.glb`. Raster and RT now agree structurally:
+  eyebrows, clean skin/neck, proper denim and no chest atlas patches. In the 537%-zoom close-up
+  `handoff/ui/workbench-rt-closeup.png` the face/chest match the raster asset (the residual hairline
+  spikes are the extracted strand geometry, not texture sampling).
+- Variable trace hops: bounces is now a numeric 0–16 field (`#set-bounces`, `input type=number`,
+  server clamp 0..16, `viewer.setRaySettings`/`rtviewer.setSettings` clamp 0..16; the shader loop is
+  already dynamic `for (depth=0; depth<=uMaxBounces; depth++)`). 0 = primary ray + direct light,
+  1+ = path tracing; `workbench_rt_test.py` verifies a 4-hop render and the range attrs.
+- Scene/ambiance frame: the hardcoded shader sun/ambient/background constants moved to uniforms
+  (`uSunDir`, `uSunColor`, `uAmbient`, `uBackground`) feeding the RAY/GBUFFER/LDR shaders from a
+  `sceneLight` block in `rtviewer.js`; values are unchanged today, ready for the next task's real
+  environment/sky/ground/bounce scene.
+- Gate: `workbench_rt_test.py 8770` all checks true including `bounces_variable_0_to_16` and
+  4-hop export, 16/16 accumulation, no console errors, 158.1 ms default export on SwiftShader; headed
+  Firefox verified before/after; `tests/test_mod_tools.py` 72 checks; docs rebuilt.
+  Screenshots updated: `handoff/ui/workbench-rt.png`, `handoff/ui/workbench-rt-closeup.png`.
+  Modules cache-busted to `?v=20261216h`; server render defaults remain original-story / 67% FSR.

@@ -684,3 +684,20 @@ the layer is where a mod is verified. Its checks stay in the journal for whoever
       (load 4.9 s, RT ready 8.4 s, 16/16 convergence, 184.6 ms default export, no console errors);
       headed Firefox 162 loaded 16/16 clean with no errors; `workbench_3d_test.py` passes;
       `tests/test_mod_tools.py` 69 checks; docs rebuilt.
+
+
+## Texture V orientation, variable hops, scene-light frame (closed 2026-12-16)
+
+- [x] Root cause of face contour lines / missing eyebrows / dark neck band / chest atlas patches:
+      GLB UVs from SixNG OBJ were OpenGL-V while glTF/Three and the RT canvas upload expected the
+      flipped V. Fixed in `webglb.rs` (`v' = 1 - v`), rebuilt viewer; RT samples GLB V directly
+      (hair gradient flips back). Raster and RT now agree; no neck band / chest oval / false seams.
+- [x] Variable trace hops: bounces is a numeric input **0–16** in the Renderer panel; server,
+      viewer and RT clamp 0–16; shader loop dynamic (`depth <= uMaxBounces`); 0 = direct rays, more
+      hops = path tracing. `workbench_rt_test.py` renders a 4-hop export and checks range attrs.
+- [x] Scene-light frame for the next (ambiance/scene) task: hardcoded sun/ambient/background moved
+      to uniforms `uSunDir`, `uSunColor`, `uAmbient`, `uBackground`, fed from `sceneLight` in
+      `rtviewer.js`; current values unchanged.
+- [x] Gate: close-up face/chest matches raster asset after V fix (`handoff/ui/workbench-rt-closeup.png`);
+      default story view `handoff/ui/workbench-rt.png`; `workbench_rt_test.py 8770` all checks true
+      (72 mod-tool checks); headed Firefox check; docs rebuilt.

@@ -436,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
             if renderer not in ('ray', 'raster'):
                 return self.send_json({'ok': False, 'error': 'renderer must be ray or raster'}, 400)
             render_settings['renderer'] = renderer
-            render_settings['bounces'] = max(0, min(3, int(body.get('bounces', render_settings['bounces']))))
+            render_settings['bounces'] = max(0, min(16, int(body.get('bounces', render_settings['bounces']))))
             render_settings['shadows'] = bool(body.get('shadows', render_settings['shadows']))
             render_settings['spp'] = 2 if int(body.get('spp', render_settings['spp'])) >= 2 else 1
             render_settings['fps_cap'] = max(0, int(body.get('fps_cap', render_settings['fps_cap'])))

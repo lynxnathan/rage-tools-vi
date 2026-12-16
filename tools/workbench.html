@@ -168,7 +168,7 @@ button,input{font:inherit;color:inherit}
 .divider{height:1px;background:var(--line);margin:14px 18px 0;flex:none}
 .settings{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
 .settings label{display:flex;flex-direction:column;gap:3px;font-size:9px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
-.settings select{height:28px;border-radius:7px;border:1px solid var(--line);background:#0d0f13;color:var(--text);padding:0 7px;font-size:11px}
+.settings select,.settings input[type=number]{height:28px;width:100%;box-sizing:border-box;border-radius:7px;border:1px solid var(--line);background:#0d0f13;color:var(--text);padding:0 7px;font-size:11px}
 .settings .check{display:flex;flex-direction:row;align-items:center;gap:6px;height:28px;margin-top:14px;color:var(--text);letter-spacing:0;text-transform:none;font-size:11px}
 /* body dials */
 .dials{display:flex;flex-direction:column;gap:10px}
@@ -316,7 +316,7 @@ button,input{font:inherit;color:inherit}
         <div class="settings">
           <label>look<select id="set-look"><option value="story">Original story (default)</option><option value="save">Save look</option></select></label>
           <label>tracer<select id="set-renderer"><option value="ray">Ray traced</option><option value="raster">Raster</option></select></label>
-          <label>bounces<select id="set-bounces"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+          <label>bounces<input id="set-bounces" type="number" min="0" max="16" step="1" value="1"></label>
           <label>samples<select id="set-spp"><option value="1">1</option><option value="2">2×2</option></select></label>
           <label>frame cap<select id="set-fps"><option value="0">monitor</option><option value="30">30</option><option value="60">60</option><option value="120">120</option><option value="144">144</option><option value="-1">unlimited</option></select></label>
           <label>render scale<select id="set-scale"><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>
@@ -538,7 +538,7 @@ async function refresh(){
 }
 async function initViewer(){
   try {
-    const mod = await import('/viewer.js?v=20261216f');
+    const mod = await import('/viewer.js?v=20261216h');
     viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; } });
     window.__viewer = viewer;
     const s0 = state.settings || {};

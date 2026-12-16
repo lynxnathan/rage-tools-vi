@@ -196,6 +196,15 @@ def main():
     check("rtviewer accumulates linear radiance and shades hair strands",
           'LDR_FS' in rt_src and 'MAX_SAMPLES' in rt_src and 'hair > 0.5' in rt_src)
     check("rtviewer marks hair material from glTF name", "/^hair$/i.test(m.name" in rt_src)
+    check("webglb writes glTF V convention; RT flips only hair gradient",
+          '[c.uv[0], 1.0 - c.uv[1]]' in (ROOT / 'apps/rage-view/src/webglb.rs').read_text()
+          and "vec2(uv.x, 1.0 - uv.y)" in rt_src and "textureGrad(uImg, vec3(texUV" in rt_src)
+    check("rtviewer scene-light frame uniforms ready for ambiance",
+          'uSunDir' in rt_src and 'uSunColor' in rt_src and 'uAmbient' in rt_src and 'uBackground' in rt_src)
+    check("variable path hops wired 0..16",
+          'Math.min(16' in (ROOT / 'tools/viewer.js').read_text()
+          and 'min="0" max="16"' in (ROOT / 'tools/workbench.html').read_text()
+          and 'min(16' in (ROOT / 'tools/workbench.py').read_text())
     check("rtviewer uses ray differentials/ray cones + textureGrad",
           'textureGrad' in rt_src and 'uvGrad' in rt_src and 'dDdx' in rt_src and 'ray-cone' in rt_src.lower())
     check("rtviewer uses R2 QMC sampling and SVGF-style denoise",

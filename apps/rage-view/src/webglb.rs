@@ -112,7 +112,7 @@ pub fn write_glb_labeled(path: &str, parts: &[(Vec<Corner>, Paint)], labels: &[S
             let [x, y, z] = c.position;
             let [nx, ny, nz] = c.normal;
             // Z-up -> glTF Y-up; normal scale is 1 so rotation only.
-            ([x, z, -y], [nx, nz, -ny], [c.uv[0], c.uv[1]])
+            ([x, z, -y], [nx, nz, -ny], [c.uv[0], 1.0 - c.uv[1]])
         };
         for tri in corners.chunks_exact(3) {
             for corner in tri {

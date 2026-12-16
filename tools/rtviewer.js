@@ -40,6 +40,10 @@ uniform vec4 uMatA[32];
 uniform vec4 uMatB[32];
 uniform int uMatCount;
 uniform int uSeed;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uAmbient;
+uniform vec3 uBackground;
 `;
 
 const RT_COMMON = `const float PI = 3.141592653589793;
@@ -232,11 +236,17 @@ void shadePoint(int tri, float u, float v, vec3 rd, float t, vec3 dDdx, vec3 dDd
   vec3 factor = vec3(ma.z, ma.w, mb.x);
   int al = int(ma.x + 0.5);
   int nl = int(ma.y + 0.5);
-  vec3 base = (al >= 0) ? pow(textureGrad(uImg, vec3(uv, float(al)), dUVdx, dUVdy).rgb, vec3(2.2)) : vec3(1.0);
+  // webglb converts SixNG's OBJ UVs to glTF's V convention (V flipped); the hair swatch
+  // gradient is authored top-down for the raw hair UVs, so only hair flips V here.
+  bool hairMat = mb.z > 0.5;
+  vec2 texUV = hairMat ? vec2(uv.x, 1.0 - uv.y) : uv;
+  vec2 texDx = hairMat ? vec2(dUVdx.x, -dUVdx.y) : dUVdx;
+  vec2 texDy = hairMat ? vec2(dUVdy.x, -dUVdy.y) : dUVdy;
+  vec3 base = (al >= 0) ? pow(textureGrad(uImg, vec3(texUV, float(al)), texDx, texDy).rgb, vec3(2.2)) : vec3(1.0);
   albedo = base * factor;
   N = ng;
   if (nl >= 0) {
-    vec3 ntex = textureGrad(uImg, vec3(uv, float(nl)), dUVdx, dUVdy).rgb;
+    vec3 ntex = textureGrad(uImg, vec3(texUV, float(nl)), texDx, texDy).rgb;
     float nx = ntex.r * 2.0 - 1.0;
     float ny = ntex.g * 2.0 - 1.0;
     float nz = sqrt(max(0.0, 1.0 - nx * nx - ny * ny));
@@ -248,7 +258,7 @@ void shadePoint(int tri, float u, float v, vec3 rd, float t, vec3 dDdx, vec3 dDd
   }
 }
 
-vec3 background() { return vec3(0.0065, 0.0077, 0.0095); }
+vec3 background() { return uBackground; }
 
 `;
 
@@ -295,9 +305,9 @@ void main() {
         vec2 uv;
         int mat;
         shadePoint(tri, u, v, rd, t, dDdx, dDdy, footprint, depth, albedo, N, uv, mat, Ng, hairT, faceN);
-        const vec3 sunDir = normalize(vec3(0.38, 0.86, -0.34));
-        vec3 sunCol = vec3(1.45, 1.34, 1.16);
-        vec3 ambCol = vec3(0.085, 0.092, 0.11);
+        vec3 sunDir = normalize(uSunDir);
+        vec3 sunCol = uSunColor;
+        vec3 ambCol = uAmbient;
         float hair = uMatB[mat].z;
         float ndl = max(dot(N, sunDir), 0.0);
         float vis = 1.0;
@@ -374,7 +384,7 @@ void main() {
   int mat;
   float footprint = max(t, 0.01) * 2.0 * uTanHalfFov / float(uInternalH);
   shadePoint(tri, u, v, rd, t, rdX - rd, rdY - rd, footprint, 0, albedo, N, uv, mat, Ng, hairT, faceN);
-  outNormalDepth = vec4(Ng, t);
+  outNormalDepth = vec4(N, t);
   outAlbedo = vec4(albedo, 1.0);
 }`;
 
@@ -454,10 +464,11 @@ precision highp float;
 in vec2 uv;
 uniform sampler2D uIrr;
 uniform sampler2D uAlbedo;
+uniform vec3 uBackground;
 out vec4 fragColor;
 void main() {
   vec4 alb = texture(uAlbedo, uv);
-  vec3 color = alb.a < 0.5 ? vec3(0.0065, 0.0077, 0.0095) : texture(uIrr, uv).rgb * alb.rgb;
+  vec3 color = alb.a < 0.5 ? uBackground : texture(uIrr, uv).rgb * alb.rgb;
   color *= 0.90;
   color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
   color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
@@ -575,6 +586,13 @@ export function createRayTracer(canvas) {
   let rtFbo = null, rtTex = null, rtW = 0, rtH = 0;
   let upFbo = null, upTex = null, upW = 0, upH = 0;
   let settings = { bounces: 1, spp: 1, shadows: true, scale: 0.67, upscaler: 'fsr' };
+  // Scene/ambiance frame (next task replaces these placeholders with an actual environment/sky/ground).
+  const sceneLight = {
+    sunDir: [0.38, 0.86, -0.34],
+    sunColor: [1.45, 1.34, 1.16],
+    ambient: [0.085, 0.092, 0.11],
+    background: [0.0065, 0.0077, 0.0095],
+  };
 
   function ensureFbo(fbo, tex, w, h) {
     if (fbo && tex && rtW === w && rtH === h && arguments[4] === 'rt') return [fbo, tex];
@@ -649,7 +667,8 @@ export function createRayTracer(canvas) {
 
   async function initPrograms() {
     const traceUniforms = ['uTri', 'uNodes', 'uImg', 'uTriW', 'uNodeW', 'uRoot', 'uInternalW', 'uInternalH',
-      'uSamples', 'uMaxBounces', 'uShadows', 'uCamPos', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMatA', 'uMatB', 'uMatCount', 'uSeed'];
+      'uSamples', 'uMaxBounces', 'uShadows', 'uCamPos', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMatA', 'uMatB', 'uMatCount', 'uSeed',
+      'uSunDir', 'uSunColor', 'uAmbient', 'uBackground'];
     rayProg = program(gl, RAY_FS, 'ray');
     rayU = uniforms(gl, rayProg, traceUniforms);
     gbufProg = program(gl, GBUFFER_FS, 'gbuffer');
@@ -669,7 +688,7 @@ export function createRayTracer(canvas) {
     atrousProg = program(gl, ATROUS_FS, 'atrous');
     atrousU = uniforms(gl, atrousProg, ['uIrr', 'uNormalDepth', 'uAlbedo', 'uTexel', 'uStep']);
     ldrProg = program(gl, LDR_FS, 'ldr');
-    ldrU = uniforms(gl, ldrProg, ['uIrr', 'uAlbedo']);
+    ldrU = uniforms(gl, ldrProg, ['uIrr', 'uAlbedo', 'uBackground']);
     vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
   }
@@ -926,7 +945,7 @@ export function createRayTracer(canvas) {
 
   function setSettings(s) {
     if (!s) return;
-    settings.bounces = Math.max(0, Math.min(3, Number(s.bounces ?? settings.bounces)));
+    settings.bounces = Math.max(0, Math.min(16, Math.round(Number(s.bounces ?? settings.bounces))));
     settings.spp = Math.max(1, Math.min(2, Number(s.spp ?? settings.spp)));
     settings.shadows = s.shadows !== undefined ? !!s.shadows : settings.shadows;
     settings.scale = Math.max(0.25, Math.min(1, Number(s.render_scale ?? s.scale ?? settings.scale)));
@@ -955,6 +974,10 @@ export function createRayTracer(canvas) {
     gl.uniform4fv(u.uMatA, matA);
     gl.uniform4fv(u.uMatB, matB);
     gl.uniform1i(u.uMatCount, matCount);
+    gl.uniform3fv(u.uSunDir, sceneLight.sunDir);
+    gl.uniform3fv(u.uSunColor, sceneLight.sunColor);
+    gl.uniform3fv(u.uAmbient, sceneLight.ambient);
+    gl.uniform3fv(u.uBackground, sceneLight.background);
   }
 
   function render(camera, outW, outH) {
@@ -1043,6 +1066,7 @@ export function createRayTracer(canvas) {
     gl.useProgram(ldrProg);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex); gl.uniform1i(ldrU.uIrr, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gbufTarget.textures[1]); gl.uniform1i(ldrU.uAlbedo, 1);
+    gl.uniform3fv(ldrU.uBackground, sceneLight.background);
     drawFullscreen();
 
     // Upscale to the visible canvas: linear or FSR EASU + RCAS from the internal target.

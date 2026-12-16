@@ -52,6 +52,9 @@ with sync_playwright() as p:
         look: [...document.querySelectorAll('#set-look option')].map(o => o.value),
         lookValue: document.querySelector('#set-look') ? document.querySelector('#set-look').value : '',
         stageMode: (document.querySelector('#stage-mode') || {}).textContent || '',
+        bouncesTag: (document.querySelector('#set-bounces') || {}).tagName || '',
+        bouncesMin: (document.querySelector('#set-bounces') || {}).min || '',
+        bouncesMax: (document.querySelector('#set-bounces') || {}).max || '',
     })""")
 
     def export():
@@ -78,6 +81,9 @@ with sync_playwright() as p:
     st_orbit = page.evaluate("window.__viewer.state()")
     png_orbit = page.evaluate("window.__viewer.exportPNG()")
 
+    page.evaluate("window.__viewer.setRaySettings({bounces: 4})")
+    b4 = page.evaluate("window.__viewer.state()")
+    b4_png_len = page.evaluate("window.__viewer.exportPNG().length")
     page.evaluate("window.__viewer.setRaySettings({bounces: 1, shadows: true, spp: 1, render_scale: 0.5, upscaler: 'linear'})")
     page.wait_for_timeout(150)
     png_linear, ms_linear = export()
@@ -104,6 +110,8 @@ with sync_playwright() as p:
             and options['upscaler'] == ['fsr', 'linear'],
         'opens_on_original_story_default': options['look'] == ['story', 'save']
             and options['lookValue'] == 'story' and 'ORIGINAL STORY' in options['stageMode'].upper(),
+        'bounces_variable_0_to_16': options['bouncesTag'] == 'INPUT' and options['bouncesMin'] == '0'
+            and options['bouncesMax'] == '16' and b4.get('rt', {}).get('bounces') == 4 and b4_png_len > 5000,
         'export_png_nonempty': w >= 100 and h >= 100 and len(png_default) > 5000,
         'mode_toggle': st_raster.get('mode') == 'raster' and st_ray.get('mode') == 'ray',
         'orbit_rerenders_rt': abs(st_orbit['theta'] - st_raster['theta']) > 0.1 and png_orbit != png_before,

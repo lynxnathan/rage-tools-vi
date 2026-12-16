@@ -157,8 +157,17 @@ Three.js raster pass; **Ray traced** is the workbench default. JavaScript parses
 CPU BVH (skyline median split, leaf size 4) packed into RGBA32F textures, uploads the embedded albedo
 and normal PNG images to a 2048² RGBA8 texture array when the source exceeds 1024 (else 1024²),
 with mips, and draws fullscreen triangles. The fragment shader traces primary rays, shadow rays and
-cosine-weighted bounces (0–3 bounces, 1 or 2×2 samples, shadows on/off) with tangent-space normal
-maps, hair strand sheen, Lambert + Blinn lighting and ACES/gamma.
+cosine-weighted bounces (0–16 hops, 1 or 2×2 samples, shadows on/off) with tangent-space normal
+maps, hair strand sheen, Lambert + Blinn lighting and ACES/gamma. The bounce count is a numeric
+field **0–16** (0 = primary rays + direct light, 1+ = path tracing with more hops; clamps in the
+server, viewer and RT). Sun direction/colour, ambient and background are uniforms
+(`uSunDir`, `uSunColor`, `uAmbient`, `uBackground`) fed from the `sceneLight` block — the seam for the
+next scene/ambiance work.
+
+GLB UVs are converted to glTF's V convention by `webglb` (`v' = 1 - v`) so RT, the Three.js raster
+fallback and the Rust preview all sample textures upright; the RT shader flips V back only for the
+top-down hair swatch gradient. The earlier flipped sampling showed as dark contour lines on the
+face, a brown neck band, missing eyebrows and chest/denim atlas patches.
 
 Ray-traced **sampling** follows the established literature (credited in `CREDITS.md`): texture
 sampling uses analytic primary-ray UV differentials (**Igehy 1999**) and a propagated ray-cone
@@ -185,7 +194,7 @@ viewer, yaw −0.6 in `rage-view`), and the scene's 7th column labels the hair m
 loader can mark it for that shading.
 
 Renderer panel controls: **Look** (`Original story (default)` / `Save look`), **Renderer** (`Ray
-traced` / `Raster`), **Bounces** (0–3), **Samples** (1, 2×2), **Shadows**, **Render scale** (50%, 67%
+traced` / `Raster`), **Bounces** (numeric 0–16 hops), **Samples** (1, 2×2), **Shadows**, **Render scale** (50%, 67%
 default, 75%, 100%) and **Upscaler** (FSR 1 EASU+RCAS default / linear); the summary chip reads e.g.
 `ray · b1 · sh · g1 · 67% FSR`. The default preview is the clean **original story look** (SixNG outfit
 0 for `player_story000_00`: cropped top, denim shorts, high-tops, dark story ponytail; save worn kits,
@@ -207,8 +216,8 @@ Chromium on the RX 9070 XT (ANGLE AMD GPU) and headed Firefox 162: all reached 1
 with no console errors. Measured 2026-12-16 SwiftShader: GLB ready ~5 s, RT ready ~7 s, convergence
 ~2 s, default 552² export ~185 ms at 67% FSR. Screenshot: `handoff/ui/workbench-rt.png` (original
 story default, front 3/4, clean accumulated frame) and the 383%-zoom close-up
-`handoff/ui/workbench-rt-closeup.png` (smooth skin, texture-preserved denim after ray-differential
-texture LOD, R2 sampling and SVGF-style à-trous reconstruction).
+`handoff/ui/workbench-rt-closeup.png` (face/chest close-up after the texture-V fix, ray-differential
+texture LOD, R2 sampling and SVGF-style à-trous reconstruction; raster-matching brows/skin/denim).
 
 ![Ray-traced preview](assets/ui/workbench-rt.png)
 
