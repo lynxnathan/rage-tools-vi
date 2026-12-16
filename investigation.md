@@ -15083,3 +15083,14 @@ Test on `decorations_0_3.ttpf` key `003165320baca570` with solid `[40,120,200,25
 `ttdbreplace: Bc7 1024x1024 mips 7 (tail from 3) readback exact true; level0 mean abs error 0.25`;
 copy decode is solid `[40,120,200,254]` over 4,194,304 bytes. Original store untouched, copy at
 `/tmp/bc7multi.ttpf`.
+
+### Save preview now shows strand hair (2026-12-16)
+
+`save_view.py` resolves the active hair style through `shops_v1.json` (`e5b081a3` →
+`hairlob_fr1_018_straight_l08_non_sm_n_full`), asks SixNG for hair ribbons alongside the outfit
+(`--hair --hair-ribbons 3 --hair-mesh ribbons --hair-density 0.02 --hair-max 600 --hair-points 5
+--hair-slots hair --hair-style <style>`), converts `look.hair.glb` (5 hair pieces, 4,220 vertices,
+448 KB) to OBJ and adds it as a flat-coloured scene part using the barber hair-colour item
+(`02851771` Copper Brown → rgb [188,96,54]). `save_view.py` now renders **17 parts / 176,253
+vertices / 13 with albedo** (`handoff/ui/save_view-hair.png`, 900×900): long copper lob strands
+over the head and shoulders; previously the preview was bald. Docs: `MODTOOL.md` updated.

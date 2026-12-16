@@ -9,7 +9,7 @@ Steps: read the ActiveOutfitSlot record's kits -> map them to drawables through 
 `sixng outfit <model> --parts <drawables> --obj --tex png` -> split the OBJ by material, convert each
 material's colour/normal PNG to `.raw` -> write a scene TSV -> `apps/rage-view --scene ... --y-up`.
 """
-import argparse, glob, json, os, re, subprocess, sys, tempfile
+import argparse, glob, json, os, re, struct, subprocess, sys, tempfile
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +73,74 @@ def body_shape_arg(kits):
             picked[ctrl] = value
     return ','.join(f'{k}={v:g}' for k, v in picked.items())
 
+def hair_rgb(name):
+    n = (name or '').lower()
+    if 'black' in n: return [18, 16, 17]
+    if 'pink' in n or 'rose' in n: return [214, 132, 148]
+    if 'lilac' in n or 'blue' in n: return [164, 146, 210]
+    if 'copper' in n or 'orange' in n or 'red' in n: return [188, 96, 54]
+    if 'blonde' in n or 'platinum' in n or 'bleach' in n: return [220, 190, 134]
+    if 'ash' in n: return [154, 150, 140]
+    if 'brown' in n: return [110, 72, 46]
+    return [96, 62, 40]
+
+def hair_colour_from_kits(kits):
+    try:
+        engine = os.path.join(TOOLS, 'save-garage', 'engine')
+        if engine not in sys.path:
+            sys.path.insert(0, engine)
+        import barber
+        offer = {o['id']: o['name'] for o in barber.OFFER['lucia'].get('colour', [])}
+        for k in kits:
+            if k in offer:
+                return hair_rgb(offer[k])
+    except Exception:
+        pass
+    return hair_rgb('')
+
+def hair_glb_to_obj(glb_path, out_obj):
+    b = open(glb_path, 'rb').read()
+    at = 12; doc = None; binary = None
+    while at + 8 <= len(b):
+        n, t = struct.unpack_from('<II', b, at); data = b[at + 8:at + 8 + n]; at += 8 + n
+        if t == 0x4E4F534A: doc = json.loads(data)
+        elif t == 0x004E4942: binary = data
+    if not doc or binary is None:
+        return False
+    def accessor(i):
+        a = doc['accessors'][i]; bv = doc['bufferViews'][a['bufferView']]
+        o = bv.get('byteOffset', 0) + a.get('byteOffset', 0); n = a['count']
+        comps = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        fmt = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}[a['componentType']]
+        stride = bv.get('byteStride', struct.calcsize(fmt) * comps)
+        return [struct.unpack_from('<' + fmt * comps, binary, o + k * stride) for k in range(n)]
+    verts = []; faces = []
+    for mesh in doc.get('meshes', []):
+        for prim in mesh.get('primitives', []):
+            pa = prim['attributes'].get('POSITION')
+            if pa is None: continue
+            base = len(verts)
+            verts.extend(accessor(pa))
+            ia = prim.get('indices')
+            if ia is not None:
+                idx = [x[0] for x in accessor(ia)]
+                for j in range(0, len(idx) - 2, 3):
+                    faces.append((base + idx[j] + 1, base + idx[j+1] + 1, base + idx[j+2] + 1))
+    if not verts or not faces:
+        return False
+    with open(out_obj, 'w') as f:
+        for v in verts:
+            f.write(f'v {v[0]} {v[1]} {v[2]}\n')
+        for a, b_, c in faces:
+            f.write(f'f {a} {b_} {c}\n')
+    return True
+
+def solid_raw(rgb, out):
+    with open(out, 'wb') as f:
+        f.write(struct.pack('<II', 4, 4))
+        f.write(bytes(rgb[:3] + [255]) * 16)
+    return out
+
 def png_to_raw(path, out):
     import struct
     im = Image.open(path).convert('RGBA')
@@ -107,12 +175,16 @@ def main():
             if t.get('palette_name') and t.get('rows'):
                 drawable_tint.setdefault(part['drawable'], (t['palette_name'], t['rows']))
     shop_drawable = {}
+    hair_style_by_kit = {}
+    hair_style = None
     shop_path = os.path.join(WORK, 'index', 'shops_v1.json')
     if os.path.exists(shop_path):
         try:
             for it in json.load(open(shop_path)).get('items', []):
                 if it.get('id') and it.get('drawable'):
                     shop_drawable.setdefault(it['id'], it['drawable'])
+                if it.get('slot') == 'Hair' and it.get('drawable'):
+                    hair_style_by_kit[it['id']] = it['drawable']
         except Exception:
             pass
     drawables = []
@@ -133,6 +205,10 @@ def main():
                             kit_tint[d] = (t['palette_name'], t['rows'])
         elif not d:
             print(f'kit {k}: not in ped-parts')
+    for k in kits:
+        if k in hair_style_by_kit:
+            hair_style = hair_style_by_kit[k]
+            break
     print(f'v{ver}: {len(kits)} kits -> {len(drawables)} drawables')
     work = tempfile.mkdtemp(prefix='save-view-')
     glb = os.path.join(work, 'look.glb')
@@ -140,6 +216,10 @@ def main():
            '-o', glb, '--obj', '--tex', 'png', '--quiet']
     if body_shape:
         cmd += ['--body-shape', body_shape]
+    if hair_style:
+        cmd += ['--hair', '--hair-ribbons', '3', '--hair-mesh', 'ribbons', '--hair-density', '0.02',
+                '--hair-max', '600', '--hair-points', '5', '--hair-slots', 'hair',
+                '--hair-style', hair_style.removesuffix('_full')]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit('sixng outfit failed: ' + (r.stderr or r.stdout)[-500:])
@@ -194,6 +274,14 @@ def main():
             if os.path.exists(png):
                 normal = png_to_raw(png, os.path.join(work, f'part{i}-normal.raw'))
         lines.append('\t'.join([obj_out, albedo, normal, palette, rows, '0']))
+    hair_glb = glb[:-4] + '.hair.glb'
+    if hair_style and os.path.exists(hair_glb):
+        hair_obj = os.path.join(work, 'part-hair.obj')
+        if hair_glb_to_obj(hair_glb, hair_obj):
+            rgb = hair_colour_from_kits(kits)
+            albedo = solid_raw(rgb, os.path.join(work, 'part-hair.raw'))
+            lines.append('\t'.join([hair_obj, albedo, '', '', '', '0']))
+            print(f'hair: {hair_style} -> {len(lines[-1].split(chr(9)))} scene row (rgb {rgb})')
     scene = os.path.join(work, 'scene.tsv')
     open(scene, 'w').write('\n'.join(lines) + '\n')
     args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', a.palettes, '--size', a.size, '--out', a.out]
