@@ -4,7 +4,7 @@ Every table here, its size, and where it comes from. Rendered from
 `handoff/provenance.tsv` by `tools/handoff_manifest.py`; that manifest is the
 source of truth and is checked by `tools/check.sh`.
 
-**123 tables** — 113 generated, 4 curated, 5 legacy, 1 unclassified.
+**124 tables** — 114 generated, 4 curated, 5 legacy, 1 unclassified.
 
 ## Unclassified — producer not identified yet
 
@@ -46,6 +46,7 @@ producer or a curated reason in `provenance.tsv`.
 | `core-bvh4-descriptors.tsv` | 269,106 | 15 | family: bvh4 descriptor manifests |
 | `core-bvh4-entries.tsv` | 294,614 | 10 | exact name in a tool |
 | `corpus-pass.tsv` | 22 | 9 | exact name in a tool |
+| `coverage-report.tsv` | 22 | 14 | exact name in a tool |
 | `data-entries-chains.tsv` | 6,537 | 8 | family: entry reconciliation |
 | `downloads-corpus-inventory.tsv` | 108 | 4 | family: inventory reports |
 | `entry-reconciliation.tsv` | 22 | 7 | exact name in a tool |

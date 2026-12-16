@@ -19,6 +19,7 @@ bulk-extraction-verification-summary.tsv	2	7	generated	exact name in a tool
 core-bvh4-descriptors.tsv	269106	15	generated	family: bvh4 descriptor manifests
 core-bvh4-entries.tsv	294614	10	generated	exact name in a tool
 corpus-pass.tsv	22	9	generated	exact name in a tool
+coverage-report.tsv	22	14	generated	exact name in a tool
 data-entries-chains.tsv	6537	8	generated	family: entry reconciliation
 data-skeleton-family-links.tsv	16	8	legacy	early skeleton-family experiment
 downloads-corpus-inventory.tsv	108	4	generated	family: inventory reports
