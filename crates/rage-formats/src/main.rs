@@ -457,6 +457,26 @@ fn main() {
             }
             eprintln!("list: {matched} of {total} textures matched");
         }
+        // Encode raw RGBA8 pixels to block data (BC1/BC3/BC4/BC5 or RGBA8) for a texture write.
+        Some("bcencode") if args.len() == 6 => {
+            let raw = std::fs::read(&args[1]).expect("raw RGBA8 input");
+            let width: u32 = args[2].parse().expect("width");
+            let height: u32 = args[3].parse().expect("height");
+            let kind = match args[4].to_ascii_lowercase().as_str() {
+                "bc1" => rage_formats::block::Kind::Bc1,
+                "bc3" => rage_formats::block::Kind::Bc3,
+                "bc4" => rage_formats::block::Kind::Bc4,
+                "bc5" => rage_formats::block::Kind::Bc5,
+                "rgba8" => rage_formats::block::Kind::Rgba8,
+                other => { eprintln!("rage-formats: unknown kind {other}"); std::process::exit(1); }
+            };
+            let Some(out) = rage_formats::block::encode(kind, width, height, &raw) else {
+                eprintln!("rage-formats: cannot encode {kind:?} ({width}x{height})");
+                std::process::exit(1);
+            };
+            std::fs::write(&args[5], &out).expect("encoded output");
+            println!("bcencode: {width}x{height} {kind:?} -> {} ({} bytes)", args[5], out.len());
+        }
         // The write side: patch one byte of a texture's level 0 and prove it by reading it back.
         // It exercises the whole store path — chain, page, chunk inflate/re-inflate into the same
         // stored room — with the smallest possible change.

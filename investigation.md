@@ -15012,3 +15012,8 @@ Inspector gained a **Remove** button for the currently worn item (`POST /api/rem
 fr1 004 slim c hd non from save`, worn list dropped to 19 pieces / 37 kits, preview requested a
 re-render; screenshot `handoff/ui/workbench-remove-live.png` inspected (button hidden, apply enabled
 again). Save restored from `/tmp/saves-removeui`; server stopped.
+
+### `rage-formats bcencode` CLI (2026-12-16)
+
+`rage-formats bcencode <raw.rgba> <width> <height> <bc1|bc3|bc4|bc5|rgba8> <out>` wraps
+`block::encode`; test 4×4 solid BC1 raw → `/tmp/bc1out.bin` 8 bytes.
