@@ -98,7 +98,7 @@ fn main() {
         Some("bind") if args.len() >= 7 => {
             let ranges = std::fs::read_to_string(&args[2]).expect("a range table");
             let fragment = u64::from_str_radix(args[3].trim_start_matches("0x"), 16).expect("fragment offset");
-            let Some(skeleton) = skelscan::read(std::path::Path::new(&args[1]), &ranges, fragment) else {
+            let Some(base) = skelscan::read(std::path::Path::new(&args[1]), &ranges, fragment) else {
                 eprintln!("rage bind: no skeleton in the stream at {fragment:#x}");
                 std::process::exit(1);
             };
@@ -106,7 +106,10 @@ fn main() {
             let graphics = std::fs::read(&args[5]).expect("graphics segment");
             let at = usize::from_str_radix(args[6].trim_start_matches("0x"), 16).expect("drawable offset");
             let resource = rage_formats::Resource { system: &system, graphics: &graphics };
-            println!("skeleton: {} bones, bind error {:.2e} m", skeleton.bones.len(), skeleton.binds());
+            let ported = rage_formats::drawable_sixng::Resource { sys: system.clone(), gfx: Vec::new(), gfx_base: 0 };
+            let arrays = rage_formats::drawable_sixng::find_skeletons(&ported);
+            let (skeleton, merge) = rage_formats::skin::with_helpers(&base, &arrays);
+            println!("skeleton: {} bones ({} base + {} helper bones in {} arrays, {} attached, {} unattached), bind error {:.2e} m", skeleton.bones.len(), base.bones.len(), merge.bones, merge.arrays, merge.attached, merge.unattached, skeleton.binds());
             let walk = rage_formats::scene::walk(&resource, rage_formats::Pointer { segment: rage_formats::Segment::System, offset: at });
             for part in &walk.parts {
                 if part.palette.is_empty() {
@@ -119,19 +122,17 @@ fn main() {
                 let local = part
                     .palette
                     .iter()
-                    .filter(|hash| {
-                        !skeleton.bones.iter().any(|bone| bone.name_hash == **hash)
-                            && part.local_bones.contains(hash)
-                    })
+                    .filter(|hash| part.local_bones.contains(hash))
                     .count();
                 println!(
-                    "  {} ({} v): palette {} — {} bind to the body, {} to the drawable's own bones, {} extras; rest check on {} vertices: worst {:.2e} m, {} all-extra",
+                    "  {} ({} v): palette {} — {} of {} bind to the skeleton ({} local), {} extras; rest check on {} vertices: worst {:.2e} m, {} all-extra",
                     part.name,
                     part.mesh.positions.len(),
                     part.palette.len(),
                     binding.resolved(),
+                    part.palette.len(),
                     local,
-                    binding.extras.len() - local,
+                    binding.extras.len(),
                     check.vertices,
                     check.worst_metres,
                     check.all_extra

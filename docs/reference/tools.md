@@ -12,7 +12,7 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-225 scripts.
+226 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
@@ -233,6 +233,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`vertex_probe.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/vertex_probe.py) | Scores one interpretation of a geometry: are these really its vertices and indices? | --count --stride --vertices |
 | [`video_palette.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/video_palette.py) | Sample a video, write timestamped PNGs, and print its per-frame color palettes. | --out --script --timeline |
 | [`vtable_scan.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/vtable_scan.py) | Enumerate vtables in the executable and resolve chosen slots. | --find --limit --min-slots --slot |
+| [`window_pacing_check.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/window_pacing_check.py) | Measure the native viewer's presented frame rate against its selected cap. | --window |
 | [`wine_gdb.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/wine_gdb.py) | Attach gdb to the running console image and stop at image addresses. | --at --game-dir --single |
 | [`workbench.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench.py) | RAGE Workbench server: a local web UI over save_dial.py / palette_patch.py / save_view.py. |  |
 | [`workbench_apply_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_apply_test.py) | Browser click test: Wear in game on the workbench, wait for save + live re-render. |  |

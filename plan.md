@@ -16,15 +16,19 @@ visually inspected.
       primary visibility gate test compares raster vs ray 64×64 (>92 % within 0.02 m, covered > 200),
       bounces 0–3, shadow rays, spp 1/2, cost line (300×300 hoodie: 91,214 primary + 8,933 shadow,
       37.7 ms).
-- [ ] **Refresh pacing:** read the monitor refresh rate via winit, cap redraws to it with a
-      configurable target, report render time and presented fps separately, and coalesce input
-      redraws to the cap. Gate: presented fps never exceeds the selected cap.
+- [x] **Refresh pacing:** winit monitor `refresh_rate_millihertz`; `--fps-cap` / window `F` cycle;
+      continuous present paced by sleeping before `present()` to `previous + 1/cap`; render ms and
+      presented fps separate in title and `RAGE_WINDOW_LOG`. Gate: `tools/window_pacing_check.py`
+      under Xvfb: cap 30 = 29.94 mean / 29.95 max instantaneous / 30 max in 1 s (PASS); cap 120
+      render-limited 37.72 mean, 38.49 max (<120, PASS); `handoff/ui/window-pacing.tsv`.
 - [x] **Renderer and pacing controls in the UI:** workbench RENDERER panel (tracer, bounces, samples,
       frame cap, shadows) → `POST /api/settings` → `save_view.py` / `rage-view`; native window keys
       `T/B/H/G/F` + CLI flags; screenshot `handoff/ui/workbench-render-settings.png` after bounces 2.
-- [ ] **Full weight reversal:** resolve the 185 garment/muscle helper joints (`GM_`/`BM_`/`MH_`/`RB_`/
-      `SEC_`, 57 hoodie palette entries) or bind against the composed character rig; gate: 0.0%
-      weight off skeleton and posed garment edges p95 ≤ 1.3 (hand/head already 1.143/1.084).
+- [x] **Full weight reversal:** `skin::with_helpers` merges the drawable's 6 helper arrays (185 bones,
+      159 roots attached by `parent_hash`, 26 children) with the 596 ambient bones → 781-joint rig;
+      `rage bind` hoodie 106/106 resolved, 0 extras, rest 1.01e-6 m; `rage pose` clip 0x1ad94010
+      frame 0 weight off skeleton **0.0%**, all 8-influence sums 255, aggregate 11,667 edges median
+      0.998 **p95 1.232** p99 1.420 max 2.5 (gate ≤ 1.3; per-geometry p95 1.122–1.336).
 - [ ] **All accessories reversed and visually checked:** enumerate every accessory slot item
       (glasses, necklace, hat, bag, bracelet, watch, piercing, mask, gloves, socks, belt, rings,
       etc.), verify apply/dump per tool test, render full-resolution previews, and record a table of

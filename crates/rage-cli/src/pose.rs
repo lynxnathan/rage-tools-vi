@@ -112,13 +112,22 @@ pub fn run(
     let Some(at) = rage_formats::skeleton::find(&blob) else {
         return Err(std::io::Error::other("no skeleton header in that blob"));
     };
-    let Some(skeleton) = rage_formats::skeleton::skeleton_at(
+    let Some(base_skeleton) = rage_formats::skeleton::skeleton_at(
         &Resource { system: &blob, graphics: &[] },
         Pointer { segment: Segment::System, offset: at },
     ) else {
         return Err(std::io::Error::other("that skeleton does not parse"));
     };
-    println!("skeleton: {} bones at {at:#x}", skeleton.bones.len());
+    // Ped clothing carries its helper/cloth bones as additional arrays in the drawable resource;
+    // merge them so every weighted palette bone is a real joint and the clip drives the chains by
+    // name. Body parts whose resource has no helper arrays keep the shared skeleton unchanged.
+    let ported = rage_formats::drawable_sixng::Resource { sys: system.clone(), gfx: Vec::new(), gfx_base: 0 };
+    let helper_arrays = rage_formats::drawable_sixng::find_skeletons(&ported);
+    let (skeleton, merge) = rage_formats::skin::with_helpers(&base_skeleton, &helper_arrays);
+    println!(
+        "skeleton: {} bones at {at:#x} ({} base + {} helper bones in {} arrays, {} attached, {} unattached, {} duplicate hashes)",
+        skeleton.bones.len(), base_skeleton.bones.len(), merge.bones, merge.arrays, merge.attached, merge.unattached, merge.duplicate_hashes
+    );
     {
         // What the union of the bindings actually offers, and how much of it this skeleton can take.
         let known: std::collections::HashSet<u32> = skeleton.bones.iter().map(|b| b.name_hash).collect();
@@ -225,6 +234,7 @@ pub fn run(
         );
     }
     let mut parts = 0usize;
+    let mut aggregate: std::collections::BTreeMap<usize, Vec<f32>> = std::collections::BTreeMap::new();
     // One level of detail: the walk lists every LOD of every model, and posing them all puts three
     // copies of the same garment in the same place — the "bunch of meshes together".
     let lod_filter: Option<usize> = std::env::var("RAGE_POSE_LOD")
@@ -361,8 +371,11 @@ pub fn run(
         // anything else means the streams were read from the wrong sections and the pose will fly.
         let mut bad_weights = 0usize;
         let mut worst_sum = 0i32;
-        for weights in &part.mesh.weights {
-            let sum: i32 = weights.iter().map(|w| i32::from(*w)).sum();
+        for vertex in 0..part.mesh.weights.len() {
+            let mut sum: i32 = part.mesh.weights[vertex].iter().map(|w| i32::from(*w)).sum();
+            if let Some(second) = part.mesh.weights2.get(vertex) {
+                sum += second.iter().map(|w| i32::from(*w)).sum::<i32>();
+            }
             if (sum - 255).abs() > 2 {
                 bad_weights += 1;
                 worst_sum = worst_sum.max((sum - 255).abs());
@@ -374,15 +387,22 @@ pub fn run(
             let resolved = binding.joints.iter().filter(|j| j.is_some()).count();
             let mut carried = 0usize;
             let mut total = 0usize;
-            for vertex in 0..part.mesh.weights.len() {
-                for corner in 0..4 {
-                    let weight = usize::from(part.mesh.weights[vertex][corner]);
-                    if weight == 0 {
-                        continue;
-                    }
-                    total += weight;
-                    if binding.joints.get(usize::from(part.mesh.joints[vertex][corner])).copied().flatten().is_none() {
-                        carried += weight;
+            for vertex in 0..part.mesh.positions.len() {
+                let pairs = [
+                    (part.mesh.joints.get(vertex), part.mesh.weights.get(vertex)),
+                    (part.mesh.joints2.get(vertex), part.mesh.weights2.get(vertex)),
+                ];
+                for (joints, weights) in pairs {
+                    let (Some(joints), Some(weights)) = (joints, weights) else { continue };
+                    for corner in 0..4 {
+                        let weight = usize::from(weights[corner]);
+                        if weight == 0 {
+                            continue;
+                        }
+                        total += weight;
+                        if binding.joints.get(usize::from(joints[corner])).copied().flatten().is_none() {
+                            carried += weight;
+                        }
                     }
                 }
             }
@@ -446,7 +466,7 @@ pub fn run(
             .filter(|&&joint| usize::from(joint) >= part.palette.len())
             .count();
         println!(
-            "  weights: {} vertices, {bad_weights} whose four bytes do not sum to 255 (worst off by {worst_sum}), {out_of_range} joint indices past the palette",
+            "  weights: {} vertices, {bad_weights} whose influences do not sum to 255 (worst off by {worst_sum}), {out_of_range} joint indices past the palette",
             part.mesh.weights.len()
         );
         for &frame in frames {
@@ -968,14 +988,16 @@ pub fn run(
                     .collect::<Vec<_>>()
                     .join(" ")
             );
+            let q95 = at(0.95);
             println!(
                 "    edges: ratio median {:.3}, p95 {:.3}, p99 {:.3}, max {:.1} over {} edges",
                 at(0.5),
-                at(0.95),
+                q95,
                 at(0.99),
                 ratios.last().copied().unwrap_or(f32::NAN),
                 ratios.len()
             );
+            aggregate.entry(frame).or_default().extend_from_slice(&ratios);
             let mut turned: Vec<(f32, usize)> = posed
                 .angles
                 .iter()
@@ -1105,6 +1127,18 @@ pub fn run(
     }
     if parts == 0 {
         return Err(std::io::Error::other("no skinned part in that drawable"));
+    }
+    for (frame, mut ratios) in aggregate {
+        ratios.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let at = |f: f32| ratios.get(((ratios.len() - 1) as f32 * f).round() as usize).copied().unwrap_or(f32::NAN);
+        println!(
+            "aggregate frame {frame}: {} edges over all parts — ratio median {:.3}, p95 {:.3}, p99 {:.3}, max {:.1}",
+            ratios.len(),
+            at(0.5),
+            at(0.95),
+            at(0.99),
+            ratios.last().copied().unwrap_or(f32::NAN)
+        );
     }
     Ok(())
 }

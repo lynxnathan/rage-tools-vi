@@ -164,3 +164,21 @@ the translation row matters for its vertex test, and it passes both ways at rest
 joint/rotation comparison must convert our Z-up quaternions and positions to glTF Y-up
 `(x, y, z) → (x, z, −y)`; the earlier 663 mm reading was a stale file plus missing conversion, not a
 pose-track fault.
+
+## Correction: helper arrays are in the drawable resource (2026-12-16)
+
+The earlier “three tables” reading under-counted the second table: ped clothing does not carry just
+its `+0x18` 9-bone skeleton. `drawable_sixng::find_skeletons` scans every `0x50`-byte bone-record
+array in the resource; the hoodie `packs.rpf@0x7b076010` (`drawable 0xd280`) holds **6 arrays / 185
+helper bones** (69 `GM_U01_*`, 35 `MH_Hood`/`BM_*`, 32 `GM_CULL_*`, 24 elbow, 16 forearm, 9
+`GM_CULL_C_Spine5`). All 185 are the extra joints of SixNG's 781-joint outfit GLB. Roots name their
+shared parent through `Bone::parent_hash` (159 attached, 26 children inside arrays, 0 unattached);
+`skin::with_helpers` merges them after the 596 ambient bones, inherits local TRS, and computes each
+helper's inverse bind as the inverse of its composed rest world.
+
+`rage bind` on the hoodie now reports **781 bones, 106/106 palette bones bound, 0 extras, rest
+1.01e-6 m**. `rage pose` on clip `0x1ad94010` frame 0: **weight off skeleton 0.0%**, all 8-influence
+sums 255, aggregate **11,667 edges median 0.998, p95 1.232, p99 1.420, max 2.5** (gate p95 ≤ 1.3;
+per-geometry p95 1.122–1.336). The “extra-joint rule” above remains the fallback for a weighted hash
+that no array names; it is no longer the hoodie's case. Open item 2 is answered: the helpers live in
+the garment resource's own bone arrays, not a separate global cloth-rig table.

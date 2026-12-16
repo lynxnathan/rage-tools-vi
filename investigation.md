@@ -15212,3 +15212,45 @@ The workbench UI gained a **RENDERER** panel (tracer, bounces, samples, frame ca
 Playwright changed bounces to 2: summary `ray · b2 · sh · g1`, toast `Renderer settings applied —
 re-rendering`, preview re-rendered; screenshot `handoff/ui/workbench-render-settings.png` inspected.
 Refresh cap is coded but not yet measured against a live monitor (open gate).
+
+### Helper bone arrays resolved: hoodie 106/106 on a 781-joint rig (2026-12-16)
+
+Root cause of the 57 unresolved hoodie palette entries: `crates/rage-formats/src/drawable_sixng.rs`'s
+`find_skeletons` already scans all `0x50` bone-record arrays in a drawable resource, but `scene::walk`
+and `rage bind`/`rage pose` only used the single `+0x18` skeleton (hoodie: 9 CULL bones). The hoodie
+resource `packs.rpf@0x7b076010` (`drawable 0xd280`) carries **6 arrays / 185 helper bones** (69
+`GM_U01_*` thigh/pelvis + 35 `MH_Hood`/`BM_*` hood chain + 32 `GM_CULL_*` + 24 elbow + 16 forearm + 9
+`GM_CULL_C_Spine5`), matching the 185 extra joints in SixNG's 781-joint outfit GLB. New
+`skin::with_helpers(&base, &arrays)` appends them after the 596-bone ambient skeleton, attaches each
+flat root to the shared bone named by `Bone::parent_hash` (159 attached, 26 children within arrays,
+0 unattached, 0 duplicate hashes), inherits local TRS, and derives helper inverse binds as the inverse
+of the composed rest world (row-vector affine inverse).
+
+`rage bind packs.rpf ... 0x45417010 /tmp/hood-sys.bin /tmp/hood-gfx.bin 0xd280`: **781 bones (596 +
+185), bind error 7.03e-6 m**; every LOD0/LOD1 geometry palette **106/106 resolved, 0 extras**, rest
+check worst 1.01e-6 m, **0 vertices on extras**. `rage pose ... 0x1ad94010 0 ... 0xd280` LOD0 (12
+geometries): **weight off skeleton 0.0%** of 87,210/94,605/105,825/100,725/54,825/90,015/42,075/
+130,560/131,580/96,390/118,830/109,905 influence bytes; **all 8-influence sums equal 255** (fixed the
+pose check that summed only the first four and reported 370/378 bad); per-geometry edges median
+0.974–1.004, **p95 1.122–1.336**, p99 1.274–1.543, max 1.4–2.5; **aggregate over all 12 parts: 11,667
+edges, median 0.998, p95 1.232, p99 1.420, max 2.5** (gate p95 ≤ 1.3). Two unit tests added in
+`skin::helper_tests` (rest identity + resolution). Command:
+
+```
+python3 tools/join_zlib_streams.py packs.rpf cache/index/packs.rpf.ranges.tsv 0x45417010 8 /tmp/frag8.bin
+target/release/rage bind packs.rpf cache/index/packs.rpf.ranges.tsv 0x45417010 /tmp/hood-sys.bin /tmp/hood-gfx.bin 0xd280
+target/release/rage pose anim.rpf cache/index/anim.rpf.ranges.tsv 0x1ad94010 0 0 /tmp/frag8.bin /tmp/hood-sys.bin /tmp/hood-gfx.bin 0xd280
+```
+
+### Refresh pacing measured under Xvfb: cap 30 gives 29.94 fps, max 29.95 (2026-12-16)
+
+`apps/rage-view/src/window.rs` now runs continuous presentation paced by sleeping before
+`buffer.present()` until `previous_present + 1/cap`; `--fps-cap` sets the target (0 = monitor refresh
+from winit `refresh_rate_millihertz`, keys `F` cycle monitor/30/60/120/144/unlimited). `render_ms` is
+time spent rendering; presented fps is measured from consecutive present timestamps, separately, and
+reported in the title (`{render} ms, {fps} fps, cap {cap}`); `RAGE_WINDOW_LOG` appends
+`timestamp_ms,rendered_ms,render_ms,presented_fps,cap`. `tools/window_pacing_check.py --caps 30,120
+--out handoff/ui/window-pacing.tsv` under Xvfb 1280×720, 2.5 s per cap, raster 644-tri model:
+cap 30 → 70 frames, 2.304 s, **mean 29.94 fps, max instantaneous 29.95, max 30 presents in any 1 s,
+render 26.16 ms mean (33.66 max), PASS**; cap 120 → 88 frames, 2.306 s, mean 37.72, max 38.49,
+render-limited (render 26.05 ms), **max 39/1 s < 120, PASS**. gated.

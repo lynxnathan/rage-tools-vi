@@ -68,8 +68,8 @@ pub fn show_parts_scene(parts: Vec<Part>, camera: Camera, title: &str, scene: Op
         rays: 0,
         fps_cap: settings.fps_cap,
         monitor_hz: 60,
-        next_frame: std::time::Instant::now(),
-        pending_redraw: false,
+        epoch: std::time::Instant::now(),
+        log_path: std::env::var("RAGE_WINDOW_LOG").ok().filter(|v| !v.is_empty()),
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())
 }
@@ -101,8 +101,8 @@ struct App {
     rays: u64,
     fps_cap: u32,
     monitor_hz: u32,
-    next_frame: std::time::Instant,
-    pending_redraw: bool,
+    epoch: std::time::Instant,
+    log_path: Option<String>,
 }
 
 impl ApplicationHandler for App {
@@ -243,34 +243,16 @@ impl ApplicationHandler for App {
             WindowEvent::RedrawRequested => self.redraw(),
             _ => {}
         }
-        if self.dirty {
-            self.dirty = false;
-            let cap = if self.fps_cap > 0 { self.fps_cap } else { self.monitor_hz };
-            let interval = std::time::Duration::from_secs_f64(1.0 / cap.max(1) as f64);
-            let now = std::time::Instant::now();
-            if now >= self.next_frame {
-                self.next_frame = now + interval;
-                if let Some(window) = &self.window { window.request_redraw(); }
-                self.pending_redraw = false;
-            } else {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
-                self.pending_redraw = true;
-            }
-        }
     }
 
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.pending_redraw && std::time::Instant::now() >= self.next_frame {
-            let cap = if self.fps_cap > 0 { self.fps_cap } else { self.monitor_hz };
-            self.next_frame = std::time::Instant::now() + std::time::Duration::from_secs_f64(1.0 / cap.max(1) as f64);
-            self.pending_redraw = false;
-            if let Some(window) = &self.window { window.request_redraw(); }
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        // Continuous presentation paced in `redraw` by sleeping before present until the previous
+        // present is at least 1/cap old. Input only marks the scene dirty, so queued drags and key
+        // repeats coalesce into the next frame; a sleep before present blocks the loop for the
+        // remaining slice of the budget, never presenting faster than the cap.
+        if let Some(window) = &self.window {
+            window.request_redraw();
         }
-        event_loop.set_control_flow(if self.pending_redraw {
-            ControlFlow::WaitUntil(self.next_frame)
-        } else {
-            ControlFlow::Wait
-        });
     }
 }
 
@@ -383,15 +365,6 @@ impl App {
         // Smoothed, because a single frame's time is noise; the number shown is what the next frame
         // will probably cost, not what the last one happened to cost.
         self.render_ms = if self.render_ms == 0.0 { rendered } else { self.render_ms * 0.8 + rendered * 0.2 };
-        if let Some(previous) = self.last_frame.replace(std::time::Instant::now()) {
-            let seconds = previous.elapsed().as_secs_f32().max(1e-4);
-            let instantaneous = 1.0 / seconds;
-            self.frames_per_second = if self.frames_per_second == 0.0 {
-                instantaneous
-            } else {
-                self.frames_per_second * 0.8 + instantaneous * 0.2
-            };
-        }
         let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
             return;
         };
@@ -406,7 +379,39 @@ impl App {
             // softbuffer's word is 0x00RRGGBB.
             *target = (u32::from(source[0]) << 16) | (u32::from(source[1]) << 8) | u32::from(source[2]);
         }
+        let cap = if self.fps_cap > 0 { self.fps_cap } else { self.monitor_hz };
+        let interval = std::time::Duration::from_secs_f64(1.0 / cap.max(1) as f64);
+        // Hold the present until at least 1/cap after the previous one: render time costs the
+        // schedule first, then the remaining slice is idle wait, so presented fps can never exceed
+        // the cap while a slow frame simply presents as fast as it finishes (below the cap).
+        if let Some(previous) = self.last_frame {
+            let target = previous + interval;
+            let now = std::time::Instant::now();
+            if now < target {
+                std::thread::sleep(target - now);
+            }
+        }
         let _ = buffer.present();
+        let presented = std::time::Instant::now();
+        let presented_fps = if let Some(previous) = self.last_frame {
+            let seconds = presented.duration_since(previous).as_secs_f32().max(1e-4);
+            let instantaneous = 1.0 / seconds;
+            if self.frames_per_second == 0.0 {
+                instantaneous
+            } else {
+                self.frames_per_second * 0.8 + instantaneous * 0.2
+            }
+        } else {
+            0.0
+        };
+        self.last_frame = Some(presented);
+        self.frames_per_second = presented_fps;
+        if let Some(path) = &self.log_path {
+            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                use std::io::Write;
+                let _ = writeln!(file, "{:.6},{:.3},{:.3},{:.3},{:.3}", presented.duration_since(self.epoch).as_secs_f64() * 1000.0, rendered, self.render_ms, presented_fps, cap as f32);
+            }
+        }
         let (triangles, pixels_covered) = (frame.triangles_drawn, frame.pixels_covered);
         let active = self.parts.iter().find_map(|part| part.tint.as_ref());
         let tint_note = match active {

@@ -33,14 +33,21 @@ impl Binding {
         if mesh.joints.len() != mesh.weights.len() {
             return 0;
         }
-        mesh.joints
-            .iter()
-            .zip(mesh.weights.iter())
-            .filter(|(joints, weights)| {
-                joints
-                    .iter()
-                    .zip(weights.iter())
-                    .any(|(&joint, &weight)| weight > 0 && self.joints.get(usize::from(joint)).copied().flatten().is_none())
+        (0..mesh.positions.len())
+            .filter(|&vertex| {
+                let pairs = [
+                    (mesh.joints.get(vertex), mesh.weights.get(vertex)),
+                    (mesh.joints2.get(vertex), mesh.weights2.get(vertex)),
+                ];
+                pairs.iter().any(|(joints, weights)| {
+                    if let (Some(joints), Some(weights)) = (joints, weights) {
+                        joints.iter().zip(weights.iter()).any(|(&joint, &weight)| {
+                            weight > 0 && self.joints.get(usize::from(joint)).copied().flatten().is_none()
+                        })
+                    } else {
+                        false
+                    }
+                })
             })
             .count()
     }
@@ -60,6 +67,140 @@ pub fn bind(palette: &[u32], skeleton: &Skeleton) -> Binding {
         .map(|(index, _)| index)
         .collect();
     Binding { joints, extras, bones: skeleton.bones.len() }
+}
+
+
+/// Report from joining a drawable's own bone arrays (`drawable_sixng::find_skeletons`) to the shared
+/// ped skeleton. Ped clothing carries its helper/cloth bones as flat-rooted arrays in the drawable
+/// resource; each root names its shared parent through `Bone::parent_hash`, and children name a
+/// parent in the same array. The merged skeleton keeps every weighted bone on a real joint, so the
+/// palette resolves with no extras and a clip can move the cloth chains through the same hierarchy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HelperMerge {
+    pub arrays: usize,
+    pub bones: usize,
+    pub attached: usize,
+    pub unattached: usize,
+    pub duplicate_hashes: usize,
+}
+
+/// Invert an affine 4x4 matrix in the skeleton's row-vector convention (translation in row 3,
+/// last column 0,0,0,1): inverse upper-left is the inverse of the 3x3 linear part and the inverse
+/// translation is `-t · A⁻¹`. Used to derive a helper joint's inverse bind from its rest world.
+fn invert_affine_row(m: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
+    let a = [[m[0][0], m[0][1], m[0][2]], [m[1][0], m[1][1], m[1][2]], [m[2][0], m[2][1], m[2][2]]];
+    let det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
+        - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+        + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+    let inv = if det.abs() < 1e-12 { 0.0 } else { 1.0 / det };
+    let r = [
+        [
+            (a[1][1] * a[2][2] - a[1][2] * a[2][1]) * inv,
+            (a[0][2] * a[2][1] - a[0][1] * a[2][2]) * inv,
+            (a[0][1] * a[1][2] - a[0][2] * a[1][1]) * inv,
+        ],
+        [
+            (a[1][2] * a[2][0] - a[1][0] * a[2][2]) * inv,
+            (a[0][0] * a[2][2] - a[0][2] * a[2][0]) * inv,
+            (a[0][2] * a[1][0] - a[0][0] * a[1][2]) * inv,
+        ],
+        [
+            (a[1][0] * a[2][1] - a[1][1] * a[2][0]) * inv,
+            (a[0][1] * a[2][0] - a[0][0] * a[2][1]) * inv,
+            (a[0][0] * a[1][1] - a[0][1] * a[1][0]) * inv,
+        ],
+    ];
+    let t = [m[3][0], m[3][1], m[3][2]];
+    let it = [
+        -(t[0] * r[0][0] + t[1] * r[1][0] + t[2] * r[2][0]),
+        -(t[0] * r[0][1] + t[1] * r[1][1] + t[2] * r[2][1]),
+        -(t[0] * r[0][2] + t[1] * r[1][2] + t[2] * r[2][2]),
+    ];
+    [
+        [r[0][0], r[0][1], r[0][2], 0.0],
+        [r[1][0], r[1][1], r[1][2], 0.0],
+        [r[2][0], r[2][1], r[2][2], 0.0],
+        [it[0], it[1], it[2], 1.0],
+    ]
+}
+
+/// Merge a shared ped skeleton with all of a drawable's own bone arrays (helpers, cloth chains,
+/// cull volumes). Each array is appended in order; a root attaches to the shared bone named by
+/// `parent_hash`, a child to the earlier bone of its array. Helper inverse binds are the inverse of
+/// their composed rest world, so at rest every weight is the identity and animated parents carry
+/// the helpers with them.
+pub fn with_helpers(base: &Skeleton, arrays: &[Vec<crate::drawable_sixng::Bone>]) -> (Skeleton, HelperMerge) {
+    let mut skeleton = base.clone();
+    let base_len = skeleton.bones.len();
+    let by_hash: std::collections::HashMap<u32, u16> = base.bones.iter().map(|bone| (bone.name_hash, bone.index)).collect();
+    let mut report = HelperMerge { arrays: arrays.len(), ..HelperMerge::default() };
+    let mut seen: std::collections::HashSet<u32> = base.bones.iter().map(|bone| bone.name_hash).collect();
+    for array in arrays {
+        let offset = skeleton.bones.len();
+        for (k, bone) in array.iter().enumerate() {
+            let global = (skeleton.bones.len()) as u16;
+            let parent = match bone.parent {
+                Some(p) if usize::from(p) < array.len() => Some(offset as u16 + p),
+                Some(_) => None,
+                None => {
+                    let parent = bone.parent_hash.and_then(|hash| by_hash.get(&hash).copied());
+                    if parent.is_some() { report.attached += 1; } else { report.unattached += 1; }
+                    parent
+                }
+            };
+            let name_hash = crate::joaat(&bone.name);
+            if !seen.insert(name_hash) { report.duplicate_hashes += 1; }
+            skeleton.bones.push(crate::skeleton::Bone {
+                rotation: bone.rotation,
+                translation: bone.translation,
+                scale: bone.scale,
+                name_hash,
+                parent,
+                index: global,
+            });
+            // placeholder, filled after the rest world is composed
+            skeleton.inverse_bind.push([0.0; 16]);
+            report.bones += 1;
+            let _ = k;
+        }
+    }
+    let world = skeleton.pose();
+    for index in base_len..skeleton.bones.len() {
+        let inverse = invert_affine_row(world[index]);
+        let mut flat = [0.0f32; 16];
+        for r in 0..4 {
+            for c in 0..4 {
+                flat[r * 4 + c] = inverse[r][c];
+            }
+        }
+        skeleton.inverse_bind[index] = flat;
+    }
+    (skeleton, report)
+}
+
+/// Rest-pose inverse-bind matrix check for one bone: max absolute error of `world * inverse_bind`
+/// against identity. Useful when debugging a merged helper rig.
+pub fn rest_matrix_error(skeleton: &Skeleton, index: usize) -> f32 {
+    let Some(bone) = skeleton.bones.get(index) else { return f32::NAN };
+    let world = skeleton.pose()[index];
+    let flat = skeleton.inverse_bind[index];
+    let mut inverse = [[0.0f32; 4]; 4];
+    let _ = bone;
+    for r in 0..4 {
+        for c in 0..4 {
+            inverse[r][c] = flat[r * 4 + c];
+        }
+    }
+    inverse[3][3] = 1.0;
+    let mut worst = 0.0f32;
+    for r in 0..4 {
+        for c in 0..4 {
+            let value: f32 = (0..4).map(|k| world[r][k] * inverse[k][c]).sum();
+            let expected = if r == c { 1.0 } else { 0.0 };
+            worst = worst.max((value - expected).abs());
+        }
+    }
+    worst
 }
 
 /// What a bind-pose check found: how far the skinned vertices moved from where the mesh puts them.
@@ -701,4 +842,89 @@ fn compose(
         };
     }
     Animated { world, moved, orphan_tracks, angles, rotations }
+}
+
+#[cfg(test)]
+mod helper_tests {
+    use super::*;
+    use crate::drawable_sixng::Bone as PortedBone;
+    use crate::skeleton::Bone;
+
+    fn base(bones: Vec<Bone>, inverse_bind: Vec<[f32; 16]>) -> Skeleton {
+        Skeleton { bones, inverse_bind }
+    }
+
+    fn ported(index: u16, name: &str, parent: Option<u16>, parent_hash: Option<u32>, tr: [f32; 3]) -> PortedBone {
+        PortedBone {
+            index,
+            name: name.into(),
+            parent,
+            next_sibling: None,
+            flags: 0,
+            hash16: 0,
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            translation: tr,
+            scale: [1.0, 1.0, 1.0],
+            bind_matrix: None,
+            pivot: None,
+            parent_hash,
+        }
+    }
+
+    #[test]
+    fn helper_arrays_attach_to_parents_and_bind_with_zero_extras() {
+        let root = Bone { rotation: [0.0, 0.0, 0.0, 1.52], translation: [1.18, 0.0, 0.0], scale: [1.0; 3], name_hash: crate::joaat("SKEL_Root"), parent: None, index: 0 };
+        let mut base_skel = base(vec![root], vec![[0.0; 16]]);
+        let world = base_skel.pose();
+        // derive the base inverse bind from its rest world (translation 1.18 m on x)
+        let inv = invert_affine_row(world[0]);
+        let mut flat = [0.0f32; 16];
+        for r in 0..4 { for c in 0..4 { flat[r * 4 + c] = inv[r][c]; } }
+        base_skel.inverse_bind[0] = flat;
+        let root_hash = crate::joaat("SKEL_Root");
+        let arrays = vec![vec![
+            ported(0, "MH_Hood", None, Some(root_hash), [0.1, 0.0, 0.0]),
+            ported(1, "BM_HoodBack", Some(0), None, [0.0, 0.2, 0.0]),
+            ported(2, "GM_Lost", None, Some(0xdeadbeef), [0.0, 0.0, 0.0]),
+        ]];
+        let (merged, report) = with_helpers(&base_skel, &arrays);
+        assert_eq!(merged.bones.len(), 4);
+        assert_eq!(report.bones, 3);
+        assert_eq!(report.attached, 1);
+        assert_eq!(report.unattached, 1);
+        assert_eq!(merged.bones[1].parent, Some(0));
+        assert_eq!(merged.bones[2].parent, Some(1));
+        assert_eq!(merged.bones[3].parent, None);
+        for index in 1..4 {
+            assert!(rest_matrix_error(&merged, index) < 1e-5, "helper {index} rest identity");
+        }
+        let palette = [crate::joaat("MH_Hood"), crate::joaat("BM_HoodBack"), crate::joaat("SKEL_Root")];
+        let binding = bind(&palette, &merged);
+        assert_eq!(binding.resolved(), 3);
+        assert!(binding.extras.is_empty());
+        // Pose the base root by a rotation; children follow its parent world.
+        let mut rotations = std::collections::HashMap::new();
+        rotations.insert(0usize, [0.0, 0.0, 0.0, 1.0]);
+        let animated = compose(&merged, rotations, std::collections::HashMap::new(), 0);
+        assert_eq!(animated.moved, 1);
+        assert_eq!(animated.orphan_tracks, 0);
+    }
+
+    #[test]
+    fn rest_world_inverse_roundtrips() {
+        let m = [
+            [0.0, -1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [2.0, 3.0, 4.0, 1.0],
+        ];
+        let inverse = invert_affine_row(m);
+        for r in 0..4 {
+            for c in 0..4 {
+                let value: f32 = (0..4).map(|k| m[r][k] * inverse[k][c]).sum();
+                let expected = if r == c { 1.0 } else { 0.0 };
+                assert!((value - expected).abs() < 1e-6, "entry {r},{c}");
+            }
+        }
+    }
 }
