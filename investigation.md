@@ -15044,3 +15044,13 @@ Ported OxideAV/oxideav-dds's BC6H mode-10 unsigned encoder (`crates/rage-formats
 search and 4-bit indices; solid half-float block test decodes to [128,64,255,255] within tolerance.
 `cargo test --offline -p rage-formats` **49 passed**. BC7 modes 0-5/7 remain decode-only; texture-store
 write-back remains.
+
+### Texture-store write-back verified on a real BC7 texture (2026-12-16)
+
+Added `rage-formats ttdbreplace <store.ttpf> <key> <out.ttpf> <raw.rgba>`: copies the store, encodes
+level 0 through `block::encode`, swizzles with the level's `blocks_x/blocks_y`, writes via
+`Store::write_virtual` and re-reads. Tested on `peds/decorations_0_3.ttpf` key
+`003165320baca570` (1024×1024, format 99 BC7, **7 mips**, tile 0): decoded raw 4,194,304 B, replaced
+with solid `[40,120,200,255]`; output `ttdbreplace: Bc7 1024x1024 mips 7 chunks 1 level0 1048576
+bytes; readback exact true; decoded mean abs error 0.25`; decode of the copy gives solid
+`[40,120,200,254]` over all 4,194,304 bytes. Output copy `/tmp/bc7store.ttpf`; original untouched.

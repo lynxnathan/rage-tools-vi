@@ -457,7 +457,71 @@ fn main() {
             }
             eprintln!("list: {matched} of {total} textures matched");
         }
-        // Encode raw RGBA8 pixels to block data (BC1/BC3/BC4/BC5 or RGBA8) for a texture write.
+        // Replace a texture's level 0 in a copy of an RDS5 store, re-encoding through the swizzle.
+        Some("ttdbreplace") if args.len() == 5 => {
+            let key = u64::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("key");
+            std::fs::copy(&args[1], &args[3]).expect("copy store to output");
+            let mut store = rage_formats::ttdb::Store::open(std::path::Path::new(&args[3]))
+                .unwrap_or_else(|e| { eprintln!("rage-formats: {e}"); std::process::exit(1) });
+            let Some(texture) = store.texture(key) else {
+                eprintln!("rage-formats: no texture {key:#018x} in that store"); std::process::exit(1);
+            };
+            let Some(block_bytes) = rage_formats::ttdb::block_bytes(texture.dxgi_format) else {
+                eprintln!("rage-formats: format {} is not one this reader knows", texture.dxgi_format);
+                std::process::exit(1);
+            };
+            let kind = rage_formats::block::Kind::of_format(texture.dxgi_format as u8);
+            if !matches!(kind, rage_formats::block::Kind::Bc1 | rage_formats::block::Kind::Bc3
+                    | rage_formats::block::Kind::Bc4 | rage_formats::block::Kind::Bc5
+                    | rage_formats::block::Kind::Bc7) {
+                eprintln!("rage-formats: {kind:?} level-0 replacement is not supported"); std::process::exit(1);
+            }
+            let raw = std::fs::read(&args[4]).expect("raw RGBA8 image");
+            let Some(encoded) = rage_formats::block::encode(kind, texture.width, texture.height, &raw) else {
+                eprintln!("rage-formats: cannot encode {kind:?}"); std::process::exit(1);
+            };
+            let block = if texture.tile_mode == 0 { 0x10000usize } else { 0x1000 };
+            let chain = rage_formats::swizzle::levels_blocked(texture.width, texture.height,
+                                                              texture.mips, block_bytes, block);
+            let Some(level0) = chain.last().copied() else { std::process::exit(1) };
+            let level_len = level0.blocks_x as usize * level0.blocks_y as usize * block_bytes as usize;
+            if encoded.len() != level_len {
+                eprintln!("rage-formats: encoded {} bytes for level0 {level_len}", encoded.len());
+                std::process::exit(1);
+            }
+            let tiled = if texture.tile_mode == 0 {
+                rage_formats::swizzle::tiled_64k(&encoded, level0.blocks_x, level0.blocks_y, block_bytes)
+            } else {
+                rage_formats::swizzle::tiled(&encoded, level0.blocks_x, level0.blocks_y, block_bytes)
+            };
+            let spans = rage_formats::ttdb::level_spans(&texture).unwrap_or_default();
+            let Some((_, start, len)) = spans.iter().find(|(label, _, _)| *label == 0).copied() else {
+                eprintln!("rage-formats: no level 0 span"); std::process::exit(1);
+            };
+            if tiled.len() as u64 != len {
+                eprintln!("rage-formats: tiled level0 {} bytes, span {len}", tiled.len());
+                std::process::exit(1);
+            }
+            match store.write_virtual(start, &tiled) {
+                Ok(chunks) => {
+                    let back = store.read_virtual(start, tiled.len()).unwrap_or_default();
+                    let exact = back == tiled;
+                    let decoded = rage_formats::ttdb::decode(&mut store, &texture)
+                        .map(|d| d.rgba).unwrap_or_default();
+                    let pa = texture.width as usize * texture.height as usize * 4;
+                    let source = &raw[..pa.min(raw.len())];
+                    let mean = if decoded.len() == pa && !source.is_empty() {
+                        decoded.iter().zip(source).map(|(a, b)| (*a as i64 - *b as i64).unsigned_abs()).sum::<u64>() as f64
+                            / source.len() as f64
+                    } else { f64::NAN };
+                    println!("ttdbreplace: {key:#018x} {kind:?} {}x{} mips {} chunks {chunks} level0 {len} bytes; readback exact {exact}; decoded mean abs error {mean:.2}",
+                        texture.width, texture.height, texture.mips);
+                    if !exact || mean > 40.0 { std::process::exit(1); }
+                }
+                Err(error) => { eprintln!("rage-formats: write: {error}"); std::process::exit(1); }
+            }
+        }
+        // Encode raw RGBA8 pixels to block data (BC1/BC3/BC4/BC5/RGBA8/BC7) for a texture write.
         Some("bcencode") if args.len() == 6 => {
             let raw = std::fs::read(&args[1]).expect("raw RGBA8 input");
             let width: u32 = args[2].parse().expect("width");
