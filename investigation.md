@@ -15054,3 +15054,13 @@ level 0 through `block::encode`, swizzles with the level's `blocks_x/blocks_y`, 
 with solid `[40,120,200,255]`; output `ttdbreplace: Bc7 1024x1024 mips 7 chunks 1 level0 1048576
 bytes; readback exact true; decoded mean abs error 0.25`; decode of the copy gives solid
 `[40,120,200,254]` over all 4,194,304 bytes. Output copy `/tmp/bc7store.ttpf`; original untouched.
+
+### Multi-mip tail packing is the next store-write limit (2026-12-16)
+
+Testing a multi-level loop for `ttdbreplace` on the 7-mip BC7 texture exposed that
+`swizzle::levels_blocked` returns **4 chain entries** (one packed tail + three padded levels) while
+`texture.mips` is 7; `level_spans` labels only the four chain entries (0..3) and the tail entry has
+`blocks 0×0` (its span length is calculated as zero). Level 0 (non-tail) writes and reads back exactly
+as before (`level0 1,048,576 bytes; readback exact true; mean error 0.25`). Writing mip levels 3..6
+needs the packed-tail layout (one block holding the small levels) before the multi-mip write can be
+tested; `ttdbreplace` stays level-0-only until then.
