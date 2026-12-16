@@ -43,6 +43,36 @@ def worn_kits(who, active_only=False):
                 kits.append(r[0])
     return ver, kits
 
+BODY_SLIDER_CONTROLS = {
+    'Butt: shape': 'gcbutt', 'Chest: height': 'gcchestheight', 'Hip: height': 'gchipheight',
+    'Chest: lift': 'gccleavage', 'Chest: volume': 'gcbreasts',
+    'Thigh: upper width': 'gcweightthigh',
+}
+for _part in ('back', 'belly', 'butt', 'calf', 'chest', 'forearm', 'hip', 'neck', 'obliques',
+              'shoulder', 'thigh', 'upper arm'):
+    _key = _part.replace(' ', '')
+    BODY_SLIDER_CONTROLS['Weight: ' + _part] = 'gcweight' + _key
+    BODY_SLIDER_CONTROLS['Muscle: ' + _part] = 'gcmuscle' + _key
+
+def body_shape_arg(kits):
+    path = os.path.join(TOOLS, 'save-garage', 'engine', 'bodysliders.json')
+    if not os.path.exists(path):
+        return ''
+    data = json.load(open(path))
+    by_kit = {}
+    for sl in data.get('sliders', []):
+        ctrl = BODY_SLIDER_CONTROLS.get(sl.get('name'))
+        if not ctrl:
+            continue
+        for value, kit in sl.get('opts', []):
+            by_kit[kit] = (ctrl, value)
+    picked = {}
+    for k in kits:
+        if k in by_kit:
+            ctrl, value = by_kit[k]
+            picked[ctrl] = value
+    return ','.join(f'{k}={v:g}' for k, v in picked.items())
+
 def png_to_raw(path, out):
     import struct
     im = Image.open(path).convert('RGBA')
@@ -62,6 +92,10 @@ def main():
     ap.add_argument('--palettes', default=os.path.join(ROOT, 'handoff/tint/palettes'))
     a = ap.parse_args()
     ver, kits = worn_kits(a.who)
+    # Body-slider kits in the worn/look records -> SixNG --body-shape controls.
+    body_shape = body_shape_arg(kits)
+    if body_shape:
+        print('body shape:', body_shape)
     pj = json.load(open(a.parts))
     pj = pj.get('set', pj)
     idx = {}
@@ -104,6 +138,8 @@ def main():
     glb = os.path.join(work, 'look.glb')
     cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK, '--parts', ','.join(drawables),
            '-o', glb, '--obj', '--tex', 'png', '--quiet']
+    if body_shape:
+        cmd += ['--body-shape', body_shape]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit('sixng outfit failed: ' + (r.stderr or r.stdout)[-500:])

@@ -14977,3 +14977,13 @@ BC1 solid within 8, BC3 alpha within 20, BC4/BC5 channels within 20, RGBA8 byte-
 colour-half decode overwrote the separately decoded alpha with 255; `bc1(..., four_colour=true)` now
 preserves the alpha channel. Remaining encoding work: BC6H and BC7 block encoders and wiring a
 texture's re-encoded stream back through `patchstream`/`ttdb` writes.
+
+### Body-slider preview attempt via SixNG --body-shape: pixel-identical (2026-12-16)
+
+`save_view.py` now reads body-slider kits from the save (`bodysliders.json`) and passes matching
+`--body-shape` controls to `sixng outfit`; `save_dial --add-kit 0x2aa94b1d` resolved to
+`gcbutt=1`. Rendering the worn look with and without the slider (`--size 900x900`) gives **identical
+images** (`ImageChops.difference` bbox `None`, silhouette bbox `(250,125,550,781)` in both). So the
+SixNG `outfit --parts` preview path does not expose the butt slider through `gcbutt`; the body-slider
+visual gate remains an in-title silhouette/frame measurement. Save restored from
+`/tmp/saves-bodytest`.
