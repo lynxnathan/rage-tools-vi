@@ -15004,3 +15004,11 @@ an option removes the active kit of the same slider (`save_dial --remove-kit`) a
 `Wear in game`: toast `Wrote Butt: shape = 1 to save v1625`, button `Currently worn`, worn list gained
 the `BODY` row, preview re-rendered; screenshot `handoff/ui/workbench-body-live.png` read back (15 slots;
 body 438 items; selected card first). Save restored from `/tmp/saves-bodyui`.
+
+### Workbench Remove button (2026-12-16)
+
+Inspector gained a **Remove** button for the currently worn item (`POST /api/remove` → `save_dial
+--remove-kit`). Playwright on `?slot=top` clicked Remove on the hoodie: toast `Removed hoodiepullover
+fr1 004 slim c hd non from save`, worn list dropped to 19 pieces / 37 kits, preview requested a
+re-render; screenshot `handoff/ui/workbench-remove-live.png` inspected (button hidden, apply enabled
+again). Save restored from `/tmp/saves-removeui`; server stopped.

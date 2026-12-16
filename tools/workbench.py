@@ -317,6 +317,17 @@ class Handler(BaseHTTPRequestHandler):
             if ok:
                 start_render()
             return self.send_json({'ok': ok, 'message': out.splitlines()[-1] if out else ''})
+        if path == '/api/remove':
+            item = body.get('item')
+            if not item:
+                return self.send_json({'ok': False, 'error': 'item required'}, 400)
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'save_dial.py'),
+                                '--remove-kit', item], capture_output=True, text=True)
+            out = (r.stdout + '\n' + r.stderr).strip()
+            ok = r.returncode == 0 and 'removed kit' in out
+            if ok:
+                start_render()
+            return self.send_json({'ok': ok, 'message': out.splitlines()[-1] if out else ''})
         if path == '/api/colour':
             item, rgb = body.get('item'), (body.get('rgb') or '').lstrip('#')
             if not item or len(rgb) != 6:
