@@ -15026,3 +15026,13 @@ wardrobe`, item `0x996c190f` classified `add` via `items.classify`; screenshot
 `handoff/ui/workbench-own-live.png` inspected (Own beside Wear in game; toast; wardrobe entry
 written). Unoffered items return `Own failed: items.apply failed: FeatureError: not_offered`
 (glasses `56d51673`) without writing. Save restored from `/tmp/saves-ui-apply`; server stopped.
+
+### BC7 mode-6 encoder + BGR fix in BC6/BC7 decode (2026-12-16)
+
+Ported OxideAV/oxideav-dds's BC7 mode-6 encoder (`crates/rage-formats/src/bc7_enc.rs`, credit in
+CREDITS.md): 1-subset 7-bit RGBA + p-bits + 4-bit indices, furthest-point endpoints, anchor swap.
+`block::encode(Kind::Bc7, …)` and `rage-formats bcencode … bc7` now work. The encoder test exposed that
+`texture2ddecoder` returns BGRA in little-endian memory (`color(r,g,b,a)` writes `[b,g,r,a]`), so the
+BC6/BC7 decode path was swapping R/B; fixed by swapping bytes 0 and 2 on readback. Tests: solid BC7
+within 8, 16×16 gradient mean error below 12; `cargo test --offline -p rage-formats` **48 passed**.
+BC6H remains return-None from `block::encode`; BC7 modes 0-5/7 remain decode-only.

@@ -131,7 +131,9 @@ pub fn decode(kind: Kind, data: &[u8], width: u32, height: u32) -> Decoded {
             };
             if decoded.is_ok() {
                 for (at, pixel) in pixels.iter().enumerate() {
-                    let rgba = pixel.to_le_bytes();
+                    let mut rgba = pixel.to_le_bytes();
+                    // texture2ddecoder stores BGRA in memory on little-endian hosts.
+                    rgba.swap(0, 2);
                     image.rgba[at * 4..at * 4 + 4].copy_from_slice(&rgba);
                 }
             }
@@ -265,8 +267,11 @@ pub fn encode(kind: Kind, width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8
     if kind == Kind::Rgba8 {
         return Some(rgba[..width as usize * height as usize * 4].to_vec());
     }
+    if kind == Kind::Bc7 {
+        return crate::bc7_enc::encode_bc7(rgba, width, height);
+    }
     let blocks = kind.block_bytes();
-    if blocks == 0 || matches!(kind, Kind::Bc6 | Kind::Bc7) {
+    if blocks == 0 || matches!(kind, Kind::Bc6) {
         return None;
     }
     let bw = width.div_ceil(4) as usize;
@@ -293,6 +298,10 @@ pub fn encode(kind: Kind, width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8
                 Kind::Bc5 => {
                     out.extend_from_slice(&encode_bc4_channel(&block, 0));
                     out.extend_from_slice(&encode_bc4_channel(&block, 1));
+                }
+                Kind::Bc7 => {
+                    // Handled per image below; unreachable inside the block loop.
+                    return None;
                 }
                 _ => return None,
             }
@@ -533,6 +542,34 @@ mod tests {
         let src = solid(3, 2, [1, 2, 3, 4]);
         let out = encode(Kind::Rgba8, 3, 2, &src).unwrap();
         assert_eq!(out, src);
+    }
+
+    #[test]
+    fn bc7_solid_and_gradient_roundtrip() {
+        let src = solid(8, 8, [60, 140, 220, 200]);
+        let data = encode(Kind::Bc7, 8, 8, &src).unwrap();
+        assert_eq!(data.len(), 64);
+        let out = decode(Kind::Bc7, &data, 8, 8);
+        for (i, px) in out.rgba.chunks_exact(4).enumerate() {
+            for k in 0..4 {
+                assert!((i32::from(px[k]) - i32::from(src[i * 4 + k])).abs() <= 8, "{px:?}");
+            }
+        }
+        let mut grad = vec![0u8; 16 * 16 * 4];
+        for y in 0..16 {
+            for x in 0..16 {
+                let at = (y * 16 + x) * 4;
+                grad[at] = (x * 16) as u8;
+                grad[at + 1] = (y * 16) as u8;
+                grad[at + 2] = 128;
+                grad[at + 3] = 255;
+            }
+        }
+        let gd = encode(Kind::Bc7, 16, 16, &grad).unwrap();
+        let go = decode(Kind::Bc7, &gd, 16, 16);
+        let err: f64 = go.rgba.iter().zip(&grad).map(|(a, b)| (*a as f64 - *b as f64).abs()).sum::<f64>()
+            / grad.len() as f64;
+        assert!(err < 12.0, "BC7 gradient mean abs error {err}");
     }
 
 }

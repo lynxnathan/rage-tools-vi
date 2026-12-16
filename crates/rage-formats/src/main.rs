@@ -467,6 +467,7 @@ fn main() {
                 "bc3" => rage_formats::block::Kind::Bc3,
                 "bc4" => rage_formats::block::Kind::Bc4,
                 "bc5" => rage_formats::block::Kind::Bc5,
+                "bc7" => rage_formats::block::Kind::Bc7,
                 "rgba8" => rage_formats::block::Kind::Rgba8,
                 other => { eprintln!("rage-formats: unknown kind {other}"); std::process::exit(1); }
             };
