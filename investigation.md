@@ -14880,3 +14880,14 @@ Screenshots read back: `handoff/ui/workbench-live.png` (landing) and
 and temp palettes removed, server stopped, save still active kits `080c9f97 7ed8f429 dc09f658
 6539db49 4f4a1246` (colour click does not touch the save). Test saved as
 `tools/workbench_ui_test.py` (optional Playwright dependency).
+
+### Jason beard state and model-swap dump (2026-12-16)
+
+The current save already carries Jason's **Heavy Stubble** beard: barber id `43987b75` wears kit
+`6ce0ddaa`; the character's current look record was Story look 35 after `npc_look --who jason --look
+story_76ecf0d2`, and `hair.py --who jason --beard 96d6a1f0` (Smart Stubble, wears kit `6527af78`)
+logged `Heavy Stubble -> Smart Stubble` and wrote `v1625/0` 430,480 B. The `cs_vicki` model-swap run
+settled at count=37 (Lucia's look) rather than a 42-kit Jason look, so the dump did not carry
+`6527af78`; beard write is save-verified, not dump-verified. Save restored from
+`/tmp/saves-prejason`; game stopped; original Heavy Stubble is back (beard kit `6ce0ddaa` in the
+Jason look record, active Lucia kits unchanged).
