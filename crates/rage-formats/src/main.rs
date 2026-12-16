@@ -457,7 +457,7 @@ fn main() {
             }
             eprintln!("list: {matched} of {total} textures matched");
         }
-        // Replace level 0 of a texture in a copy of an RDS5 store, re-encoding from raw RGBA8.
+        // Replace a texture's mip chain in a copy of an RDS5 store, re-encoding from raw RGBA8.
         Some("ttdbreplace") if args.len() == 5 => {
             let key = u64::from_str_radix(args[2].trim_start_matches("0x"), 16).expect("key");
             std::fs::copy(&args[1], &args[3]).expect("copy store to output");
@@ -477,51 +477,131 @@ fn main() {
                 eprintln!("rage-formats: {kind:?} store replacement is not supported"); std::process::exit(1);
             }
             let raw = std::fs::read(&args[4]).expect("raw RGBA8 image");
-            if raw.len() < texture.width as usize * texture.height as usize * 4 {
-                eprintln!("rage-formats: raw input shorter than {}x{} RGBA", texture.width, texture.height);
-                std::process::exit(1);
-            }
+            let base = texture.page * 0x1000;
+            let mips = texture.mips.max(1);
             let block = if texture.tile_mode == 0 { 0x10000usize } else { 0x1000 };
-            let chain = rage_formats::swizzle::levels_blocked(texture.width, texture.height,
-                                                              texture.mips, block_bytes, block);
-            let Some(level0) = chain.last().copied() else { std::process::exit(1) };
-            let Some(encoded) = rage_formats::block::encode(kind, texture.width, texture.height, &raw) else {
-                eprintln!("rage-formats: cannot encode {kind:?}"); std::process::exit(1);
-            };
-            let level_len = level0.blocks_x as usize * level0.blocks_y as usize * block_bytes as usize;
-            if encoded.len() != level_len {
-                eprintln!("rage-formats: encoded {} bytes for level0 {level_len}", encoded.len());
-                std::process::exit(1);
-            }
-            let tiled = if texture.tile_mode == 0 {
-                rage_formats::swizzle::tiled_64k(&encoded, level0.blocks_x, level0.blocks_y, block_bytes)
+            let (bw, bh): (u32, u32) = if texture.tile_mode == 0 {
+                match block_bytes { 16 => (64, 64), 8 => (64, 128), _ => { eprintln!("unsupported D64K element size"); std::process::exit(1); } }
             } else {
-                rage_formats::swizzle::tiled(&encoded, level0.blocks_x, level0.blocks_y, block_bytes)
+                match block_bytes { 16 => (16, 16), 8 => (16, 16), 4 => (32, 32), _ => { eprintln!("unsupported S4K element size"); std::process::exit(1); } }
             };
-            let spans = rage_formats::ttdb::level_spans(&texture).unwrap_or_default();
-            let Some((_, start, len)) = spans.iter().find(|(label, _, _)| *label == 0).copied() else {
-                eprintln!("rage-formats: no level 0 span"); std::process::exit(1);
+            let bs = (bw * bh * block_bytes) as usize;
+            if bs != block { eprintln!("block shape {bw}x{bh}*{block_bytes} != {block}"); std::process::exit(1); }
+            let log2 = 63 - (bs as u32).leading_zeros();
+            let max_tail = if log2 <= 11 { 1 + (1 << (log2 - 9)) } else { log2 - 4 };
+            let dims: Vec<(u32, u32)> = (0..mips).map(|i| {
+                let w = ((texture.width >> i).max(1)).div_ceil(4);
+                let h = ((texture.height >> i).max(1)).div_ceil(4);
+                (w, h)
+            }).collect();
+            let first = if mips == 1 { 1 } else {
+                dims.iter().enumerate().position(|(i, &(mw, mh))| mw <= bw / 2 && mh <= bh && mips - i as u32 <= max_tail).unwrap_or(mips as usize)
             };
-            if tiled.len() as u64 != len {
-                eprintln!("rage-formats: tiled level0 {} bytes, span {len}", tiled.len());
-                std::process::exit(1);
-            }
-            match store.write_virtual(start, &tiled) {
-                Ok(chunks) => {
-                    let back = store.read_virtual(start, tiled.len()).unwrap_or_default();
-                    let exact = back == tiled;
-                    let decoded = rage_formats::ttdb::decode(&mut store, &texture).map(|d| d.rgba).unwrap_or_default();
-                    let source = &raw[..texture.width as usize * texture.height as usize * 4];
-                    let mean = if decoded.len() == source.len() && !source.is_empty() {
-                        decoded.iter().zip(source).map(|(a, b)| (*a as i64 - *b as i64).unsigned_abs()).sum::<u64>() as f64
-                            / source.len() as f64
-                    } else { f64::NAN };
-                    println!("ttdbreplace: {key:#018x} {kind:?} {}x{} mips {} chunks {chunks} level0 {len} bytes; readback exact {exact}; decoded mean abs error {mean:.2}",
-                        texture.width, texture.height, texture.mips);
-                    if !exact || mean > 40.0 { std::process::exit(1); }
+            let b256: (u32, u32) = match block_bytes { 16 => (4, 4), 8 => (8, 4), 4 => (8, 8), _ => (16, 16) };
+            let mut cur_w = texture.width;
+            let mut cur_h = texture.height;
+            let mut cur = raw[..cur_w as usize * cur_h as usize * 4].to_vec();
+            let mut write_level = |level: u32, encoded: &[u8], ow: u32, oh: u32, store: &mut rage_formats::ttdb::Store| -> bool {
+                let tiled = if texture.tile_mode == 0 {
+                    rage_formats::swizzle::tiled_64k(encoded, ow, oh, block_bytes)
+                } else {
+                    rage_formats::swizzle::tiled(encoded, ow, oh, block_bytes)
+                };
+                let spans = rage_formats::ttdb::level_spans(&texture).unwrap_or_default();
+                let Some((_, start, len)) = spans.iter().find(|(l, _, _)| *l == level).copied() else {
+                    eprintln!("rage-formats: no span for level {level}"); return false;
+                };
+                if tiled.len() as u64 != len { eprintln!("rage-formats: level {level} tiled {} != span {len}", tiled.len()); return false; }
+                match store.write_virtual(start, &tiled) {
+                    Ok(_) => store.read_virtual(start, tiled.len()).map(|b| b == tiled).unwrap_or(false),
+                    Err(e) => { eprintln!("rage-formats: level {level}: {e}"); false }
                 }
-                Err(error) => { eprintln!("rage-formats: write: {error}"); std::process::exit(1); }
+            };
+            let mut exact_all = true;
+            // Non-tail levels (0..first) in storage order is not needed; write each by label.
+            let mut level_raw = cur.clone();
+            for label in 0..mips {
+                if label as usize >= first { break; }
+                let Some(encoded) = rage_formats::block::encode(kind, cur_w, cur_h, &level_raw) else { eprintln!("encode fail"); std::process::exit(1); };
+                let (bw_m, bh_m) = dims[label as usize];
+                exact_all &= write_level(label, &encoded, bw_m, bh_m, &mut store);
+                // downsample one step
+                let nw = (cur_w / 2).max(1); let nh = (cur_h / 2).max(1);
+                let mut next = vec![0u8; nw as usize * nh as usize * 4];
+                for y in 0..nh as usize { for x in 0..nw as usize {
+                    let mut sum = [0u32; 4]; let mut n = 0u32;
+                    for dy in 0..2 { for dx in 0..2 {
+                        let sx = (x * 2 + dx).min(cur_w as usize - 1);
+                        let sy = (y * 2 + dy).min(cur_h as usize - 1);
+                        let at = (sy * cur_w as usize + sx) * 4;
+                        for c in 0..4 { sum[c] += u32::from(level_raw[at + c]); }
+                        n += 1;
+                    }}
+                    let at = (y * nw as usize + x) * 4;
+                    for c in 0..4 { next[at + c] = ((sum[c] + n / 2) / n) as u8; }
+                }}
+                level_raw = next; cur_w = nw; cur_h = nh;
             }
+            if (first as u32) < mips {
+                // Tail block: untiled linear 64 KiB block, place all tail levels at their AMD origins.
+                let tail = store.read_virtual(base, bs).unwrap_or_default();
+                let mut linear = if texture.tile_mode == 0 {
+                    rage_formats::swizzle::untiled_64k(&tail, bw, bh, block_bytes)
+                } else {
+                    rage_formats::swizzle::untiled(&tail, bw, bh, block_bytes)
+                };
+                if linear.len() != bs { eprintln!("tail linear {} != {bs}", linear.len()); std::process::exit(1); }
+                for i in first..mips as usize {
+                    // derive this level by repeated box downsample from raw each time (small tail levels).
+                    let mut lw = texture.width; let mut lh = texture.height; let mut lraw = raw[..lw as usize * lh as usize * 4].to_vec();
+                    for _ in 0..i {
+                        let nw = (lw / 2).max(1); let nh = (lh / 2).max(1);
+                        let mut nx = vec![0u8; nw as usize * nh as usize * 4];
+                        for y in 0..nh as usize { for x in 0..nw as usize {
+                            let mut sum = [0u32; 4]; let mut n = 0u32;
+                            for dy in 0..2 { for dx in 0..2 {
+                                let sx = (x * 2 + dx).min(lw as usize - 1); let sy = (y * 2 + dy).min(lh as usize - 1);
+                                let at = (sy * lw as usize + sx) * 4;
+                                for c in 0..4 { sum[c] += u32::from(lraw[at + c]); }
+                                n += 1;
+                            }}
+                            let at = (y * nw as usize + x) * 4;
+                            for c in 0..4 { nx[at + c] = ((sum[c] + n / 2) / n) as u8; }
+                        }}
+                        lraw = nx; lw = nw; lh = nh;
+                    }
+                    let Some(encoded) = rage_formats::block::encode(kind, lw, lh, &lraw) else { std::process::exit(1); };
+                    let (mw, mh) = dims[i];
+                    let mm = max_tail - 1 - (i - first) as u32;
+                    let mo: u32 = if mm > 6 { 16 << mm } else { mm << 8 };
+                    let (mut mx, mut my) = (0u32, 0u32);
+                    for b in 0..6 { mx |= ((mo >> (9 + 2 * b)) & 1) << b; my |= ((mo >> (8 + 2 * b)) & 1) << b; }
+                    let (ox, oy) = (mx * b256.0, my * b256.1);
+                    for y in 0..mh { for x in 0..mw {
+                        let from = ((y * mw + x) * block_bytes) as usize;
+                        let at = (((oy + y) * bw + ox + x) * block_bytes) as usize;
+                        if from + block_bytes as usize <= encoded.len() && at + block_bytes as usize <= linear.len() {
+                            linear[at..at + block_bytes as usize].copy_from_slice(&encoded[from..from + block_bytes as usize]);
+                        }
+                    }}
+                }
+                let retiled = if texture.tile_mode == 0 {
+                    rage_formats::swizzle::tiled_64k(&linear, bw, bh, block_bytes)
+                } else {
+                    rage_formats::swizzle::tiled(&linear, bw, bh, block_bytes)
+                };
+                match store.write_virtual(base, &retiled) {
+                    Ok(_) => { let back = store.read_virtual(base, bs).unwrap_or_default(); exact_all &= back == retiled; }
+                    Err(e) => { eprintln!("rage-formats: tail write: {e}"); std::process::exit(1); }
+                }
+            }
+            let decoded = rage_formats::ttdb::decode(&mut store, &texture).map(|d| d.rgba).unwrap_or_default();
+            let source = &raw[..texture.width as usize * texture.height as usize * 4];
+            let mean = if decoded.len() == source.len() && !source.is_empty() {
+                decoded.iter().zip(source).map(|(a, b)| (*a as i64 - *b as i64).unsigned_abs()).sum::<u64>() as f64 / source.len() as f64
+            } else { f64::NAN };
+            println!("ttdbreplace: {key:#018x} {kind:?} {}x{} mips {mips} (tail from {first}) readback exact {exact_all}; level0 mean abs error {mean:.2}", texture.width, texture.height);
+            if !exact_all || mean > 40.0 { std::process::exit(1); }
         }
         // Encode raw RGBA8 pixels to block data (BC1/BC3/BC4/BC5/RGBA8/BC7) for a texture write.
         Some("bcencode") if args.len() == 6 => {

@@ -12,7 +12,7 @@ implements, links or ports. This file exists so the credit is not lost — not a
 
 | who | what | how we use it |
 |---|---|---|
-| **holdmysocks / SixNG** | the most complete GTA VI asset reader: models, textures, tint palettes, clothskins, animations, RPF9 | facts, sample outputs, and code where porting is faster than re-deriving |
+| **holdmysocks / SixNG** | the most complete GTA VI asset reader: models, textures, tint palettes, clothskins, animations, RPF9 | facts, sample outputs, and code where porting is faster than re-deriving (Gfx10 mip-tail placement from `gfx10.rs`) |
 | **Leonida docs** (`leonida.atomgit.com`, `rage9-re`) | skeleton/skinning laws, clip dictionaries, the tint-mask formula, the clean-room `anim.rpf` specification | the layout facts our readers are checked against |
 | **Ahmet-Dedeler / rage9-re** | RAGE9 `anim.rpf` and `script.rpf` decoders with a clean-room format spec | the channel-class encodings, verified against our bytes |
 | **cyberpulse2077 / rpf9-explorer**, **hexm.net**, **breadbbbb** | RPF9 entry models, bone-tag tables, DRP metadata | cross-checks for our own entry model |

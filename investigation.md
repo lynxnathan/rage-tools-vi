@@ -15073,3 +15073,13 @@ Backed up the save, removed top `7ed8f429` and bottom `080c9f97`, rendered `bare
 preview ignores the butt slider even when the body is exposed; the slider gate remains an in-title
 frame measurement. Save restored from `/tmp/saves-bare`; STATE skeleton-choice row updated to the
 closed SixNG-reference division.
+
+### Multi-mip tail write verified on the 7-mip BC7 store copy (2026-12-16)
+
+Implemented the AMD/Gfx10 mip-tail placement in `ttdbreplace` (ported from SixNG `gfx10.rs`, credited in
+CREDITS.md): non-tail levels through `level_spans`, tail levels (3..6 on the 1024×1024 BC7) at their
+256-byte slot origins inside the 64 KiB tail block, then re-tile and write the whole tail block.
+Test on `decorations_0_3.ttpf` key `003165320baca570` with solid `[40,120,200,255]`: output
+`ttdbreplace: Bc7 1024x1024 mips 7 (tail from 3) readback exact true; level0 mean abs error 0.25`;
+copy decode is solid `[40,120,200,254]` over 4,194,304 bytes. Original store untouched, copy at
+`/tmp/bc7multi.ttpf`.
