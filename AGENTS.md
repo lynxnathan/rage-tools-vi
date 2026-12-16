@@ -232,12 +232,15 @@ to ask permission between steps is a defect the owner has corrected more than on
 
 Stop only when one of these is true:
 
-1. **The decision belongs to the owner**: destructive or irreversible actions, anything that
-   spends money or needs their machine's play time, or a change of direction in the plan.
-2. **Two paths, incompatible outcomes, and the evidence does not pick one.** Say what would
-   decide it.
-3. **The answer only exists in their head or on their screen** ("what do you see", "what did
-   you mean by X").
+1. **The decision belongs to the owner outside the repository**: destructive or irreversible
+   actions on the system or machine (not repo edits — git makes those reversible), spending
+   money, or needing the owner's play time / a change of direction in the plan.
+2. **Two paths, incompatible outcomes, and the evidence does not pick one.** Evaluate this once,
+   not at every step; if the point is clear, continue; otherwise ask the owner directly what
+   they mean.
+3. **A fact only the owner has** ("what do you mean by X"): not UI/UX judgment — the agent is
+   multimodal and tests the actual feature by taking a screenshot and inspecting it. "Feature
+   done, test it" is the gate for real features, not micro-knobs.
 
 Otherwise: write the step, do it, check it, commit it, and go on to the next. Report at
 **milestones with numbers** — not each step, and not with a question attached when the next
@@ -264,8 +267,11 @@ Eight lines. Everything else in this file is history and evidence; this is the p
 1. **The turn continues.** Step, do, check, commit, next. A turn ends at a fork: a decision that is the
    operator's, two paths the evidence cannot separate, or a fact that lives only in their head. Before any
    turn ends, the fork test is applied to the reason — a short context, a long session, a tidy place to
-   summarise: none of those is a fork. When context runs short the move is commit the clean state and take
-   the smallest next step, never end the turn.
+   summarise: none of those is a fork. Repo edits are safe because git owns rollback; forks are only
+   outside-repo decisions, a genuine two-path ambiguity (checked once, not every step), or non-visual
+   facts only the owner has. For UI/UX, take a screenshot and judge the actual feature yourself; do not
+   ask the owner to look at small knobs. When context runs short the move is commit the clean state and
+   take the smallest next step, never end the turn.
 2. **A session opens at `docs/STATE.md`**: first row with a next action, then `plan.md`, then the tail of
    `investigation.md`, then the `docs/reference/` page for that row's law. One perishable fact re-checked
    before the first command.

@@ -14931,3 +14931,11 @@ skeletons matching **37/124** palette bones (streams `0x7a8ca010`, `0x7a91e010`,
 596-bone body binds 49/106 on the drawable. These 69-bone streams are the cloth-rig candidate class;
 finding the single composed character rig (SixNG's 746 joints) needs the character's own fragment
 join, not another per-garment palette scan.
+
+### Correction: what a fork is for this repo (2026-12-16, owner)
+
+Git makes repository edits reversible, so repo edits are not a fork. Fork 1 is outside-repo/system
+actions (money, machine play time, system destructive); fork 2 is a genuine two-path evidence
+ambiguity judged once, not per step; fork 3 is an owner-only fact (not UI/UX: the agent inspects
+screenshots and judges whether the actual feature is done, not micro-knobs). Recorded in `AGENTS.md`
+(Autonomy and How this work runs) and `.claude/memory/corrections.tsv`.
