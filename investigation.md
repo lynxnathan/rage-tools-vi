@@ -15094,3 +15094,10 @@ copy decode is solid `[40,120,200,254]` over 4,194,304 bytes. Original store unt
 (`02851771` Copper Brown → rgb [188,96,54]). `save_view.py` now renders **17 parts / 176,253
 vertices / 13 with albedo** (`handoff/ui/save_view-hair.png`, 900×900): long copper lob strands
 over the head and shoulders; previously the preview was bald. Docs: `MODTOOL.md` updated.
+
+### Workbench hair-strand visual check (2026-12-16)
+
+Re-rendered the workbench preview after adding hair ribbons: `POST /api/render` took ~40 s (outfit +
+strand hair); Chromium screenshot `handoff/ui/workbench-hair-strands.png` (1440×900, `?slot=top`)
+inspected: copper lob strands fall over the hoodie, Remove/Own beside `Currently worn`, 15 slot rail
+with body 438; save v1625 active kits unchanged. Server stopped, temp palette overlay removed.
