@@ -14831,3 +14831,11 @@ one bad and one good indexed length and asserts `streams=1 rejected=1`. Six test
 `handoff/unclassified-summary.tsv`: 22 archives, 161,307,137,472 bytes, covered 161,307,137,472
 (1.000000), 0 gaps; per-archive reasons (`audio-adat`, `movies-bink`, `covered-opaque`, fully
 decoded/modelled) and unclassified span counts written to `handoff/coverage-report.tsv`.
+
+### Brows and lashes dump-verified in the title (2026-12-16)
+
+`hair.py --brows ed030e9a --lashes dc8c5595` wrote `v1625/0` + `v1625/1`; one bench-route run
+(`VICTORY_BENCH=rt`, downtown, F pressed after route start) settled at `count=37` and the dump's
+mem[0xd0] ids include **`ed030e9a` (Angled brows)** and **`dc8c5595` (Natural lashes)** alongside the
+previous brow/lash kits (`2e50b2e8`, `5305781b` gone). Save restored from `/tmp/saves-prebrows`,
+game stopped, no process left.
