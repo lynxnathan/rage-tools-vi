@@ -15064,3 +15064,12 @@ Testing a multi-level loop for `ttdbreplace` on the 7-mip BC7 texture exposed th
 as before (`level0 1,048,576 bytes; readback exact true; mean error 0.25`). Writing mip levels 3..6
 needs the packed-tail layout (one block holding the small levels) before the multi-mip write can be
 tested; `ttdbreplace` stays level-0-only until then.
+
+### Body-slider preview remains pixel-identical even with top/bottom removed (2026-12-16)
+
+Backed up the save, removed top `7ed8f429` and bottom `080c9f97`, rendered `bare-base.png` (14 parts,
+51,304 triangles); added `2aa94b1d`, which passed `--body-shape gcbutt=1`, and rendered
+`bare-slider.png`: `ImageChops.difference` bbox is `None` (identical). So SixNG's `outfit --parts`
+preview ignores the butt slider even when the body is exposed; the slider gate remains an in-title
+frame measurement. Save restored from `/tmp/saves-bare`; STATE skeleton-choice row updated to the
+closed SixNG-reference division.
