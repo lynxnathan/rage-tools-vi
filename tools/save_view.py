@@ -9,7 +9,7 @@ Steps: read the ActiveOutfitSlot record's kits -> map them to drawables through 
 `sixng outfit <model> --parts <drawables> --obj --tex png` -> split the OBJ by material, convert each
 material's colour/normal PNG to `.raw` -> write a scene TSV -> `apps/rage-view --scene ... --y-up`.
 """
-import argparse, glob, json, os, re, struct, subprocess, sys, tempfile
+import argparse, atexit, glob, json, os, re, shutil, struct, subprocess, sys, tempfile
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -249,14 +249,21 @@ def main():
     ap.add_argument('--exclude-slots', dest='exclude_slots', default='',
                     help='comma list of ped-parts slots/items whose worn kits to leave out (audit base look)')
     ap.add_argument('--no-hair', dest='no_hair', action='store_true', help='skip strand hair (audit base look)')
+    ap.add_argument('--story-default', dest='story_default', action='store_true',
+                    help='render SixNG\'s default original-story look for the model instead of the save')
     ap.add_argument('--saves', default=SAVES, help='save root (default the VIctory saves)')
     ap.add_argument('--web-glb', dest='web_glb', default='', help='also write a self-contained GLB for the web 3D viewer')
     a = ap.parse_args()
-    ver, kits = worn_kits(a.who, saves=a.saves)
-    # Body-slider kits in the worn/look records -> SixNG --body-shape controls.
-    body_shape = body_shape_arg(kits)
-    if body_shape:
-        print('body shape:', body_shape)
+    if a.story_default:
+        ver, kits = 0, []
+        body_shape = ''
+        print('look: original story default (SixNG default outfit, story hair colour b9691420)')
+    else:
+        ver, kits = worn_kits(a.who, saves=a.saves)
+        # Body-slider kits in the worn/look records -> SixNG --body-shape controls.
+        body_shape = body_shape_arg(kits)
+        if body_shape:
+            print('body shape:', body_shape)
     pj = json.load(open(a.parts))
     pj = pj.get('set', pj)
     idx = {}
@@ -285,7 +292,7 @@ def main():
     drawables = []
     kit_tint = {}
     excluded_slots = {x.strip() for x in a.exclude_slots.split(',') if x.strip()}
-    for k in kits:
+    for k in ([] if a.story_default else kits):
         if item_slot.get(k) in excluded_slots:
             print(f'kit {k}: excluded by slot {item_slot.get(k)}')
             continue
@@ -304,19 +311,27 @@ def main():
                             kit_tint[d] = (t['palette_name'], t['rows'])
         elif not d:
             print(f'kit {k}: not in ped-parts')
-    for k in kits:
+    for k in ([] if a.story_default else kits):
         if k in hair_style_by_kit:
             hair_style = hair_style_by_kit[k]
             break
+    if a.story_default:
+        hair_style = 'story_default'
     print(f'v{ver}: {len(kits)} kits -> {len(drawables)} drawables')
     if a.work_dir:
         work = a.work_dir
         os.makedirs(work, exist_ok=True)
     else:
         work = tempfile.mkdtemp(prefix='save-view-')
+        # ~500 MB per render (textures/OBJs); the work dir is scratch unless the caller pinned one.
+        atexit.register(shutil.rmtree, work, True)
     glb = os.path.join(work, 'look.glb')
-    cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK, '--parts', ','.join(drawables),
+    cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK,
            '-o', glb, '--obj', '--tex', 'png', '--quiet']
+    if a.story_default:
+        cmd[5:5] = ['--look', '0']
+    else:
+        cmd[5:5] = ['--parts', ','.join(drawables)]
     if body_shape:
         # `--rig native` keeps the body-shape pose in joint nodes only; the OBJ export then stays in
         # bind pose. `--rig helpers` bakes the active body-shape deformation into the rest geometry
@@ -383,14 +398,17 @@ def main():
         cache_dir = os.path.join(ROOT, 'cache', 'save-view-hair')
         os.makedirs(cache_dir, exist_ok=True)
         safe_style = re.sub(r'[^A-Za-z0-9_.-]+', '_', hair_style)
-        hair_obj = os.path.join(cache_dir, safe_style + '_fine_v2.obj')
+        hair_obj = os.path.join(cache_dir, safe_style + ('_look0_fine_v2.obj' if a.story_default else '_fine_v2.obj'))
         if not os.path.exists(hair_obj):
             hair_glb_base = os.path.join(work, 'hair-only.glb')
             hair_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK,
-                        '--parts', hair_style, '--hair', '--hair-ribbons', '1.0', '--hair-mesh', 'ribbons',
+                        '--hair', '--hair-ribbons', '1.0', '--hair-mesh', 'ribbons',
                         '--hair-density', '0.25', '--hair-max', '4000', '--hair-points', '6',
-                        '--hair-slots', 'hair', '--hair-style', hair_style.removesuffix('_full'),
-                        '-o', hair_glb_base, '--quiet']
+                        '--hair-slots', 'hair', '-o', hair_glb_base, '--quiet']
+            if a.story_default:
+                hair_cmd[5:5] = ['--look', '0']
+            else:
+                hair_cmd[5:5] = ['--parts', hair_style, '--hair-style', hair_style.removesuffix('_full')]
             hr = subprocess.run(hair_cmd, capture_output=True, text=True)
             hair_glb = hair_glb_base[:-4] + '.hair.glb'
             if hr.returncode == 0 and os.path.exists(hair_glb):
@@ -398,7 +416,7 @@ def main():
                 if hair_glb_to_obj(hair_glb, tmp_obj):
                     os.replace(tmp_obj, hair_obj)
         if os.path.exists(hair_obj):
-            stops = hair_stops_from_kits(kits)
+            stops = hair_stops_for_id('b9691420', 'Story dark') if a.story_default else hair_stops_from_kits(kits)
             albedo = gradient_raw(stops, os.path.join(work, 'part-hair.raw'))
             # 7th scene column labels the material for the web viewers (hair shading + gradient).
             lines.append('\t'.join([hair_obj, albedo, '', '', '', '0', 'hair']))

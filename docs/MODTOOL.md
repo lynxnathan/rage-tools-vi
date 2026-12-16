@@ -173,9 +173,14 @@ sheen. The workbench and native viewer open on a **front 3/4 view** (theta π/2 
 viewer, yaw −0.6 in `rage-view`), and the scene's 7th column labels the hair material so the web
 loader can mark it for that shading.
 
-Renderer panel controls: **Renderer** (`Ray traced` / `Raster`), **Bounces** (0–3), **Samples**
-(1, 2×2), **Shadows**, **Render scale** (50%, 67% default, 75%, 100%) and **Upscaler** (FSR 1
-EASU+RCAS default / linear); the summary chip reads e.g. `ray · b1 · sh · g1 · 67% FSR`. Settings
+Renderer panel controls: **Look** (`Original story (default)` / `Save look`), **Renderer** (`Ray
+traced` / `Raster`), **Bounces** (0–3), **Samples** (1, 2×2), **Shadows**, **Render scale** (50%, 67%
+default, 75%, 100%) and **Upscaler** (FSR 1 EASU+RCAS default / linear); the summary chip reads e.g.
+`ray · b1 · sh · g1 · 67% FSR`. The default preview is the clean **original story look** (SixNG outfit
+0 for `player_story000_00`: cropped top, denim shorts, high-tops, dark story ponytail; save worn kits,
+body sliders and barber edits are ignored) — the stage tag reads `ORIGINAL STORY DEFAULT`. Selecting
+`Save look` or making any edit (Wear/Remove/colour/body dial) switches the preview to the save look
+and re-renders. Settings
 go through `POST /api/settings` and `GET /api/state`; `viewer.setMode()` toggles the raster canvas and
 `viewer.setRaySettings()` applies scale/bounces/samples/shadows/upscaler without a server render.
 `Export PNG` runs the active mode at the current orbit. The server-rendered `/preview.png` remains the
@@ -184,11 +189,13 @@ camera is re-read for each traced frame.
 
 `tools/workbench_rt_test.py [port]` is the Playwright check (headless Chromium SwiftShader on this
 machine): it waits for RT readiness and temporal convergence (`rtSamples == rtMaxSamples == 16`),
-verifies the renderer panel options, exports a 552² PNG, toggles raster/ray, orbits and confirms the
-traced image changes, switches scale/upscaler and confirms linear and FSR outputs differ, and reports
-console errors. Measured 2026-12-16: GLB ready 4.9 s, RT ready 7.5 s, convergence ~2.1 s, default
-552² export **147.7 ms** at 67% FSR (SwiftShader, not the RX 7900 XT). Screenshot:
-`handoff/ui/workbench-rt.png` (front 3/4 default, brown strand hair, clean accumulated frame).
+verifies the renderer panel options and that the default is the original-story look, exports a 552²
+PNG, toggles raster/ray, orbits and confirms the traced image changes, switches scale/upscaler and
+confirms linear and FSR outputs differ, and reports console errors. Checked separately in headed
+Chromium on the RX 9070 XT (ANGLE AMD GPU) and headed Firefox 162: all reached 16/16 accumulation
+with no console errors. Measured 2026-12-16 SwiftShader: GLB ready ~5 s, RT ready ~7 s, convergence
+~2 s, default 552² export ~150 ms at 67% FSR. Screenshot: `handoff/ui/workbench-rt.png` (original
+story default, front 3/4, clean accumulated frame).
 
 ![Ray-traced preview](assets/ui/workbench-rt.png)
 

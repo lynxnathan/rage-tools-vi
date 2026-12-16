@@ -15462,3 +15462,35 @@ After the first RT pass the preview was technically textured but did not look li
   now checks game swatch RGBs, 16-stop gradients (root darker than tip), gradient_raw 4×64, hair
   GLB→OBJ keeping v/vt/vn, accumulation/hair shader markers and front default in both viewers.
   Screenshot updated: `handoff/ui/workbench-rt.png` (`docs/assets/ui/workbench-rt.png`).
+
+
+### Browser check, story-default preview, scratch cleanup and cache-busting (2026-12-16)
+
+User reported a "pixelated broken RT" in their browser and asked for a proper default ped / original
+story look to check against the game. Rendered the page three ways ourselves before answering:
+- Chromium headless SwiftShader (`tools/workbench_rt_test.py`): all checks pass, 16/16 samples.
+- Chromium headed on the RX 9070 XT (`ANGLE (AMD, AMD Radeon RX 9070 XT (radeonsi gfx1201 ACO),
+  OpenGL 4.6)`): `rtReady`, `rtCanAccumulate`, `rtSamples 16/16`, no console errors, correct image.
+- Firefox 162 headed/Playwright under the user's X/Wayland session: `webgl2 true`, `rtReady`,
+  `rtSamples 16/16`, no console errors; 67% FSR and 100% screenshots read back clean.
+Also found `/tmp` was **81% full (12 GB of 15 GB)** from leaked `save-view-*` dirs (each ~500 MB;
+`save_view.py` never deleted its tempfile workdir). That made Chromium crash mid-navigation and
+could break browser sessions; old `/tmp/save-view-*` removed and `save_view.py` now registers
+`atexit.register(shutil.rmtree, work, True)` for scratch dirs. The leaked setup also means an old
+browser tab could still be running the pre-fix `rtviewer.js` (with the `mat[idx]` texture scramble,
+which looks pixelated/mottled) or the user had changed the Renderer panel to 100%; server restarted
+with `render_settings` back at bounces 1, shadows on, spp 1, **render scale 0.67, FSR 1 EASU+RCAS**.
+ES module imports are now cache-busted (`/viewer.js?v=20261216e`, `/rtviewer.js?v=...`).
+
+Default preview is now the **original story look** unless the user edits: `save_view.py
+--story-default` runs `sixng outfit player_story000_00 --look 0` (canonical outfit 0 "tanktop cropped,
+shorts jeans, bra balcony", plus SixNG default hair ponytail strands; hair colour story dark
+`b9691420`), skipping the save's worn kits, body sliders and barber edits. Workbench global
+`preview_mode = 'story'`; `state_payload` exposes it; `start_render` adds `--story-default` in story
+mode; `POST /api/preview-mode {mode}` switches; any save edit (`apply`, `remove`, `colour`,
+`colour-reset`, `body`) switches to `save` and re-renders. UI has a `look` selector
+(`Original story (default)` / `Save look`) in the Renderer panel and the stage tag reads
+`PREVIEW · ORIGINAL STORY DEFAULT`; the original story look is also rendered as the main/default
+`workbench-rt.png` screenshot (front 3/4, canonical dark ponytail + charcoal crop top + denim shorts
++ high-top sneakers). `tests/test_mod_tools.py` checks preview-mode default/toggle, story wiring,
+cache-busted imports and scratch cleanup (now 66 checks).

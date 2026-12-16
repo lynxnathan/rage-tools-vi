@@ -103,6 +103,13 @@ lock = threading.Lock()
 render_state = {'busy': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0, 'glb_ts': 0.0}
 verify_state = {'busy': False, 'result': '', 'error': '', 'id': 0}
 render_settings = {'renderer': 'ray', 'bounces': 1, 'shadows': True, 'spp': 1, 'fps_cap': 0, 'render_scale': 0.67, 'upscaler': 'fsr'}
+# The default preview is the clean original-story look (SixNG outfit 0), not the save's worn/modded
+# stack; any save edit or the "Save look" selector switches back to the save look.
+preview_mode = 'story'
+
+def set_preview_mode(mode):
+    global preview_mode
+    preview_mode = 'save' if mode == 'save' else 'story'
 
 
 def load_catalogue():
@@ -245,6 +252,7 @@ def state_payload():
         'glb_ready': os.path.exists(LOOK_GLB) and render_state.get('glb_ts', 0) >= 0,
         'rendering': render_state['busy'],
         'settings': render_settings,
+        'preview_mode': preview_mode,
         'body_dials': body_dials,
     }
 
@@ -308,6 +316,8 @@ def start_render():
                     '--shadows', 'on' if render_settings['shadows'] else 'off',
                     '--spp', str(render_settings['spp']),
                     '--fps-cap', str(render_settings['fps_cap'])]
+            if preview_mode == 'story':
+                args += ['--story-default']
             if os.path.isdir(PREVIEW_PALETTES):
                 args += ['--palettes', PREVIEW_PALETTES]
             r = subprocess.run(args, capture_output=True, text=True)
@@ -414,6 +424,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/render':
             start_render()
             return self.send_json({'ok': True})
+        if path == '/api/preview-mode':
+            mode = body.get('mode')
+            if mode not in ('story', 'save'):
+                return self.send_json({'ok': False, 'error': 'mode must be story or save'}, 400)
+            set_preview_mode(mode)
+            start_render()
+            return self.send_json({'ok': True, 'preview_mode': preview_mode})
         if path == '/api/settings':
             renderer = body.get('renderer', render_settings['renderer'])
             if renderer not in ('ray', 'raster'):
@@ -458,6 +475,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = json.loads(r.stdout.strip().splitlines()[-1])
             except Exception:
                 result = {'ok': True}
+            set_preview_mode('save')
             start_render()
             if action == 'weight':
                 msg = f"Body weight dial set to {float(body['value']):g} — wrote {', '.join(result.get('records', []))} look record(s)"
@@ -519,6 +537,7 @@ class Handler(BaseHTTPRequestHandler):
                         out = (r.stdout + '\n' + r.stderr).strip()
                 ok = r.returncode == 0 and 'wrote' in out
             if ok:
+                set_preview_mode('save')
                 start_render()
             return self.send_json({'ok': ok, 'message': out.splitlines()[-1] if out else ''})
         if path == '/api/own':
@@ -536,6 +555,7 @@ class Handler(BaseHTTPRequestHandler):
                     os.remove(p)
             if os.path.isdir(PREVIEW_PALETTES):
                 shutil.rmtree(PREVIEW_PALETTES, ignore_errors=True)
+            set_preview_mode('save')
             start_render()
             return self.send_json({'ok': True, 'message': 'palette reset; re-rendering'})
         if path == '/api/remove':
@@ -547,6 +567,7 @@ class Handler(BaseHTTPRequestHandler):
             out = (r.stdout + '\n' + r.stderr).strip()
             ok = r.returncode == 0 and 'removed kit' in out
             if ok:
+                set_preview_mode('save')
                 start_render()
             return self.send_json({'ok': ok, 'message': out.splitlines()[-1] if out else ''})
         if path == '/api/colour':
@@ -567,6 +588,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({'ok': False, 'error': (r.stderr or r.stdout).strip()[-300:]})
             os.makedirs('/tmp/gtav-upper', exist_ok=True)
             shutil.copyfile(out, '/tmp/gtav-upper/textures.rpf')
+            set_preview_mode('save')
             start_render()
             return self.send_json({'ok': True, 'message': (r.stdout or '').strip()[-160:]})
 

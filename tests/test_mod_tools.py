@@ -171,6 +171,22 @@ def main():
     check("renderers open on the front 3/4 view",
           'theta: Math.PI / 2 - 0.6' in (ROOT / 'tools/viewer.js').read_text()
           and 'look.yaw.unwrap_or(-0.6)' in (ROOT / 'apps/rage-view/src/main.rs').read_text())
+    old_mode = workbench.preview_mode
+    workbench.set_preview_mode('save')
+    save_mode = workbench.preview_mode == 'save'
+    workbench.set_preview_mode('story')
+    check("workbench preview defaults to original story and toggles",
+          old_mode == 'story' and save_mode and workbench.preview_mode == 'story')
+    wb_src = (ROOT / 'tools/workbench.py').read_text()
+    html_src = (ROOT / 'tools/workbench.html').read_text()
+    sv_src = (ROOT / 'tools/save_view.py').read_text()
+    check("workbench story-default preview wiring",
+          '/api/preview-mode' in wb_src and '--story-default' in wb_src
+          and 'preview_mode' in wb_src and 'set-look' in html_src and 'stage-mode' in html_src)
+    check("workbench modules cache-busted and story default CLI present",
+          '/viewer.js?v=' in html_src and '/rtviewer.js?v=' in (ROOT / 'tools/viewer.js').read_text()
+          and '--story-default' in sv_src)
+    check("save_view removes its scratch work dir", 'atexit.register(shutil.rmtree, work, True)' in sv_src)
     check("workbench slots include body", "body" in workbench.SLOTS)
     check("workbench render settings include FSR scale/upscaler",
           workbench.render_settings.get('render_scale') == 0.67

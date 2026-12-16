@@ -261,7 +261,7 @@ button,input{font:inherit;color:inherit}
 
     <main class="stage">
       <div class="stage-top">
-        <div class="stage-tag"><b>PREVIEW</b> &nbsp;·&nbsp; WORN LOOK</div>
+        <div class="stage-tag"><b>PREVIEW</b> &nbsp;·&nbsp; <span id="stage-mode">ORIGINAL STORY DEFAULT</span></div>
         <div style="display:flex;align-items:center;gap:8px">
           <div class="zoom" style="display:flex;gap:6px;align-items:center">
             <button id="zoom-out" title="Zoom out" style="all:unset;cursor:pointer;padding:0 5px;color:#8d95a3">−</button>
@@ -314,6 +314,7 @@ button,input{font:inherit;color:inherit}
       <div class="panel" id="render-panel">
         <div class="lbl"><span style="flex:none;letter-spacing:.15em">RENDERER</span><span class="pal" id="render-summary"></span></div>
         <div class="settings">
+          <label>look<select id="set-look"><option value="story">Original story (default)</option><option value="save">Save look</option></select></label>
           <label>tracer<select id="set-renderer"><option value="ray">Ray traced</option><option value="raster">Raster</option></select></label>
           <label>bounces<select id="set-bounces"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
           <label>samples<select id="set-spp"><option value="1">1</option><option value="2">2×2</option></select></label>
@@ -537,7 +538,7 @@ async function refresh(){
 }
 async function initViewer(){
   try {
-    const mod = await import('/viewer.js');
+    const mod = await import('/viewer.js?v=20261216e');
     viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; } });
     window.__viewer = viewer;
     const s0 = state.settings || {};
@@ -674,6 +675,9 @@ window.addEventListener('keydown', e=>{
 });
 function drawSettings(){
   const st = state.settings || {renderer:'ray',bounces:1,shadows:true,spp:1,fps_cap:0};
+  const pm = state.preview_mode || 'story';
+  $('set-look').value = pm;
+  $('stage-mode').textContent = pm === 'story' ? 'ORIGINAL STORY DEFAULT' : 'WORN LOOK';
   $('set-renderer').value = st.renderer;
   $('set-bounces').value = String(st.bounces);
   $('set-shadows').checked = !!st.shadows;
@@ -685,6 +689,15 @@ function drawSettings(){
   $('render-summary').textContent = st.renderer === 'ray'
     ? `ray · b${st.bounces} · ${st.shadows?'sh':'-'} · g${st.spp} · ${Math.round(scale*100)}% ${(st.upscaler||'fsr')==='fsr'?'FSR':'linear'}`
     : 'raster';
+}
+async function pushPreviewMode(){
+  const mode = $('set-look').value;
+  const r = await fetch('/api/preview-mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
+  const j = await r.json();
+  if(j.ok){
+    await refresh(); poll();
+    toast(mode === 'story' ? 'Preview: original story default' : 'Preview: save look');
+  } else toast('Preview mode failed: '+(j.error||'unknown'), true);
 }
 async function pushSettings(){
   const st = {
@@ -722,6 +735,7 @@ function boot(){
     $('frame').classList.remove('loading');
     drawSlots(); drawItems(); drawInspector(); drawSettings();
     for (const id of ['set-renderer','set-bounces','set-shadows','set-spp','set-fps','set-scale','set-upscaler']) $(id).onchange = pushSettings;
+    $('set-look').onchange = pushPreviewMode;
     initViewer();
     poll();
   } else refresh().then(()=>{ selectSlot(currentSlot()?.name || state.slots[0].name); initViewer(); poll(); });

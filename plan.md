@@ -640,3 +640,22 @@ the layer is where a mod is verified. Its checks stay in the journal for whoever
       re-renders, no console errors; `tools/workbench_3d_test.py 8770` passes;
       `tests/test_mod_tools.py` adds swatch/gradient/OBJ-UV/accumulation/front-default checks;
       screenshot `handoff/ui/workbench-rt.png`.
+
+
+## Default original-story preview, scratch cleanup, cache-busting (closed 2026-12-16)
+
+- [x] Checked in three browsers: Chromium headless SwiftShader, headed Chromium hardware
+      (ANGLE AMD RX 9070 XT), headed Firefox 162 — all `rtReady` with 16/16 accumulation, no console
+      errors, clean screenshots at 67% FSR.
+- [x] `/tmp` had 12 GB of leaked `/tmp/save-view-*` dirs (~500 MB per render); removed them and
+      `save_view.py` now registers `atexit` cleanup of scratch workdirs (keeps `--work-dir` when
+      given). Resets server render defaults to 67% FSR / bounces 1 / shadows / spp 1.
+- [x] Cache-bust ES modules: `/viewer.js?v=20261216e`, `/rtviewer.js?v=20261216e`.
+- [x] `save_view.py --story-default` renders SixNG `player_story000_00 --look 0` (canonical story
+      outfit 0: cropped top, denim shorts, high-tops, dark ponytail strands; story hair colour
+      `b9691420`) and skips save kits/body sliders/barber edits.
+- [x] Workbench `preview_mode` defaults `story`: `GET /api/state` exposes it; `start_render` passes
+      `--story-default`; `POST /api/preview-mode` switches; save edits switch to `save`; Renderer
+      panel has a `look` select and stage tag `ORIGINAL STORY DEFAULT`.
+- [x] Gate: `workbench_rt_test.py 8770` all checks true incl. `opens_on_original_story_default`,
+      convergence 16/16; default story look screenshot `handoff/ui/workbench-rt.png`; tests 66 checks.

@@ -49,6 +49,9 @@ with sync_playwright() as p:
     options = page.evaluate("""() => ({
         scale: [...document.querySelectorAll('#set-scale option')].map(o => o.value),
         upscaler: [...document.querySelectorAll('#set-upscaler option')].map(o => o.value),
+        look: [...document.querySelectorAll('#set-look option')].map(o => o.value),
+        lookValue: document.querySelector('#set-look') ? document.querySelector('#set-look').value : '',
+        stageMode: (document.querySelector('#stage-mode') || {}).textContent || '',
     })""")
 
     def export():
@@ -99,6 +102,8 @@ with sync_playwright() as p:
         'starts_in_ray_mode': st0.get('mode') == 'ray',
         'ui_has_scale_and_upscaler': options['scale'] == ['0.5', '0.67', '0.75', '1']
             and options['upscaler'] == ['fsr', 'linear'],
+        'opens_on_original_story_default': options['look'] == ['story', 'save']
+            and options['lookValue'] == 'story' and 'ORIGINAL STORY' in options['stageMode'].upper(),
         'export_png_nonempty': w >= 100 and h >= 100 and len(png_default) > 5000,
         'mode_toggle': st_raster.get('mode') == 'raster' and st_ray.get('mode') == 'ray',
         'orbit_rerenders_rt': abs(st_orbit['theta'] - st_raster['theta']) > 0.1 and png_orbit != png_before,
