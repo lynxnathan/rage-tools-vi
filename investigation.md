@@ -15130,3 +15130,12 @@ v1625`, inspector `Jet Black`/`hair colour`/wearing, worn list updated; after th
 re-render the 1440×900 screenshot `handoff/ui/workbench-hair-colour-live.png` read back shows black
 strand hair over the head and shoulders (previously copper on the same figure). Save restored from
 `/tmp/saves-haircol`; overlay and palettes cleaned; server stopped.
+
+### Save preview hair cache (2026-12-16)
+
+`save_view.py` generates the strand-hair OBJ once per hair-style drawable into
+`cache/save-view-hair/<style>.obj` (SixNG `outfit --parts <hair style> --hair --hair-ribbons 3
+--hair-mesh ribbons --hair-density 0.02 --hair-max 600 --hair-points 5 --hair-slots hair`, 15 s) and
+reuses it on every later preview; only the hair-colour flat raw is rebuilt per save. First
+`--size 700x700` render **33.9 s**, second render pixel-identical (`ImageChops` bbox None) with the
+cached OBJ. Outfit/body/colour still re-export per edit.

@@ -216,10 +216,7 @@ def main():
            '-o', glb, '--obj', '--tex', 'png', '--quiet']
     if body_shape:
         cmd += ['--body-shape', body_shape]
-    if hair_style:
-        cmd += ['--hair', '--hair-ribbons', '3', '--hair-mesh', 'ribbons', '--hair-density', '0.02',
-                '--hair-max', '600', '--hair-points', '5', '--hair-slots', 'hair',
-                '--hair-style', hair_style.removesuffix('_full')]
+
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit('sixng outfit failed: ' + (r.stderr or r.stdout)[-500:])
@@ -276,14 +273,29 @@ def main():
             if os.path.exists(png):
                 normal = png_to_raw(png, os.path.join(work, f'part{i}-normal.raw'))
         lines.append('\t'.join([obj_out, albedo, normal, palette, rows, '0']))
-    hair_glb = glb[:-4] + '.hair.glb'
-    if hair_style and os.path.exists(hair_glb):
-        hair_obj = os.path.join(work, 'part-hair.obj')
-        if hair_glb_to_obj(hair_glb, hair_obj):
+    if hair_style:
+        cache_dir = os.path.join(ROOT, 'cache', 'save-view-hair')
+        os.makedirs(cache_dir, exist_ok=True)
+        safe_style = re.sub(r'[^A-Za-z0-9_.-]+', '_', hair_style)
+        hair_obj = os.path.join(cache_dir, safe_style + '.obj')
+        if not os.path.exists(hair_obj):
+            hair_glb_base = os.path.join(work, 'hair-only.glb')
+            hair_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK,
+                        '--parts', hair_style, '--hair', '--hair-ribbons', '3', '--hair-mesh', 'ribbons',
+                        '--hair-density', '0.02', '--hair-max', '600', '--hair-points', '5',
+                        '--hair-slots', 'hair', '--hair-style', hair_style.removesuffix('_full'),
+                        '-o', hair_glb_base, '--quiet']
+            hr = subprocess.run(hair_cmd, capture_output=True, text=True)
+            hair_glb = hair_glb_base[:-4] + '.hair.glb'
+            if hr.returncode == 0 and os.path.exists(hair_glb):
+                tmp_obj = hair_obj + '.tmp'
+                if hair_glb_to_obj(hair_glb, tmp_obj):
+                    os.replace(tmp_obj, hair_obj)
+        if os.path.exists(hair_obj):
             rgb = hair_colour_from_kits(kits)
             albedo = solid_raw(rgb, os.path.join(work, 'part-hair.raw'))
             lines.append('\t'.join([hair_obj, albedo, '', '', '', '0']))
-            print(f'hair: {hair_style} -> {len(lines[-1].split(chr(9)))} scene row (rgb {rgb})')
+            print(f'hair: {hair_style} (cached strand OBJ) -> {len(lines[-1].split(chr(9)))} scene row (rgb {rgb})')
     scene = os.path.join(work, 'scene.tsv')
     open(scene, 'w').write('\n'.join(lines) + '\n')
     args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', a.palettes, '--size', a.size, '--out', a.out]
