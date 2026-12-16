@@ -15112,3 +15112,13 @@ wrote `/tmp/modtool-palettes/ped_tint_vstation_generic.png` + `/tmp/gtav-upper/t
 (192,585,024 B), `/api/status` returned `rendering: true → false` with preview_ts advanced, and the
 new 1440×900 workbench screenshot showed the hair-strand preview (`handoff/ui/workbench-hair-strands.png`).
 Overlay and temp palettes removed afterwards; save active kits unchanged.
+
+### Workbench colour click visually verified: green bra (2026-12-16)
+
+Browser UI path: applied `efcaa2b1` (`brafullcup`, rows 0,25,0 of `ped_tint_vstation_generic`) via
+`Wear in game`, then clicked the green swatch (`#34c759`). `/api/colour` wrote
+`/tmp/modtool-palettes/ped_tint_vstation_generic.png` (row 0/25 = rgb 26,100,45) and overlay
+`textures.rpf`; re-render produced green pixels in `/tmp/workbench-preview.png` (1,156) and
+`handoff/ui/workbench-colour-live.png` (1440×900) shows the bra straps/pads in bright green with
+copper hair strands. Save restored from `/tmp/saves-colourui`; overlay and temp palettes removed;
+server stopped. The earlier grey screenshot was taken before the colour re-render landed.

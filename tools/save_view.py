@@ -261,6 +261,8 @@ def main():
         # the material name starts with the drawable name: find its tint (palette name + rows)
         drawable_here = next((d for d in drawables if mtl.startswith(d)), None)
         is_mask = '_g_tint_' in (kd or '')
+        if os.environ.get('SAVE_VIEW_DEBUG'):
+            print('MAT', mtl, 'kd=', kd, 'is_mask=', is_mask, 'tint=', kit_tint.get(drawable_here))
         if kd:
             png = os.path.join(os.path.dirname(obj_path), kd) if not os.path.isabs(kd) else kd
             if os.path.exists(png):
