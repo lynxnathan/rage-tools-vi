@@ -201,6 +201,13 @@ def main():
           and "vec2(uv.x, 1.0 - uv.y)" in rt_src and "textureGrad(uImg, vec3(texUV" in rt_src)
     check("rtviewer scene-light frame uniforms ready for ambiance",
           'uSunDir' in rt_src and 'uSunColor' in rt_src and 'uAmbient' in rt_src and 'uBackground' in rt_src)
+    wb_html = (ROOT / 'tools/workbench.html').read_text()
+    check("workbench has three-stage loading UI wired to viewer/RT events",
+          all(k in wb_html for k in ['load-steps', 'handleViewerStage', 'prepareLookLoad', 'rt:samples', 'rt:upload', 'glb:downloaded'])
+          and 'onStage: handleViewerStage' in wb_html)
+    check("workbench sliders/buttons are high-contrast controls",
+          '::-webkit-slider-thumb' in wb_html and '::-moz-range-thumb' in wb_html
+          and 'width:100%;height:32px' in wb_html and 'border-color:#55627a' in wb_html)
     check("variable path hops wired 0..16",
           'Math.min(16' in (ROOT / 'tools/viewer.js').read_text()
           and 'min="0" max="16"' in (ROOT / 'tools/workbench.html').read_text()

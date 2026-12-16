@@ -557,7 +557,8 @@ function pngSize(bytes) {
   return [w, h];
 }
 
-export function createRayTracer(canvas) {
+export function createRayTracer(canvas, opts = {}) {
+  const notify = typeof opts.onStage === 'function' ? opts.onStage : () => {};
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   if (!gl) return null;
   if (!gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('EXT_float_blend')) return null;
@@ -765,6 +766,7 @@ export function createRayTracer(canvas) {
   }
 
   async function parseScene(buf) {
+    notify('parse');
     const { json: gltf, bin } = parseGlb(buf);
     // materials and layers
     const materials = gltf.materials || [];
@@ -876,6 +878,7 @@ export function createRayTracer(canvas) {
     }
     nodeTex = uploadFloatTexture(nodeData, nodeW, nodeH);
     rootIndex = bvh.root;
+    notify('bvh', { triangles: triCount, nodes: bvh.nodes.length });
     // image array: every GLB image resized to imgSize square, RGBA8, mipmapped
     const images = gltf.images || [];
     const layers = Math.max(1, images.length);
@@ -908,6 +911,7 @@ export function createRayTracer(canvas) {
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, gl.RGBA8, size, size, layers);
     const cv = document.createElement('canvas'); cv.width = size; cv.height = size;
     const ctx = cv.getContext('2d');
+    notify('upload-start', { layers, size });
     for (let li = 0; li < layers; li++) {
       const img = images[li];
       let bmp = null;
@@ -920,6 +924,7 @@ export function createRayTracer(canvas) {
       if (bmp) { ctx.drawImage(bmp, 0, 0, size, size); if (bmp.close) bmp.close(); }
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, imgTex);
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, li, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+      notify('upload', { done: li + 1, total: layers, size });
     }
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -929,11 +934,12 @@ export function createRayTracer(canvas) {
     sceneVersion += 1;
     accKey = '';
     ready = true;
+    notify('ready', { images: layers, size, triangles: triCount });
     return true;
   }
 
   async function setScene(buffer) {
-    if (!rayProg) await initPrograms();
+    if (!rayProg) { notify('compile'); await initPrograms(); notify('compiled'); }
     pendingLoad = parseScene(buffer);
     return pendingLoad;
   }

@@ -26,6 +26,7 @@ with sync_playwright() as p:
     page.on('console', lambda m: errors.append(m.type + ': ' + m.text) if m.type == 'error' else None)
     page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
     page.goto(f'http://127.0.0.1:{PORT}/?slot=body', wait_until='load')
+    loader_visible_at_start = page.evaluate("document.getElementById('load-steps').classList.contains('show')")
     t0 = time.time()
     page.wait_for_selector('#frame.viewer-ready', timeout=60000)
     load_s = round(time.time() - t0, 2)
@@ -44,7 +45,11 @@ with sync_playwright() as p:
             break
         page.wait_for_timeout(200)
     st0 = page.evaluate("window.__viewer.state()")
-    page.wait_for_timeout(150)
+    page.wait_for_function("!document.getElementById('load-steps').classList.contains('show')", timeout=5000)
+    page.wait_for_timeout(400)
+    load_trace = page.evaluate("window.__loadTrace || []")
+    load_steps = page.evaluate("""() => [...document.querySelectorAll('.load-step')].map(el => ({step: el.dataset.step, state: el.dataset.state}))""")
+    page.wait_for_timeout(100)
     page.screenshot(path='/tmp/wb-rt-default.png')
     options = page.evaluate("""() => ({
         scale: [...document.querySelectorAll('#set-scale option')].map(o => o.value),
@@ -112,6 +117,12 @@ with sync_playwright() as p:
             and options['lookValue'] == 'story' and 'ORIGINAL STORY' in options['stageMode'].upper(),
         'bounces_variable_0_to_16': options['bouncesTag'] == 'INPUT' and options['bouncesMin'] == '0'
             and options['bouncesMax'] == '16' and b4.get('rt', {}).get('bounces') == 4 and b4_png_len > 5000,
+        'loading_ui_three_stages': loader_visible_at_start
+            and all(any(e.get('step') == st and e.get('status') == 'done' for e in load_trace)
+                    for st in ('preview', 'model', 'ray'))
+            and all(s['state'] in ('done','skip') for s in load_steps)
+            and any(e.get('step') == 'ray' and e.get('status') == 'active' and str(e.get('detail','')).startswith('Uploading textures') for e in load_trace)
+            and any(e.get('step') == 'model' and e.get('status') == 'active' and str(e.get('detail','')).startswith('Downloaded') for e in load_trace),
         'export_png_nonempty': w >= 100 and h >= 100 and len(png_default) > 5000,
         'mode_toggle': st_raster.get('mode') == 'raster' and st_ray.get('mode') == 'ray',
         'orbit_rerenders_rt': abs(st_orbit['theta'] - st_raster['theta']) > 0.1 and png_orbit != png_before,

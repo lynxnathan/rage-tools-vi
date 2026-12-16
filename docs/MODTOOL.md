@@ -222,6 +222,38 @@ texture LOD, R2 sampling and SVGF-style à-trous reconstruction; raster-matching
 
 ![Ray-traced preview](assets/ui/workbench-rt.png)
 
+### Loading stages UI and control visibility
+
+Opening (or re-rendering) the workbench viewport runs **three real loading stages**, sometimes
+overlapping:
+
+1. **Preview image** — the server's `/preview.png` (1100² render) appears first in the frame.
+2. **Model & materials** — `/look.glb` downloads (73.8 MB for the original story look), then
+   Three.js parses it into the raster scene/canvas.
+3. **Ray tracer** — starts as soon as the GLB buffer arrives, concurrently with stage 2: compile
+   RT shaders, read the GLB and build the CPU BVH (118,693 triangles / 65,535 nodes for the story
+   look), upload 25 textures at 2048², then path trace 16 samples. When ready the RT canvas replaces
+   the raster canvas.
+
+A bottom-centre loading card (`#load-steps`) makes that sequence explicit: three rows with
+state icons/badges (active, ready, raster/fallback, error), a header count (`2/3`) and a progress
+bar. Its text follows the actual events emitted by `viewer.js` and `rtviewer.js` (`glb:start`,
+`glb:downloaded`, `model:ready`, `rt:compile`, `rt:parse`, `rt:bvh`, `rt:upload n/25`,
+`rt:ready`, `rt:samples n/16`): e.g. `Downloaded 73.8 MB · building meshes` → `Raster view ready`
+for the model, and `BVH · 118,693 tris · 65,535 nodes` → `Uploading textures 6/25 · 2048²` →
+`Tracing 3/16 samples` → `Converged · 16/16 samples` for the ray tracer. When all rows are
+ready the card shows `Viewport ready` and fades out after ~550 ms; the overlay is pointer-transparent
+so orbiting stays live. Raster mode marks the ray row `Raster view selected`; a missing/failed RT
+shows `Raster fallback active`. `window.__loadTrace` keeps the event/detail log for tests
+(`workbench_rt_test.py` checks the three stages and the UI clears).
+
+Body-dial sliders and buttons are high-contrast controls: custom 6 px range tracks and 15 px
+pink/white thumbs for WebKit and Gecko, hover/focus rings, bright value pills (changed values turn
+mint), full-width tinted **Reset dials**, brighter inspector buttons with focus outlines, and
+higher-contrast select/number fields. Loading screenshot: `handoff/ui/workbench-loading.png`.
+
+![Loading stages](assets/ui/workbench-loading.png)
+
 ## Viewer window keys
 
 `apps/rage-view` (PNG or `--window`): drag/middle-drag orbits, Shift+drag or right-drag pans, Ctrl+drag dollies, wheel zooms, Home resets, `1`-`3` pick a tint layer, `[` `]` step

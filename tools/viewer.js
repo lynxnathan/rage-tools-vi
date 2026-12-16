@@ -3,7 +3,7 @@
 // Shift+ drag or right-drag pans, wheel / Ctrl+drag zooms, double-click frames the character.
 import * as THREE from 'three';
 import { GLTFLoader } from '/vendor/three/loaders/GLTFLoader.js';
-import { createRayTracer } from '/rtviewer.js?v=20261216h';
+import { createRayTracer } from '/rtviewer.js?v=20261216i';
 
 export function createViewer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -29,15 +29,17 @@ export function createViewer(canvas, opts = {}) {
   rim.position.set(0.5, 2.0, -4.0);
   scene.add(rim);
 
+  const emit = (event, detail) => { if (opts.onStage) opts.onStage(event, detail); };
   const loader = new GLTFLoader();
   let model = null;
   let modelToken = 0;
   let loaded = false;
   let needsRender = true;
   const rtCanvas = opts.rtCanvas || null;
-  const rt = rtCanvas ? createRayTracer(rtCanvas) : null;
+  const rt = rtCanvas ? createRayTracer(rtCanvas, { onStage: (event, detail) => emit('rt:' + event, detail) }) : null;
   let rtReady = false;
   let rtFailed = rt === null;
+  let lastRtSamples = -1;
   let renderMode = 'ray';
   const rtOpts = { bounces: 1, spp: 1, shadows: true, render_scale: 0.67, upscaler: 'fsr' };
   if (rtCanvas) { rtCanvas.style.opacity = '0'; }
@@ -260,9 +262,17 @@ export function createViewer(canvas, opts = {}) {
 
   async function load(url) {
     const my = ++modelToken;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('look.glb HTTP ' + response.status);
+    lastRtSamples = -1;
+    emit('glb:start', { url });
+    let response;
+    try { response = await fetch(url); } catch (err) { emit('model:failed', { message: String(err.message || err) }); throw err; }
+    if (!response.ok) {
+      const err = new Error('look.glb HTTP ' + response.status);
+      emit('model:failed', { message: err.message });
+      throw err;
+    }
     const buffer = await response.arrayBuffer();
+    emit('glb:downloaded', { bytes: buffer.byteLength });
     let rtPromise = null;
     if (rt && !rtFailed) {
       rt.setSettings({
@@ -278,6 +288,7 @@ export function createViewer(canvas, opts = {}) {
         console.error('ray tracer scene failed', err);
         rtFailed = true;
         rtReady = false;
+        emit('rt:failed', { message: String(err.message || err) });
         updateCanvasVisibility();
         mark();
       });
@@ -312,6 +323,7 @@ export function createViewer(canvas, opts = {}) {
     updateCanvasVisibility();
     resize();
     mark();
+    emit('model:ready', {});
     if (rtPromise) rtPromise.catch(() => {});
     return true;
   }
@@ -322,6 +334,11 @@ export function createViewer(canvas, opts = {}) {
     const outW = Math.max(2, Math.round((canvas.clientWidth || canvas.parentElement?.clientWidth || 512) * dpr));
     const outH = Math.max(2, Math.round((canvas.clientHeight || canvas.parentElement?.clientHeight || 512) * dpr));
     rt.render(rtCamera(), outW, outH);
+    const samples = rt.samples ? rt.samples() : 0;
+    if (samples !== lastRtSamples) {
+      lastRtSamples = samples;
+      emit('rt:samples', { samples, max: rt.maxSamples, needsMore: rt.needsMore ? rt.needsMore() : false });
+    }
   }
 
   function exportPNG() {
@@ -418,6 +435,7 @@ export function createViewer(canvas, opts = {}) {
         } catch (e) {
           console.error('ray tracer render failed', e);
           rtFailed = true;
+          emit('rt:failed', { message: String(e.message || e) });
           updateCanvasVisibility();
           needsRender = true;
         }

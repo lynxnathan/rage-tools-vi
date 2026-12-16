@@ -15577,3 +15577,39 @@ the denim/body atlas upside-down (chest/denim patches), and eyebrows disappeared
   Firefox verified before/after; `tests/test_mod_tools.py` 72 checks; docs rebuilt.
   Screenshots updated: `handoff/ui/workbench-rt.png`, `handoff/ui/workbench-rt-closeup.png`.
   Modules cache-busted to `?v=20261216h`; server render defaults remain original-story / 67% FSR.
+
+
+### What the three loading stages of the workbench actually are + loading UI (2026-12-16)
+
+Instrumented `viewer.js`/`rtviewer.js` and recorded the real sequence on the story-default look
+(headless Chromium SwiftShader, 8770):
+1. **Preview image** at 2.83 s: `/preview.png` (server-rendered 1100×1100 Rust RT) loads into the
+   frame.
+2. **Model & materials**: `look.glb` download starts 4.55 s, finishes 4.71 s (73.8 MB); Three.js
+   GLTF parse/build completes 7.67 s → raster canvas (`frame.viewer-ready`).
+3. **Ray tracer** starts the moment the buffer arrives (4.72 s compile) concurrently with stage 2:
+   CPU BVH at 7.11 s (**118,693 triangles / 65,535 nodes**), 25 texture layers uploaded at 2048²
+   from 7.56 s to 13.97 s, then path accumulation 14.95–17.23 s (16/16 samples). RT canvas replaces
+   raster when `rtReady`.
+So the visible "three rapid stages" are server PNG → Three raster → RT replacing it; stages 2 and 3
+overlap internally, and the earlier flicker was completely unexplained.
+
+UI (`tools/workbench.html`): `#load-steps` card inside the frame with three rows (`preview`,
+`model`, `ray`) each with state icon/badge (pending / active spinner / ready check / skip / error),
+header `n/3`, live title, and progress bar. Events wired through `viewer.createViewer({ onStage })`
+and `rtviewer.createRayTracer({ onStage })`: `glb:start` (Downloading look.glb…), `glb:downloaded`
+(Downloaded 73.8 MB · building meshes), `model:ready` (Raster view ready), `rt:compile` (Compiling
+path tracer shaders), `rt:parse` (Reading GLB · building BVH), `rt:bvh` (BVH · ... tris/nodes),
+`rt:upload-start`/`rt:upload` (Uploading textures n/25 · 2048²), `rt:ready` (BVH & textures ready ·
+tracing), `rt:samples` (Tracing n/16 samples → Converged · 16/16 samples). All done → `Viewport
+ready`, card fades after 550 ms; raster mode marks ray row skip (`Raster view selected`); RT failure
+or no float targets marks skip (`Raster fallback active`). `window.__loadTrace` records events and
+`workbench_rt_test.py` asserts preview/model/ray done, upload/download details, loader hidden.
+Screenshot: `handoff/ui/workbench-loading.png` (shows 2/3 with preview/model ready and ray uploading
+textures 6/25 while the model is live behind).
+
+Control visibility pass: custom `::-webkit-slider-runnable-track` / `::-moz-range-track` and
+15 px thumb styling for body sliders (hover scale, focus ring), brighter value pills with mint
+changed state, full-width tinted **Reset dials**, `.btn` border/text/hover/focus contrast, and
+select/number field borders; default screenshot updated `handoff/ui/workbench-rt.png`.
+Tests: mod tools 74 checks; `workbench_rt_test.py` all checks true incl. `loading_ui_three_stages`.

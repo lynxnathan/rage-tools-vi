@@ -701,3 +701,25 @@ the layer is where a mod is verified. Its checks stay in the journal for whoever
 - [x] Gate: close-up face/chest matches raster asset after V fix (`handoff/ui/workbench-rt-closeup.png`);
       default story view `handoff/ui/workbench-rt.png`; `workbench_rt_test.py 8770` all checks true
       (72 mod-tool checks); headed Firefox check; docs rebuilt.
+
+
+## Three-stage loading UI + visible sliders/buttons (closed 2026-12-16)
+
+- [x] Traced the opening sequence: (1) server `/preview.png` 1100² image, (2) `/look.glb` download
+      (73.8 MB original story look) + Three.js parse/raster canvas, (3) RT path — concurrent with
+      stage 2 from the downloaded buffer — compile shaders, GLB read + CPU BVH (118,693 tris /
+      65,535 nodes), 25 textures at 2048², then 16 accumulated path samples. SwiftShader trace:
+      preview 2.83 s, GLB start 4.55 s, downloaded 4.71 s, compile 4.72 s, BVH 7.11 s, model ready
+      7.67 s, uploads 7.56–13.97 s, tracing 14.95–17.23 s (hardware compresses this).
+- [x] UI: `#load-steps` loading card inside the frame with three rows (Preview image / Model &
+      materials / Ray tracer), per-row state icons + badges, header `n/3` and progress bar, live
+      details from viewer/RT events (`window.__loadTrace`), `Viewport ready` and fade after 550 ms;
+      concurrent active states shown honestly; raster mode marks the ray row skipped; RT failure
+      shows raster fallback. Overlay is pointer-transparent.
+- [x] Control visibility: custom WebKit/Gecko range tracks/thumbs, hover/focus rings, bright value
+      pills (changed = mint), full-width tinted Reset dials, brighter buttons with focus outlines,
+      higher-contrast select/number inputs.
+- [x] Gate: `workbench_rt_test.py 8770` all checks true incl. `loading_ui_three_stages` (preview /
+      model / ray done trace, upload + downloaded details, loader clears); `tests/test_mod_tools.py`
+      guards loader wiring and slider/button CSS; screenshots `handoff/ui/workbench-loading.png`,
+      `handoff/ui/workbench-rt.png`; docs rebuilt.
