@@ -15168,3 +15168,10 @@ Raised save_view strand sampling to `--hair-ribbons 4 --hair-density 0.05 --hair
 --hair-points 6`: cached OBJ grew 319 KB → 977 KB, preview 58,751 → 65,925 triangles; rendered
 `handoff/ui/save_view-hair.png` (900×900) shows a fuller copper lob covering the crown better while
 keeping the 17-part count. Cache key unchanged; delete `cache/save-view-hair/` after option changes.
+
+### Benchmark screenshot is the car chase view, not the player character (2026-12-16)
+
+Press `f` once after `bench route: downtown: start` in a 1-minute RT downtown run; the automatic
+screenshot `local/benchmark/20261216-071605-rt/screenshot.png` (3840×2160) still shows the car's
+rear-chase camera (23.4 fps, downtown), so the body-slider visual gate cannot be settled from the
+benchmark screenshot; it needs a character camera shot. Save restored from `/tmp/saves-bodyshot`.
