@@ -19,4 +19,5 @@ implements, links or ports. This file exists so the credit is not lost — not a
 | **ragetools / openrage** | a Rust RPF9 library that reads, edits and saves | the write-back path, if we do not write our own archive writer |
 | **0x000NULL / vicerpf** | the 219 KB decoded RPF9 document | confirms the RDS5 store layout and that a mis-placed resource makes the game refuse an asset |
 | **OxideAV / oxideav-dds** (`MagicalTux`, commit 9d53e55) | BC7 mode-6 + BC6H mode-10 block encoders (public BC7/KHR/BC6H layouts, furthest-point endpoints, p-bits, anchor swap) | ported to `crates/rage-formats/src/bc7_enc.rs` |
+| **Sven-Hendrik Haase / `bvh` crate** (MIT) | SAH BVH over triangles, ray/AABB traversal | `apps/rage-view/src/trace.rs` layers primary/shadow/bounce rays over it |
 | **CodeWalker / Sollumz / OpenIV** | the GTA V lineage, and the names it gave these structures | name tables (`handoff/names.tsv`) and vocabulary |

@@ -10,10 +10,11 @@ use std::rc::Rc;
 
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 use crate::render::{self, Camera, Corner, Paint};
+use crate::trace::{self, Scene as TraceScene, Settings as TraceSettings};
 use crate::tint::Tint;
 
 /// Opens a window showing this mesh, and keeps it open until it is closed.
@@ -25,12 +26,26 @@ pub struct Part {
     pub tint: Option<Tint>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct WindowSettings {
+    pub raytrace: bool,
+    pub bounces: u32,
+    pub shadows: bool,
+    pub spp: u32,
+    pub fps_cap: u32,
+}
+impl Default for WindowSettings {
+    fn default() -> Self { WindowSettings { raytrace: true, bounces: 1, shadows: true, spp: 1, fps_cap: 0 } }
+}
+
 pub fn show_parts(parts: Vec<Part>, camera: Camera, title: &str) -> Result<(), String> {
-    show_parts_scene(parts, camera, title, None)
+    show_parts_scene(parts, camera, title, None, WindowSettings::default())
 }
 
 /// As [`show_parts`], and `s` writes every part's tint palette/rows back into the scene TSV it came from.
-pub fn show_parts_scene(parts: Vec<Part>, camera: Camera, title: &str, scene: Option<String>) -> Result<(), String> {
+pub fn show_parts_scene(parts: Vec<Part>, camera: Camera, title: &str, scene: Option<String>, settings: WindowSettings) -> Result<(), String> {
+    let draw_parts: Vec<(Vec<Corner>, Paint)> = parts.iter().map(|p| (p.corners.clone(), p.paint.clone())).collect();
+    let trace_scene = if settings.raytrace { TraceScene::build(&draw_parts) } else { None };
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let mut app = App {
         parts,
@@ -47,6 +62,14 @@ pub fn show_parts_scene(parts: Vec<Part>, camera: Camera, title: &str, scene: Op
         render_ms: 0.0,
         frames_per_second: 0.0,
         show_stats: true,
+        raytrace: settings.raytrace,
+        trace_settings: TraceSettings { bounces: settings.bounces, shadows: settings.shadows, spp: settings.spp },
+        trace_scene,
+        rays: 0,
+        fps_cap: settings.fps_cap,
+        monitor_hz: 60,
+        next_frame: std::time::Instant::now(),
+        pending_redraw: false,
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())
 }
@@ -72,11 +95,19 @@ struct App {
     render_ms: f32,
     frames_per_second: f32,
     show_stats: bool,
+    raytrace: bool,
+    trace_settings: TraceSettings,
+    trace_scene: Option<TraceScene>,
+    rays: u64,
+    fps_cap: u32,
+    monitor_hz: u32,
+    next_frame: std::time::Instant,
+    pending_redraw: bool,
 }
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let hint = " · drag orbit · wheel zoom · 1-3 layer · [ ] row · P palette · s save scene · F1 stats";
+        let hint = " · drag orbit · wheel zoom · 1-3 layer · [ ] row · P palette · s save · T tracer · B bounces · H shadows · G spp · F cap · F1 stats";
         let attributes = Window::default_attributes()
             .with_title(format!("{}{hint}", self.title))
             .with_inner_size(winit::dpi::LogicalSize::new(self.size.0, self.size.1));
@@ -101,6 +132,7 @@ impl ApplicationHandler for App {
                 return;
             }
         }
+        self.monitor_hz = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()).map(|m| (m / 1000).max(24) as u32).unwrap_or(60);
         self.window = Some(window);
         self.dirty = true;
     }
@@ -144,6 +176,16 @@ impl ApplicationHandler for App {
                             "[" | "-" | "_" => self.step_tint(-1),
                             "}" => self.step_tint(16),
                             "{" => self.step_tint(-16),
+                            "T" => { self.raytrace = !self.raytrace; self.dirty = true; }
+                            "B" => { self.trace_settings.bounces = (self.trace_settings.bounces + 1) % 4; self.dirty = true; }
+                            "H" => { self.trace_settings.shadows = !self.trace_settings.shadows; self.dirty = true; }
+                            "G" => { self.trace_settings.spp = if self.trace_settings.spp >= 2 { 1 } else { 2 }; self.dirty = true; }
+                            "F" => {
+                                let caps = [self.monitor_hz, 30, 60, 120, 144, 0];
+                                let next = caps.iter().skip_while(|&&c| c != self.fps_cap).nth(1).copied().unwrap_or(caps[0]);
+                                self.fps_cap = next;
+                                self.dirty = true;
+                            }
                             // F1 quiets the readout, it does not turn the measuring off.
                             "f1" | "F1" => {
                                 self.show_stats = !self.show_stats;
@@ -202,11 +244,33 @@ impl ApplicationHandler for App {
             _ => {}
         }
         if self.dirty {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
             self.dirty = false;
+            let cap = if self.fps_cap > 0 { self.fps_cap } else { self.monitor_hz };
+            let interval = std::time::Duration::from_secs_f64(1.0 / cap.max(1) as f64);
+            let now = std::time::Instant::now();
+            if now >= self.next_frame {
+                self.next_frame = now + interval;
+                if let Some(window) = &self.window { window.request_redraw(); }
+                self.pending_redraw = false;
+            } else {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
+                self.pending_redraw = true;
+            }
         }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.pending_redraw && std::time::Instant::now() >= self.next_frame {
+            let cap = if self.fps_cap > 0 { self.fps_cap } else { self.monitor_hz };
+            self.next_frame = std::time::Instant::now() + std::time::Duration::from_secs_f64(1.0 / cap.max(1) as f64);
+            self.pending_redraw = false;
+            if let Some(window) = &self.window { window.request_redraw(); }
+        }
+        event_loop.set_control_flow(if self.pending_redraw {
+            ControlFlow::WaitUntil(self.next_frame)
+        } else {
+            ControlFlow::Wait
+        });
     }
 }
 
@@ -306,7 +370,15 @@ impl App {
         let (width, height) = (size.width.max(1), size.height.max(1));
         let started = std::time::Instant::now();
         let parts: Vec<(Vec<Corner>, Paint)> = self.parts.iter().map(|part| (part.corners.clone(), part.paint.clone())).collect();
-        let frame = render::render_many(&parts, self.camera, width, height, 1);
+        let frame = if self.raytrace {
+            if let Some(scene) = self.trace_scene.as_ref() {
+                let t = scene.trace(&parts, self.camera, width, height, self.trace_settings);
+                self.rays = t.rays + t.shadow_rays;
+                let _ = (t.primary_covered, t.bounces, t.ms);
+                // keep the same Frame shape for the presentation path: trace returns depth + image only
+                render::Frame { image: t.image, triangles_drawn: parts.iter().map(|p| p.0.len()/3).sum(), pixels_covered: t.primary_covered, normal_mapped: 0, depth: t.depth }
+            } else { render::render_many(&parts, self.camera, width, height, 1) }
+        } else { render::render_many(&parts, self.camera, width, height, 1) };
         let rendered = started.elapsed().as_secs_f32() * 1000.0;
         // Smoothed, because a single frame's time is noise; the number shown is what the next frame
         // will probably cost, not what the last one happened to cost.
@@ -354,11 +426,14 @@ impl App {
         };
         if self.show_stats {
             window.set_title(&format!(
-                "{} — {triangles} tri, {} parts, {:.1} ms, {:.0} fps{}",
+                "{} — {} · {} tri, {} parts, {:.1} ms, {:.0} fps, cap {}{}",
                 self.title,
+                if self.raytrace { format!("ray b{} s{} g{}", self.trace_settings.bounces, if self.trace_settings.shadows { 1 } else { 0 }, self.trace_settings.spp) } else { "raster".into() },
+                triangles,
                 self.parts.len(),
                 self.render_ms,
                 self.frames_per_second,
+                if self.fps_cap > 0 { self.fps_cap } else { self.monitor_hz },
                 tint_note
             ));
         } else {

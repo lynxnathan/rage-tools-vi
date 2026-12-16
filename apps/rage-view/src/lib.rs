@@ -71,3 +71,4 @@ impl Default for Look {
         Look { albedo: None, normal: None, tint: None, yaw: None, pitch: None, zoom: 1.0, size: (900, 900), out: "view.png".into() }
     }
 }
+pub mod trace;

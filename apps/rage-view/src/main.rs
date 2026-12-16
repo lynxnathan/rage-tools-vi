@@ -157,6 +157,11 @@ fn main() {
     let mut preset_look: Option<String> = None;
     let mut scene: Option<String> = None;
     let mut catalog: Option<String> = None;
+    let mut raytrace = true;
+    let mut bounces = 1u32;
+    let mut shadows = true;
+    let mut spp = 1u32;
+    let mut fps_cap = 0u32;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
     while index < args.len() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
@@ -202,6 +207,11 @@ fn main() {
             // baked into an albedo with the masks read from `--stores`.
             "--preset-look" => preset_look = Some(value),
             "--scene" => scene = Some(value),
+            "--renderer" => raytrace = value != "raster",
+            "--bounces" => bounces = value.parse().unwrap_or(1).min(3),
+            "--shadows" => shadows = !matches!(value.as_str(), "0" | "off" | "false"),
+            "--spp" => spp = value.parse().unwrap_or(1).clamp(1, 4),
+            "--fps-cap" => fps_cap = value.parse().unwrap_or(0),
             // The wardrobe listing, in the same tool that draws: what there is to wear, and in what
             // colours, before a scene is put together.
             "--catalog" => catalog = Some(value),
@@ -387,7 +397,15 @@ fn main() {
             let pitch = look.pitch.unwrap_or(0.22);
             let mut camera = frame(&corners, yaw, pitch, 0.62);
             camera.distance /= look.zoom.max(0.05);
-            let result = render(&corners, &paint, camera, width, height, 2);
+            let trace_scene = if raytrace { rage_view::trace::Scene::build(&vec![(corners.clone(), paint.clone())]) } else { None };
+            let result = if let Some(scene_trace) = trace_scene.as_ref() {
+            let parts_trace = vec![(corners.clone(), paint.clone())];
+            let t = scene_trace.trace(&parts_trace, camera, width, height, rage_view::trace::Settings { bounces, shadows, spp });
+            println!("ray-trace: {} covered, {} rays + {} shadow rays, {} bounces, {:.1} ms", t.primary_covered, t.rays, t.shadow_rays, t.bounces, t.ms);
+            let mut frame = render(&corners, &paint, camera, 1, 1, 1);
+            frame.image = t.image; frame.pixels_covered = t.primary_covered; frame.depth = t.depth;
+            frame
+        } else { render(&corners, &paint, camera, width, height, 2) };
             let out = if chosen.len() == 1 {
                 look.out.clone()
             } else {
@@ -576,7 +594,18 @@ fn main() {
             shaded
         );
         let draw_parts: Vec<(Vec<Corner>, Paint)> = parts.iter().map(|(corners, paint, _)| (corners.clone(), paint.clone())).collect();
-        let composed = render_many(&draw_parts, camera, width, height, 2);
+        let settings = rage_view::trace::Settings { bounces, shadows, spp };
+        let composed = if raytrace {
+            let scene_trace = rage_view::trace::Scene::build(&draw_parts).unwrap_or_else(|| { eprintln!("rage-view: no triangles to ray-trace"); std::process::exit(1); });
+            let t = scene_trace.trace(&draw_parts, camera, width, height, settings);
+            println!("ray-trace: {} covered, {} rays + {} shadow rays, {} bounces, {:.1} ms ({:.1} MRay/s)", t.primary_covered, t.rays, t.shadow_rays, t.bounces, t.ms, if t.ms > 0.0 { (t.rays + t.shadow_rays) as f64 / (t.ms as f64 * 1000.0) } else { 0.0 });
+            render_many(&draw_parts, camera, 1, 1, 1); // only for Frame type fields below replaced
+            let mut frame = render_many(&draw_parts, camera, width, height, 1);
+            frame.image = t.image; frame.pixels_covered = t.primary_covered; frame.depth = t.depth;
+            frame
+        } else {
+            render_many(&draw_parts, camera, width, height, 2)
+        };
         match write_png(&look.out, &composed.image) {
             Ok(()) => println!(
                 "rage-view: {} parts -> {} ({} triangles, {} pixels)",
@@ -597,7 +626,7 @@ fn main() {
                     tint: tint.clone(),
                 })
                 .collect();
-            if let Err(error) = rage_view::window::show_parts_scene(window_parts, camera, "scene", Some(path.clone())) {
+            if let Err(error) = rage_view::window::show_parts_scene(window_parts, camera, "scene", Some(path.clone()), rage_view::window::WindowSettings { raytrace, bounces, shadows, spp, fps_cap }) {
                 eprintln!("rage-view: window: {error}");
             }
         }
@@ -645,12 +674,20 @@ fn main() {
     let triangles = corners.len() / 3;
     let (width, height) = look.size;
     let mut drawn = 0;
+    let trace_scene = if raytrace { rage_view::trace::Scene::build(&vec![(corners.clone(), paint.clone())]) } else { None };
     for view in 0..views {
         let yaw = look.yaw.unwrap_or(0.6 + view as f32 * std::f32::consts::TAU / views.max(1) as f32);
         let pitch = look.pitch.unwrap_or(0.22);
         let mut camera = frame(&corners, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);
-        let result = render(&corners, &paint, camera, width, height, 2);
+        let result = if let Some(scene_trace) = trace_scene.as_ref() {
+            let parts_trace = vec![(corners.clone(), paint.clone())];
+            let t = scene_trace.trace(&parts_trace, camera, width, height, rage_view::trace::Settings { bounces, shadows, spp });
+            println!("ray-trace: {} covered, {} rays + {} shadow rays, {} bounces, {:.1} ms", t.primary_covered, t.rays, t.shadow_rays, t.bounces, t.ms);
+            let mut frame = render(&corners, &paint, camera, 1, 1, 1);
+            frame.image = t.image; frame.pixels_covered = t.primary_covered; frame.depth = t.depth;
+            frame
+        } else { render(&corners, &paint, camera, width, height, 2) };
         let out = if views == 1 {
             look.out.clone()
         } else {
@@ -682,7 +719,7 @@ fn main() {
         camera.distance /= look.zoom.max(0.05);
         let tint = tint_of(look.albedo.as_deref().and_then(read_raw), &tint_palette, tint_rows, &palette_dir);
         let window_parts = vec![rage_view::window::Part { corners: corners.clone(), paint: paint.clone(), tint }];
-        if let Err(error) = rage_view::window::show_parts(window_parts, camera, &model) {
+        if let Err(error) = rage_view::window::show_parts_scene(window_parts, camera, &model, None, rage_view::window::WindowSettings { raytrace, bounces, shadows, spp, fps_cap }) {
             eprintln!("rage-view: window: {error}");
             std::process::exit(1);
         }

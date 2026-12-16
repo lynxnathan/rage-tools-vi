@@ -166,6 +166,10 @@ button,input{font:inherit;color:inherit}
 .worn-row .sl{color:var(--dim);text-transform:uppercase;font-size:9px;letter-spacing:.1em;width:62px;flex:none}
 .worn-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d9d6cf}
 .divider{height:1px;background:var(--line);margin:14px 18px 0;flex:none}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.settings label{display:flex;flex-direction:column;gap:3px;font-size:9px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+.settings select{height:28px;border-radius:7px;border:1px solid var(--line);background:#0d0f13;color:var(--text);padding:0 7px;font-size:11px}
+.settings .check{display:flex;flex-direction:row;align-items:center;gap:6px;height:28px;margin-top:14px;color:var(--text);letter-spacing:0;text-transform:none;font-size:11px}
 .empty{padding:22px 18px;color:var(--dim);font-size:12px;text-align:center}
 
 /* footer */
@@ -271,6 +275,17 @@ button,input{font:inherit;color:inherit}
         </button>
         <button class="btn remove" id="btn-remove" title="Remove this worn item">Remove</button>
         <button class="btn" id="btn-own" title="Add this item to the wardrobe inventory">Own</button>
+      </div>
+      <div class="divider"></div>
+      <div class="panel" id="render-panel">
+        <div class="lbl"><span style="flex:none;letter-spacing:.15em">RENDERER</span><span class="pal" id="render-summary"></span></div>
+        <div class="settings">
+          <label>tracer<select id="set-renderer"><option value="ray">Ray traced</option><option value="raster">Raster</option></select></label>
+          <label>bounces<select id="set-bounces"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+          <label>samples<select id="set-spp"><option value="1">1</option><option value="2">2×2</option></select></label>
+          <label>frame cap<select id="set-fps"><option value="0">monitor</option><option value="30">30</option><option value="60">60</option><option value="120">120</option><option value="144">144</option><option value="-1">unlimited</option></select></label>
+          <label class="check"><input type="checkbox" id="set-shadows"> shadows</label>
+        </div>
       </div>
       <div class="divider"></div>
       <div class="panel">
@@ -408,7 +423,7 @@ async function refresh(){
   $('crumb-name').textContent = state.character;
   $('crumb-model').textContent = state.model;
   $('footer-model').textContent = `rage-view · ${state.worn_kits || (state.worn||[]).length} kits · ${state.slots.length} slots`;
-  drawSlots(); drawItems(); drawInspector(); updatePreview();
+  drawSlots(); drawItems(); drawInspector(); drawSettings(); updatePreview();
 }
 function updatePreview(force=false){
   if(!state) return;
@@ -500,6 +515,28 @@ window.addEventListener('keydown', e=>{
   } else if(e.key==='Enter'){ applyItem(); }
   else if(e.key==='r'||e.key==='R'){ $('btn-render').click(); }
 });
+function drawSettings(){
+  const st = state.settings || {renderer:'ray',bounces:1,shadows:true,spp:1,fps_cap:0};
+  $('set-renderer').value = st.renderer;
+  $('set-bounces').value = String(st.bounces);
+  $('set-shadows').checked = !!st.shadows;
+  $('set-spp').value = String(st.spp);
+  $('set-fps').value = st.fps_cap === 0 ? '0' : (st.fps_cap < 0 ? '-1' : String(st.fps_cap));
+  $('render-summary').textContent = st.renderer === 'ray' ? `ray · b${st.bounces} · ${st.shadows?'sh':'-'} · g${st.spp}` : 'raster';
+}
+async function pushSettings(){
+  const st = {
+    renderer: $('set-renderer').value,
+    bounces: Number($('set-bounces').value),
+    shadows: $('set-shadows').checked,
+    spp: Number($('set-spp').value),
+    fps_cap: Number($('set-fps').value),
+  };
+  const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(st)});
+  const j=await r.json();
+  if(j.ok){ await refresh(); toast('Renderer settings applied — re-rendering'); poll(); }
+  else toast('Settings failed: '+(j.error||'unknown'), true);
+}
 function boot(){
   if(state){
     $('save-ver').textContent = state.save_version;
@@ -514,7 +551,8 @@ function boot(){
     if(state.preview) $('preview').src = state.preview;
     previewTs = state.preview_ts || 0;
     $('frame').classList.remove('loading');
-    drawSlots(); drawItems(); drawInspector();
+    drawSlots(); drawItems(); drawInspector(); drawSettings();
+    for (const id of ['set-renderer','set-bounces','set-shadows','set-spp','set-fps']) $(id).onchange = pushSettings;
     poll();
   } else refresh().then(()=>{ selectSlot(currentSlot()?.name || state.slots[0].name); poll(); });
 }

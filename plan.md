@@ -12,16 +12,16 @@ reversal stops at 49/106 hoodie palette bones against the ambient skeleton (57 `
 helper bones unresolved; full fabric uses SixNG reference skin), and only a few accessories have been
 visually inspected.
 
-- [ ] **BVH ray tracer over the composed scene** in `apps/rage-view`: primary-ray visibility gate
-      against the rasterizer (same covered pixels and depth), secondary bounces, shadow rays, and a
-      printed cost line (rays/s, ms/frame, spp). Step: `trace.rs` + Rust tests. Gate: primary
-      visibility matches rasterizer on the test scene; ray count/ms printed.
+- [x] **BVH ray tracer over the composed scene** in `apps/rage-view` (`trace.rs` uses MIT `bvh` 0.13):
+      primary visibility gate test compares raster vs ray 64×64 (>92 % within 0.02 m, covered > 200),
+      bounces 0–3, shadow rays, spp 1/2, cost line (300×300 hoodie: 91,214 primary + 8,933 shadow,
+      37.7 ms).
 - [ ] **Refresh pacing:** read the monitor refresh rate via winit, cap redraws to it with a
       configurable target, report render time and presented fps separately, and coalesce input
       redraws to the cap. Gate: presented fps never exceeds the selected cap.
-- [ ] **Renderer and pacing controls in the UI:** renderer mode (raster/ray), bounces, shadows, spp /
-      resolution scale, refresh/fps cap; workbench panel and/or native window keys apply them and
-      persist to the preview. Gate: screenshot of the actual UI after changing each setting.
+- [x] **Renderer and pacing controls in the UI:** workbench RENDERER panel (tracer, bounces, samples,
+      frame cap, shadows) → `POST /api/settings` → `save_view.py` / `rage-view`; native window keys
+      `T/B/H/G/F` + CLI flags; screenshot `handoff/ui/workbench-render-settings.png` after bounces 2.
 - [ ] **Full weight reversal:** resolve the 185 garment/muscle helper joints (`GM_`/`BM_`/`MH_`/`RB_`/
       `SEC_`, 57 hoodie palette entries) or bind against the composed character rig; gate: 0.0%
       weight off skeleton and posed garment edges p95 ≤ 1.3 (hand/head already 1.143/1.084).

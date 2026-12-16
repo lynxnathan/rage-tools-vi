@@ -65,6 +65,7 @@ TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 21
 lock = threading.Lock()
 render_state = {'busy': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0}
 verify_state = {'busy': False, 'result': '', 'error': '', 'id': 0}
+render_settings = {'renderer': 'ray', 'bounces': 1, 'shadows': True, 'spp': 1, 'fps_cap': 0}
 
 
 def load_catalogue():
@@ -164,6 +165,7 @@ def state_payload():
         'slots': slots, 'worn': worn, 'worn_kits': len(kits),
         'preview': '/preview.png?t=' + str(int(render_state.get('preview_ts', 0) * 1000)),
         'rendering': render_state['busy'],
+        'settings': render_settings,
     }
 
 
@@ -220,7 +222,12 @@ def start_render():
     def work():
         try:
             args = [sys.executable, os.path.join(TOOLS, 'save_view.py'),
-                    '--out', PREVIEW, '--size', '1100x1100']
+                    '--out', PREVIEW, '--size', '1100x1100',
+                    '--renderer', render_settings['renderer'],
+                    '--bounces', str(render_settings['bounces']),
+                    '--shadows', 'on' if render_settings['shadows'] else 'off',
+                    '--spp', str(render_settings['spp']),
+                    '--fps-cap', str(render_settings['fps_cap'])]
             if os.path.isdir(PREVIEW_PALETTES):
                 args += ['--palettes', PREVIEW_PALETTES]
             r = subprocess.run(args, capture_output=True, text=True)
@@ -310,6 +317,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/render':
             start_render()
             return self.send_json({'ok': True})
+        if path == '/api/settings':
+            renderer = body.get('renderer', render_settings['renderer'])
+            if renderer not in ('ray', 'raster'):
+                return self.send_json({'ok': False, 'error': 'renderer must be ray or raster'}, 400)
+            render_settings['renderer'] = renderer
+            render_settings['bounces'] = max(0, min(3, int(body.get('bounces', render_settings['bounces']))))
+            render_settings['shadows'] = bool(body.get('shadows', render_settings['shadows']))
+            render_settings['spp'] = 2 if int(body.get('spp', render_settings['spp'])) >= 2 else 1
+            render_settings['fps_cap'] = max(0, int(body.get('fps_cap', render_settings['fps_cap'])))
+            start_render()
+            return self.send_json({'ok': True, 'settings': render_settings})
         if path == '/api/verify':
             return self.send_json({'ok': start_verify()})
         if path == '/api/apply':

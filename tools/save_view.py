@@ -158,6 +158,11 @@ def main():
     ap.add_argument('--out', default='/tmp/save-look.png')
     ap.add_argument('--window', action='store_true')
     ap.add_argument('--palettes', default=os.path.join(ROOT, 'handoff/tint/palettes'))
+    ap.add_argument('--renderer', default='ray', choices=('ray', 'raster'))
+    ap.add_argument('--bounces', type=int, default=1)
+    ap.add_argument('--shadows', default='on')
+    ap.add_argument('--spp', type=int, default=1)
+    ap.add_argument('--fps-cap', dest='fps_cap', type=int, default=0)
     a = ap.parse_args()
     ver, kits = worn_kits(a.who)
     # Body-slider kits in the worn/look records -> SixNG --body-shape controls.
@@ -298,7 +303,9 @@ def main():
             print(f'hair: {hair_style} (cached strand OBJ) -> {len(lines[-1].split(chr(9)))} scene row (rgb {rgb})')
     scene = os.path.join(work, 'scene.tsv')
     open(scene, 'w').write('\n'.join(lines) + '\n')
-    args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', a.palettes, '--size', a.size, '--out', a.out]
+    args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', a.palettes, '--size', a.size, '--out', a.out,
+            '--renderer', a.renderer, '--bounces', str(a.bounces), '--shadows', a.shadows,
+            '--spp', str(a.spp), '--fps-cap', str(a.fps_cap)]
     if a.window: args.append('--window')
     r = subprocess.run(args, capture_output=True, text=True)
     print((r.stdout or r.stderr).strip())

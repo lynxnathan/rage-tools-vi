@@ -28,3 +28,5 @@ png = "0.17"
 # A window, without a renderer: the rasterizer already produces the pixels.
 softbuffer = "0.4"
 winit = "0.30"
+bvh = { version = "0.13", default-features = false }
+nalgebra = { version = "0.35", default-features = false }

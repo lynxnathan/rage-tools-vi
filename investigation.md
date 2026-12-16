@@ -15191,3 +15191,24 @@ Added 12 pure checks wired into `tools/check.sh` as **mod tools**: `save_view.ha
 `swizzle4` roundtrip, `join_zlib_streams` joining in offset order, `coverage_report` gap reason,
 `preview_fit` 1100 square/transparent margin, and `workbench` hair colour/slots (15 incl. body).
 `python3 tests/test_mod_tools.py` → PASS; no game or save required.
+
+### Ray tracer lands over the `bvh` crate; renderer controls in the workbench UI (2026-12-16)
+
+`apps/rage-view/src/trace.rs` uses the existing MIT `bvh` crate (Sven-Hendrik Haase; `bvh 0.13`,
+`nalgebra 0.35`) instead of writing a BVH: a scene-wide SAH BVH, primary rays through the same orbit
+camera, double-sided Möller–Trumbore hits, shadow rays, one diffuse bounce (`bounces` 0–3, `spp` 1/2),
+and a printed cost line (`rays`, `shadow_rays`, `bounces`, `ms`). Gate test
+`trace::tests::primary_visibility_matches_rasterizer` compares 64×64 raster vs ray depth/coverage:
+same covered pixels (>92 % within 0.02 m) and `covered > 200`; the other trace test counts rays.
+`rage-view` CLI flags: `--renderer ray|raster`, `--bounces N`, `--shadows on|off`, `--spp N`,
+`--fps-cap N`; default is ray. First real run on `handoff/meshes/hoodiezip_fr1_002_7d41d010.obj`
+300×300: `ray-trace: 9794 covered, 91214 rays + 8933 shadow rays, 9794 bounces, 37.7 ms` (ray image
+read back as the solid hoodie). Window keys: `T` tracer, `B` bounces, `H` shadows, `G` spp, `F` frame
+cap; redraws are paced by `ControlFlow::WaitUntil` against the monitor refresh rate (winit
+`refresh_rate_millihertz`) with a configurable cap, and the title reports renderer/ms/fps/cap.
+
+The workbench UI gained a **RENDERER** panel (tracer, bounces, samples, frame cap, shadows) backed by
+`POST /api/settings`, feeding `save_view.py --renderer/--bounces/--shadows/--spp/--fps-cap`.
+Playwright changed bounces to 2: summary `ray · b2 · sh · g1`, toast `Renderer settings applied —
+re-rendering`, preview re-rendered; screenshot `handoff/ui/workbench-render-settings.png` inspected.
+Refresh cap is coded but not yet measured against a live monitor (open gate).
