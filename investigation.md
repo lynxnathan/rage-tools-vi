@@ -14868,3 +14868,15 @@ Head UVs render with SixNG's `8edb5664da38c47e_hairunder_4b835730.png` (skin + s
 `handoff/meshes/pose-head-tex-view-0.png` / `-1.png` (900×900, 3,362 triangles). The face reads with
 lips, eye sockets, ear and scalp hair-underlayer; the seam boundary is the texture's natural scalp
 line, not a mesh tear. Pose gate closed for both hand and textured head.
+
+### Real browser UI test of the workbench (2026-12-16)
+
+Served the workbench on port 8784 and drove the page with Playwright + Chromium (not curl):
+clicked **Hair** → item list title `hair · ITEMS`, first card `Straight Classic`, inspector updated to
+`Straight Classic`; clicked **Bottom** → `bc6fec64` card, inspector showed 10 tint swatches, clicking
+swatch 4 produced toast `Writing tint palette…`; typing `jeans` in search narrowed to 18 cards.
+Screenshots read back: `handoff/ui/workbench-live.png` (landing) and
+`handoff/ui/workbench-live-click.png` (post-click, toast visible). Cleanup: overlay `textures.rpf`
+and temp palettes removed, server stopped, save still active kits `080c9f97 7ed8f429 dc09f658
+6539db49 4f4a1246` (colour click does not touch the save). Test saved as
+`tools/workbench_ui_test.py` (optional Playwright dependency).
