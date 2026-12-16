@@ -14860,3 +14860,11 @@ p99 1.356, max 1.9; **0 of 2,958 vertices past the box**; 49 bones turned >25°.
 `handoff/meshes/pose-head-view-0.png` / `-1.png` (900×900, all 3,362 triangles drawn): the head reads
 as a solid cranium/face/ear, the neck opening is the mesh's open bottom, and no torn seam crosses the
 head. Next picture gate: skin/tint the posed head and compare against SixNG's reference frame.
+
+### Textured posed head (2026-12-16)
+
+Head UVs render with SixNG's `8edb5664da38c47e_hairunder_4b835730.png` (skin + scalp underlayer):
+`rage-view /tmp/pose-p0-f0.obj --albedo head-albedo.raw --y-up --views 2` → 
+`handoff/meshes/pose-head-tex-view-0.png` / `-1.png` (900×900, 3,362 triangles). The face reads with
+lips, eye sockets, ear and scalp hair-underlayer; the seam boundary is the texture's natural scalp
+line, not a mesh tear. Pose gate closed for both hand and textured head.
