@@ -14900,3 +14900,13 @@ worn`, worn list gained the sweatshirt, `#render-status` returned to `Live previ
 20-second re-render; screenshot `handoff/ui/workbench-apply-live.png` read back (grey off-shoulder
 sweatshirt on the figure, worn row `TOP` updated). Save restored from `/tmp/saves-ui-apply` and
 server stopped.
+
+### Body-slider dump test and mmchar settled read (2026-12-16)
+
+Baseline `VICTORY_BENCH=rt` route settled at `count=37` with active kits `080c9f97 7ed8f429
+dc09f658 6539db49 4f4a1246`; after `save_dial --add-kit 0x2aa94b1d` the next route also settled at
+`count=37` (same 37 entries, only process memory addresses differ; no item id added at `+0xd0`), so the
+body-slider kit is still invisible to the dump. The `cs_vicki` model-swap run settled at `count=37`
+(Lucia), confirming the PlayerPed model swap is ignored; no native `CHANGE_PLAYER_PED` path is wired
+in the runner. Both tests restored the original save (`/tmp/saves-prejason`/`/tmp/saves-ui-apply`).
+The body-slider gate therefore needs a rendered-frame silhouette measurement, not the dump.
