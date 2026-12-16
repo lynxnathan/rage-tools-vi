@@ -395,7 +395,7 @@ fn main() {
                 texture: baked(chosen_texture, &tint_palette, tint_rows, &palette_dir),
                 normal: normal_map,
             };
-            let yaw = look.yaw.unwrap_or(0.6);
+            let yaw = look.yaw.unwrap_or(-0.6);
             let pitch = look.pitch.unwrap_or(0.22);
             let mut camera = frame(&corners, yaw, pitch, 0.62);
             camera.distance /= look.zoom.max(0.05);
@@ -534,6 +534,7 @@ fn main() {
             }
         };
         let mut parts: Vec<(Vec<Corner>, Paint, Option<rage_view::tint::Tint>)> = Vec::new();
+        let mut part_labels: Vec<String> = Vec::new();
         for (number, line) in listing.lines().enumerate() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -574,13 +575,16 @@ fn main() {
             let tint = tint_of(albedo.clone(), &palette.map(str::to_string), rows, &palette_dir);
             let texture = tint.as_ref().map(|t| t.baked()).or(albedo);
             parts.push((corners, Paint { tint: flat.unwrap_or([0.72, 0.72, 0.74]), texture, normal }, tint));
+            let label = fields.get(6).map(|v| v.trim()).filter(|v| !v.is_empty())
+                .map(str::to_string).unwrap_or_else(|| format!("part{}", parts.len() - 1));
+            part_labels.push(label);
         }
         if parts.is_empty() {
             eprintln!("rage-view: {path} lists no parts");
             std::process::exit(1);
         }
         let all: Vec<Corner> = parts.iter().flat_map(|(corners, _, _)| corners.iter().copied()).collect();
-        let yaw = look.yaw.unwrap_or(0.6);
+        let yaw = look.yaw.unwrap_or(-0.6);
         let pitch = look.pitch.unwrap_or(0.22);
         let mut camera = frame(&all, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);
@@ -597,7 +601,7 @@ fn main() {
         );
         let draw_parts: Vec<(Vec<Corner>, Paint)> = parts.iter().map(|(corners, paint, _)| (corners.clone(), paint.clone())).collect();
         if let Some(path) = &web_glb {
-            match rage_view::webglb::write_glb(path, &draw_parts) {
+            match rage_view::webglb::write_glb_labeled(path, &draw_parts, &part_labels) {
                 Ok(()) => println!("web-glb: {path}"),
                 Err(error) => eprintln!("rage-view: web-glb: {error}"),
             }
@@ -684,7 +688,7 @@ fn main() {
     let mut drawn = 0;
     let trace_scene = if raytrace { rage_view::trace::Scene::build(&vec![(corners.clone(), paint.clone())]) } else { None };
     for view in 0..views {
-        let yaw = look.yaw.unwrap_or(0.6 + view as f32 * std::f32::consts::TAU / views.max(1) as f32);
+        let yaw = look.yaw.unwrap_or(-0.6 + view as f32 * std::f32::consts::TAU / views.max(1) as f32);
         let pitch = look.pitch.unwrap_or(0.22);
         let mut camera = frame(&corners, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);
@@ -721,7 +725,7 @@ fn main() {
         }
     }
     if show_window {
-        let yaw = look.yaw.unwrap_or(0.6);
+        let yaw = look.yaw.unwrap_or(-0.6);
         let pitch = look.pitch.unwrap_or(0.22);
         let mut camera = frame(&corners, yaw, pitch, 0.62);
         camera.distance /= look.zoom.max(0.05);

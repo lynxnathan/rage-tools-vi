@@ -85,6 +85,12 @@ fn accessor(view: usize, component_type: u32, count: usize, kind: &str, min: Opt
 /// `parts` holds corners in the viewer's Z-up world (after `--y-up`); this converts them to glTF's
 /// Y-up by `(x, y, z) -> (x, z, -y)` (the inverse of the viewer's `y_up_to_z_up`).
 pub fn write_glb(path: &str, parts: &[(Vec<Corner>, Paint)]) -> Result<(), String> {
+    write_glb_labeled(path, parts, &[])
+}
+
+/// Like `write_glb`, with an optional label per part (e.g. `hair`) written as the glTF material
+/// name so web viewers can give it the right shading model.
+pub fn write_glb_labeled(path: &str, parts: &[(Vec<Corner>, Paint)], labels: &[String]) -> Result<(), String> {
     let mut bin = Bin::new();
     let mut accessors: Vec<String> = Vec::new();
     let mut meshes: Vec<String> = Vec::new();
@@ -161,8 +167,13 @@ pub fn write_glb(path: &str, parts: &[(Vec<Corner>, Paint)]) -> Result<(), Strin
         accessors.push(accessor(idx_view, 5125, indices.len(), "SCALAR", None, None));
 
         let base = if paint.texture.is_some() { [1.0f32, 1.0, 1.0] } else { paint.tint };
+        let label = labels.get(part_index).map(|s| s.trim()).filter(|s| !s.is_empty());
+        let material_name = match label {
+            Some(name) => json_escape(name),
+            None => format!("part{part_index}"),
+        };
         let mut material = format!(
-            "{{\"name\":\"part{part_index}\",\"doubleSided\":true,\"pbrMetallicRoughness\":{{\"metallicFactor\":0.0,\"roughnessFactor\":1.0,\"baseColorFactor\":[{},{},{},1.0]",
+            "{{\"name\":\"{material_name}\",\"doubleSided\":true,\"pbrMetallicRoughness\":{{\"metallicFactor\":0.0,\"roughnessFactor\":1.0,\"baseColorFactor\":[{},{},{},1.0]",
             f32_json(base[0]), f32_json(base[1]), f32_json(base[2])
         );
         if let Some(texture) = &paint.texture {

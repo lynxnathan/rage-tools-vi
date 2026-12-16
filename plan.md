@@ -614,3 +614,29 @@ the layer is where a mod is verified. Its checks stay in the journal for whoever
       `docs/assets/ui/workbench-rt.png`) and `/tmp/wb-rt-default.png`, `/tmp/wb-rt-fsr.png`.
 - [x] Tests: `tests/test_mod_tools.py` checks render settings include scale/upscaler, the
       `w(6, mat[t], …)` packing line, and vendored/credited FSR shaders.
+
+
+## Actual-game fidelity pass — hair swatches/strands, accumulation, front default (closed 2026-12-16)
+
+- [x] Compared the render against actual-game references found by websearch (Rockstar/creator-lab
+      Lucia shots, Viced.gg Straight Classic / Copper Brown salon screens, GTAFits item icons):
+      found neon-orange heuristic hair colour, 4 mm opaque hair ribbons hiding the face, 1-spp
+      bounce noise, over-bright skin, and a default back view.
+- [x] `tools/hair_colours.json`: 53 Lucia hair colours sampled from their game item swatches
+      (16 root→tip stops; Copper Brown `02851771` avg `[53,39,27]`, root `[28,24,18]` → tip
+      `[88,60,37]`); `save_view.hair_rgb` / `workbench.hair_rgb` use it; story dark `b9691420`
+      has a dark fallback. Credited in `CREDITS.md`.
+- [x] Hair geometry/UV: `hair_glb_to_obj` keeps normals and ribbon UVs; cache `*_fine_v2.obj`
+      built at **1.0 mm width, density 0.25, max 4000** (120k-tri scene, ~44k hair tris vs 10.5k);
+      swatch gradient 4×64 raw; scene 7th column `hair` → glTF material name via
+      `webglb::write_glb_labeled`; RT hair wrap diffuse + Kajiya-Kay sheen.
+- [x] RT accumulation: additive RGBA16F linear radiance (EXT_color_buffer_float +
+      EXT_float_blend, with non-float fallback), RESOLVE_FS ACES/gamma, 16 samples driven by idle
+      rAF; per-frame seed/jitter; shadow/bounce origins biased along geometric normal; lighting
+      sun `(1.45,1.34,1.16)`, ambient `(0.085,0.092,0.11)`.
+- [x] Default view front 3/4: viewer.js `theta = π/2 - 0.6`; `rage-view` default yaw −0.6.
+- [x] Gate: `tools/workbench_rt_test.py 8770` all checks true incl. `temporal_accumulation_converges`
+      (16/16 samples; ~2.1 s SwiftShader), 552² export 147.7 ms at 67% FSR, FSR ≠ linear, orbit
+      re-renders, no console errors; `tools/workbench_3d_test.py 8770` passes;
+      `tests/test_mod_tools.py` adds swatch/gradient/OBJ-UV/accumulation/front-default checks;
+      screenshot `handoff/ui/workbench-rt.png`.

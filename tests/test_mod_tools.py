@@ -21,9 +21,24 @@ def check(name, condition, detail=""):
 def main():
     # save_view: hair colour names, body-slider argument mapping, hair GLB -> OBJ
     import save_view
-    check("save_view hair_rgb jet black", save_view.hair_rgb("Jet Black") == [18, 16, 17])
-    check("save_view hair_rgb copper", save_view.hair_rgb("Copper Brown") == [188, 96, 54])
-    check("save_view hair_rgb light blonde", save_view.hair_rgb("Light Blonde") == [220, 190, 134])
+    check("save_view hair_rgb jet black (game swatch)", save_view.hair_rgb("Jet Black") == [17, 17, 17])
+    check("save_view hair_rgb copper brown (game swatch)", save_view.hair_rgb("Copper Brown") == [53, 39, 27])
+    check("save_view hair_rgb light blonde (game swatch)", save_view.hair_rgb("Light Blonde") == [72, 62, 45])
+    stops = save_view.hair_stops_for_id('02851771', 'Copper Brown')
+    check("save_view hair swatch has root->tip gradient",
+          len(stops) == 16 and sum(stops[0]) < sum(stops[-1]))
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = Path(tmp) / 'hair.raw'
+        save_view.gradient_raw(stops, str(raw))
+        b = raw.read_bytes()
+        w, h = struct.unpack_from('<II', b, 0)
+        top = list(b[8:11]); bot = list(b[8 + (h - 1) * w * 4: 8 + (h - 1) * w * 4 + 3])
+        check("save_view gradient_raw 4x64 root dark tip light",
+              (w, h) == (4, 64) and len(b) == 8 + w * h * 4 and top == stops[0] and bot == stops[-1],
+              f"{(w, h)} {top} {bot}")
+    check("save_view hair colour table covers Lucia's 53 colours",
+          len(save_view.hair_colours()) == 53
+          and all(len(v.get('stops', [])) == 16 for v in save_view.hair_colours().values()))
     with tempfile.TemporaryDirectory() as tmp:
         engine = Path(tmp) / 'save-garage' / 'engine'
         engine.mkdir(parents=True)
@@ -40,22 +55,32 @@ def main():
             save_view.TOOLS = old
         check("save_view body_shape_arg maps sliders", arg == 'gcbutt=1,gcweightback=0.5', arg)
 
-    # synthetic GLB: one triangle -> OBJ with v/f lines
+    # synthetic hair GLB: one triangle with normal + UV -> OBJ keeps v/vt/vn and face indices
     with tempfile.TemporaryDirectory() as tmp:
         doc = {
             'asset': {'version': '2.0'},
-            'buffers': [{'byteLength': 42}],
-            'bufferViews': [{'buffer': 0, 'byteOffset': 0, 'byteLength': 36},
-                            {'buffer': 0, 'byteOffset': 36, 'byteLength': 6}],
+            'buffers': [{'byteLength': 104}],
+            'bufferViews': [
+                {'buffer': 0, 'byteOffset': 0, 'byteLength': 36},
+                {'buffer': 0, 'byteOffset': 36, 'byteLength': 24},
+                {'buffer': 0, 'byteOffset': 60, 'byteLength': 36},
+                {'buffer': 0, 'byteOffset': 96, 'byteLength': 6},
+            ],
             'accessors': [
                 {'bufferView': 0, 'componentType': 5126, 'count': 3, 'type': 'VEC3'},
-                {'bufferView': 1, 'componentType': 5123, 'count': 3, 'type': 'SCALAR'},
+                {'bufferView': 1, 'componentType': 5126, 'count': 3, 'type': 'VEC2'},
+                {'bufferView': 2, 'componentType': 5126, 'count': 3, 'type': 'VEC3'},
+                {'bufferView': 3, 'componentType': 5123, 'count': 3, 'type': 'SCALAR'},
             ],
-            'meshes': [{'name': 'hair_x', 'primitives': [{'attributes': {'POSITION': 0}, 'indices': 1}]}],
+            'meshes': [{'name': 'hair_x', 'primitives': [{'attributes': {'POSITION': 0, 'TEXCOORD_0': 1, 'NORMAL': 2},
+                                                         'indices': 3}]}],
         }
         jb = json.dumps(doc).encode()
         jb += b' ' * ((4 - len(jb) % 4) % 4)
-        bb = struct.pack('<9f', 0, 0, 0, 1, 0, 0, 0, 1, 0) + struct.pack('<3H', 0, 1, 2)
+        bb = (struct.pack('<9f', 0, 0, 0, 1, 0, 0, 0, 1, 0)
+              + struct.pack('<6f', 0, 0, 1, 0, 0, 1)
+              + struct.pack('<9f', 0, 0, 1, 0, 0, 1, 0, 0, 1)
+              + struct.pack('<3H', 0, 1, 2))
         bb += b'\0' * ((4 - len(bb) % 4) % 4)
         glb = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(jb) + 8 + len(bb))
         glb += struct.pack('<II', len(jb), 0x4E4F534A) + jb
@@ -64,9 +89,12 @@ def main():
         gpath.write_bytes(glb)
         opath = Path(tmp) / 'hair.obj'
         ok = save_view.hair_glb_to_obj(str(gpath), str(opath))
-        text = opath.read_text() if opath.exists() else ''
-        lines = text.splitlines()
-        check("save_view hair GLB -> OBJ", ok and sum(l.startswith('v ') for l in lines) == 3 and sum(l.startswith('f ') for l in lines) == 1, text[:80])
+        lines = opath.read_text().splitlines() if opath.exists() else []
+        check("save_view hair GLB -> OBJ keeps v/vt/vn/uv",
+              ok and sum(l.startswith('v ') for l in lines) == 3
+              and sum(l.startswith('vt ') for l in lines) == 3
+              and sum(l.startswith('vn ') for l in lines) == 3
+              and any(l.startswith('f 1/1/1 2/2/2 3/3/3') for l in lines), '\n'.join(lines[:6]))
 
     # palette_patch: swizzle4 roundtrip
     import palette_patch
@@ -140,12 +168,18 @@ def main():
     # workbench hair colour helper + slots include body
     import workbench
     check("workbench hair_rgb matches", workbench.hair_rgb("Copper Brown") == save_view.hair_rgb("Copper Brown"))
+    check("renderers open on the front 3/4 view",
+          'theta: Math.PI / 2 - 0.6' in (ROOT / 'tools/viewer.js').read_text()
+          and 'look.yaw.unwrap_or(-0.6)' in (ROOT / 'apps/rage-view/src/main.rs').read_text())
     check("workbench slots include body", "body" in workbench.SLOTS)
     check("workbench render settings include FSR scale/upscaler",
           workbench.render_settings.get('render_scale') == 0.67
           and workbench.render_settings.get('upscaler') == 'fsr')
     rt_src = (ROOT / 'tools/rtviewer.js').read_text()
     check("rtviewer packs BVH-reordered triangle materials", "w(6, mat[t], tx, ty, tz)" in rt_src)
+    check("rtviewer accumulates linear radiance and shades hair strands",
+          'RESOLVE_FS' in rt_src and 'MAX_SAMPLES = 16' in rt_src and 'hair > 0.5' in rt_src)
+    check("rtviewer marks hair material from glTF name", "/^hair$/i.test(m.name" in rt_src)
     check("FSR shaders vendored and credited",
           all((ROOT / 'tools/vendor/fsr' / f).is_file() for f in ('easu.frag', 'rcas.frag', 'LICENSE.txt'))
           and 'easu-rcas-shader' in (ROOT / 'CREDITS.md').read_text())

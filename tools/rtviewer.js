@@ -40,6 +40,7 @@ uniform float uAspect;
 uniform vec4 uMatA[32];
 uniform vec4 uMatB[32];
 uniform int uMatCount;
+uniform int uSeed;
 out vec4 outColor;
 
 const float PI = 3.141592653589793;
@@ -162,7 +163,7 @@ bool occluded(vec3 ro, vec3 rd, float maxT) {
   return false;
 }
 
-void shadePoint(int tri, float u, float v, vec3 rd, float t, out vec3 albedo, out vec3 N, out vec2 uv, out int mat) {
+void shadePoint(int tri, float u, float v, vec3 rd, float t, out vec3 albedo, out vec3 N, out vec2 uv, out int mat, out vec3 Ng, out vec3 hairT) {
   vec4 t0 = triFetch(tri, 0);
   vec4 t1 = triFetch(tri, 1);
   vec4 t2 = triFetch(tri, 2);
@@ -182,6 +183,8 @@ void shadePoint(int tri, float u, float v, vec3 rd, float t, out vec3 albedo, ou
   if (dot(ng, ng) < 1e-12) ng = vec3(0.0, 1.0, 0.0);
   ng = normalize(ng);
   if (dot(ng, rd) > 0.0) ng = -ng;
+  Ng = ng;
+  hairT = normalize(t7.xyz);
   float fp = max(t, 0.01) * 2.0 * uTanHalfFov / float(uInternalH);
   float lod = clamp(log2(max(fp / 0.0010, 1.0)), 0.0, 7.0);
   int mi = clamp(mat, 0, uMatCount - 1);
@@ -213,7 +216,8 @@ void main() {
   int spp = max(uSamples, 1);
   for (int sy = 0; sy < spp; sy++) {
     for (int sx = 0; sx < spp; sx++) {
-      rngState = uint(gl_FragCoord.x) * 73856093u ^ uint(gl_FragCoord.y) * 19349663u ^ uint(sy * 7 + sx * 13 + 1) * 83492791u;
+      rngState = uint(gl_FragCoord.x) * 73856093u ^ uint(gl_FragCoord.y) * 19349663u
+               ^ uint(sy * 7 + sx * 13 + 1) * 83492791u ^ uint(uSeed + 1) * 2654435761u;
       float jx = (float(sx) + rnd()) / float(spp);
       float jy = (float(sy) + rnd()) / float(spp);
       float fx = gl_FragCoord.x - 0.5 + jx;
@@ -232,22 +236,42 @@ void main() {
           break;
         }
         vec3 pos = ro + rd * t;
-        vec3 albedo, N;
+        vec3 albedo, N, Ng, hairT;
         vec2 uv;
         int mat;
-        shadePoint(tri, u, v, rd, t, albedo, N, uv, mat);
+        shadePoint(tri, u, v, rd, t, albedo, N, uv, mat, Ng, hairT);
         const vec3 sunDir = normalize(vec3(0.38, 0.86, -0.34));
-        vec3 sunCol = vec3(2.35, 2.24, 2.08);
-        vec3 ambCol = vec3(0.17, 0.20, 0.27);
+        vec3 sunCol = vec3(1.45, 1.34, 1.16);
+        vec3 ambCol = vec3(0.085, 0.092, 0.11);
+        float hair = uMatB[mat].z;
         float ndl = max(dot(N, sunDir), 0.0);
         float vis = 1.0;
+        vec3 shadowOrigin = pos + Ng * 0.003 + N * 0.001;
         if (uShadows == 1 && ndl > 0.0) {
-          if (occluded(pos + N * 0.0015, sunDir, 100.0)) vis = 0.0;
+          if (occluded(shadowOrigin, sunDir, 100.0)) vis = 0.0;
         }
-        vec3 H = normalize(sunDir - rd);
-        float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.05;
-        rad += tp * (albedo * sunCol * ndl * vis + sunCol * spec * vis);
-        if (depth == 0) rad += tp * albedo * ambCol * (0.55 + 0.45 * N.y);
+        if (hair > 0.5) {
+          // Hair: wrapped diffuse + Kajiya-Kay style anisotropic sheen along the strand tangent
+          // (the ribbon's bitangent runs root -> tip), plus a warm secondary highlight.
+          float wrap = clamp((dot(N, sunDir) + 0.45) / 1.45, 0.0, 1.0);
+          vec3 T = normalize(hairT - N * dot(hairT, N) + vec3(1e-6));
+          vec3 H = normalize(sunDir - rd);
+          float th = dot(T, H);
+          float sinTH = sqrt(max(1.0 - th * th, 0.0));
+          float spec = pow(sinTH, 140.0) * 0.075;
+          vec3 T2 = normalize(T + N * 0.12);
+          float th2 = dot(T2, H);
+          float sin2 = sqrt(max(1.0 - th2 * th2, 0.0));
+          spec += pow(sin2, 70.0) * 0.04;
+          rad += tp * (albedo * sunCol * (wrap * 0.78 + 0.06) * vis
+                       + sunCol * spec * vec3(1.0, 0.80, 0.58) * vis);
+          if (depth == 0) rad += tp * albedo * ambCol * 0.85;
+        } else {
+          vec3 H = normalize(sunDir - rd);
+          float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.05;
+          rad += tp * (albedo * sunCol * ndl * vis + sunCol * spec * vis);
+          if (depth == 0) rad += tp * albedo * ambCol * (0.55 + 0.45 * N.y);
+        }
         if (depth >= uMaxBounces) break;
         vec3 up = abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
         vec3 tt = normalize(cross(up, N));
@@ -257,17 +281,28 @@ void main() {
         float rr = sqrt(r4);
         vec3 nd = normalize(tt * (rr * cos(phi)) + bb * (rr * sin(phi)) + N * sqrt(max(0.0, 1.0 - r4)));
         tp *= albedo;
-        ro = pos + N * 0.0015;
+        ro = pos + Ng * 0.003 + N * 0.002;
         rd = nd;
       }
       accum += rad;
     }
   }
-  vec3 color = accum / float(spp * spp);
+  // Linear radiance; tone mapping happens in RESOLVE_FS after temporal accumulation.
+  outColor = vec4(accum / float(spp * spp), 1.0);
+}`;
+
+const RESOLVE_FS = `#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D uAcc;
+uniform float uInvCount;
+out vec4 fragColor;
+void main() {
+  vec3 color = texture(uAcc, uv).rgb * uInvCount;
   color *= 0.90;
   color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
   color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
-  outColor = vec4(color, 1.0);
+  fragColor = vec4(color, 1.0);
 }`;
 
 const LINEAR_FS = `#version 300 es
@@ -361,9 +396,13 @@ export function createRayTracer(canvas) {
   let easuProg = null, easuU = null;
   let rcasProg = null, rcasU = null;
   let linearProg = null, linearU = null;
+  let resolveProg = null, resolveU = null;
   let vao = null;
   let ready = false;
   let pendingLoad = null;
+  const MAX_SAMPLES = 16;
+  const canAccumulate = !!(gl.getExtension('EXT_color_buffer_float') && gl.getExtension('EXT_float_blend'));
+  let accTarget = null, accCount = 0, accSeed = 0, accKey = '';
 
   let triTex = null, nodeTex = null, imgTex = null;
   let triW = 1, nodeW = 1, rootIndex = 0;
@@ -396,10 +435,28 @@ export function createRayTracer(canvas) {
   }
   let rtTarget = null, upTarget = null;
 
+  function makeFloatTarget(w, h) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (canAccumulate) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) throw new Error('float framebuffer incomplete');
+    return { fbo, tex, w, h };
+  }
+
   async function initPrograms() {
     rayProg = program(gl, RAY_FS, 'ray');
     rayU = uniforms(gl, rayProg, ['uTri', 'uNodes', 'uImg', 'uTriW', 'uNodeW', 'uRoot', 'uInternalW', 'uInternalH',
-      'uSamples', 'uMaxBounces', 'uShadows', 'uCamPos', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMatA', 'uMatB', 'uMatCount']);
+      'uSamples', 'uMaxBounces', 'uShadows', 'uCamPos', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMatA', 'uMatB', 'uMatCount', 'uSeed']);
     const shaders = await Promise.all([
       fetch('/vendor/fsr/easu.frag').then(r => r.text()),
       fetch('/vendor/fsr/rcas.frag').then(r => r.text()),
@@ -410,6 +467,8 @@ export function createRayTracer(canvas) {
     rcasU = uniforms(gl, rcasProg, ['colorTexture', 'sharpness', 'inputViewport', 'inputResolution', 'outputResolution']);
     linearProg = program(gl, LINEAR_FS, 'linear');
     linearU = uniforms(gl, linearProg, ['colorTexture', 'uOutputIsCanvas']);
+    resolveProg = program(gl, RESOLVE_FS, 'resolve');
+    resolveU = uniforms(gl, resolveProg, ['uAcc', 'uInvCount']);
     vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
   }
@@ -502,7 +561,8 @@ export function createRayTracer(canvas) {
       matA[i * 4 + 1] = nrm === undefined ? -1 : nrm;
       matA[i * 4 + 2] = fac[0]; matA[i * 4 + 3] = fac[1];
       matB[i * 4] = fac[2]; matB[i * 4 + 1] = fac[3] === undefined ? 1 : fac[3];
-      matB[i * 4 + 2] = 0.8; matB[i * 4 + 3] = 0.0;
+      matB[i * 4 + 2] = /^hair$/i.test(m.name || '') ? 1.0 : 0.0;
+      matB[i * 4 + 3] = 0.0;
     }
     let triCount = 0;
     for (const mesh of gltf.meshes || []) for (const prim of mesh.primitives || []) {
@@ -663,9 +723,32 @@ export function createRayTracer(canvas) {
       if (rtTarget) { gl.deleteFramebuffer(rtTarget.fbo); gl.deleteTexture(rtTarget.tex); }
       rtTarget = makeTarget(iw, ih);
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, rtTarget.fbo);
+    if (!accTarget || accTarget.w !== iw || accTarget.h !== ih) {
+      if (accTarget) { gl.deleteFramebuffer(accTarget.fbo); gl.deleteTexture(accTarget.tex); }
+      accTarget = makeFloatTarget(iw, ih);
+      accCount = 0; accSeed = 0; accKey = '';
+    }
+    const c = camera;
+    const key = [c.eye.join(','), c.fwd.join(','), c.right.join(','), c.up.join(','), c.fov, outW, outH,
+                 settings.bounces, settings.spp, settings.shadows ? 1 : 0, settings.scale].join('|');
+    if (key !== accKey) {
+      accKey = key; accCount = 0; accSeed = 0;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, accTarget.fbo);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, accTarget.fbo);
     gl.viewport(0, 0, iw, ih);
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    if (canAccumulate) {
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE);
+    } else {
+      gl.disable(gl.BLEND);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
     gl.useProgram(rayProg);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, triTex); gl.uniform1i(rayU.uTri, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nodeTex); gl.uniform1i(rayU.uNodes, 1);
@@ -678,7 +761,7 @@ export function createRayTracer(canvas) {
     gl.uniform1i(rayU.uSamples, settings.spp);
     gl.uniform1i(rayU.uMaxBounces, settings.bounces);
     gl.uniform1i(rayU.uShadows, settings.shadows ? 1 : 0);
-    const c = camera;
+    gl.uniform1i(rayU.uSeed, accSeed);
     gl.uniform3fv(rayU.uCamPos, c.eye);
     gl.uniform3fv(rayU.uCamFwd, c.fwd);
     gl.uniform3fv(rayU.uCamRight, c.right);
@@ -688,6 +771,22 @@ export function createRayTracer(canvas) {
     gl.uniform4fv(rayU.uMatA, matA);
     gl.uniform4fv(rayU.uMatB, matB);
     gl.uniform1i(rayU.uMatCount, matCount);
+    drawFullscreen();
+    gl.disable(gl.BLEND);
+    if (canAccumulate) {
+      accCount += settings.spp * settings.spp;
+      accSeed += 1;
+    } else {
+      accCount = settings.spp * settings.spp;
+    }
+
+    // Resolve accumulated linear radiance into the LDR internal target (ACES + gamma).
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rtTarget.fbo);
+    gl.viewport(0, 0, iw, ih);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(resolveProg);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, accTarget.tex); gl.uniform1i(resolveU.uAcc, 0);
+    gl.uniform1f(resolveU.uInvCount, 1.0 / Math.max(1, accCount));
     drawFullscreen();
 
     // Upscale to the visible canvas: linear or FSR EASU + RCAS from the internal target.
@@ -728,5 +827,7 @@ export function createRayTracer(canvas) {
     return canvas.toDataURL('image/png');
   }
 
-  return { setScene, setSettings, render, exportPNG, isReady: () => ready, gl };
+  return { setScene, setSettings, render, exportPNG, isReady: () => ready,
+           samples: () => accCount, maxSamples: MAX_SAMPLES, needsMore: () => ready && accCount < MAX_SAMPLES,
+           canAccumulate, gl };
 }

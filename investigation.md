@@ -15426,3 +15426,39 @@ Render scale 67%, Upscaler FSR 1 EASU+RCAS. The existing 3D mouse test
 double-click reset). FSR shaders credited in `CREDITS.md` and `tools/vendor/fsr/README.md`;
 `tests/test_mod_tools.py` adds checks for the scale/upscaler settings, the `mat[t]` packing line and
 the vendored/credited FSR files.
+
+
+### Match the actual game's look: hair swatches/strands, clean RT, front default (2026-12-16)
+
+After the first RT pass the preview was technically textured but did not look like the game:
+- websearch reference (Rockstar/creator-lab Lucia screenshots; Viced.gg salon screenshots for **Straight
+  Classic** and **Copper Brown**; GTAFits hair-colour item icons keyed by item hash) showed Lucia's
+  hair as fine dark/copper-brown strands, not the preview's neon orange, opaque 4 mm ribbons covering
+  the face. `save_view.hair_rgb` was a coarse name heuristic (`Copper Brown` → `[188, 96, 54]`); the
+  game item `02851771` (Copper Brown) swatch averages **`[53, 39, 27]`** with a root→tip gradient
+  `[28,24,18]` → `[88,60,37]`. All 53 Lucia hair colours are now sampled in `tools/hair_colours.json`.
+- SixNG's hair GLB carries 12-vertex ribbons with normals and UVs (u across, v root 0→tip 1), but
+  `hair_glb_to_obj` kept only positions and `save_view` drew 4 mm ribbons at density 0.05/max 1500.
+  Now the cache (`*_fine_v2.obj`) is built with **1.0 mm** ribbons, density **0.25**, max **4000**
+  per piece and preserves normals/UVs; the swatch gradient is a 4×64 raw texture; the scene's 7th
+  column labels the material `hair` (through `webglb` material names), so RT uses wrapped diffuse +
+  Kajiya-Kay anisotropic sheen. Scene grew from 76k to 120k triangles (GLB 88 MB); native trace
+  1.0 s at 1100².
+- RT's 1-spp cosine-hemisphere bounce was pure Monte-Carlo noise (skin/clothes speckled even with
+  shadows off; bounces=0 was clean). Added **16-sample progressive temporal accumulation** in
+  `rtviewer.js`: RGBA16F additive linear radiance, resolve pass (ACES + gamma), per-frame seed and
+  jitter; the viewer keeps rendering idle frames until `rtSamples == rtMaxSamples` (16), and
+  `workbench_rt_test.py` waits for convergence and asserts it. `Export PNG` returns the current
+  resolved frame. Shadow/bounce origins now offset along the geometric normal (3 mm + 2 mm along
+  the mapped normal) to avoid acne; lighting was lowered/tuned (sun `1.45,1.34,1.16`, ambient
+  `0.085,0.092,0.11`) so skin reads at the texture's actual tan (arm mean ≈ `(147,114,93)`, albedo
+  mean ≈ `(145,111,93)`) rather than pale/overexposed.
+- The default camera showed the character's **back** (web θ = π/2 + 0.6, native yaw +0.6) while the
+  game reference is front-facing. Both now open at front 3/4 (web θ = π/2 − 0.6, native yaw −0.6),
+  so the face, hair frame and front of the outfit are visible first.
+- Gate on port 8770 (`tools/workbench_rt_test.py`): all checks true — RT ready 7.5 s, accumulation
+  16/16 converged (~2.1 s SwiftShader), 552² export 147.7 ms default, FSR/linear differ, orbit
+  re-renders, no console errors; `tools/workbench_3d_test.py` still passes. `tests/test_mod_tools.py`
+  now checks game swatch RGBs, 16-stop gradients (root darker than tip), gradient_raw 4×64, hair
+  GLB→OBJ keeping v/vt/vn, accumulation/hair shader markers and front default in both viewers.
+  Screenshot updated: `handoff/ui/workbench-rt.png` (`docs/assets/ui/workbench-rt.png`).

@@ -44,7 +44,7 @@ export function createViewer(canvas, opts = {}) {
 
   // View in glTF Y-up spherical coordinates around target: camera at
   // target + radius * (sin(phi) sin(theta), cos(phi), sin(phi) cos(theta)).
-  const cur = { target: new THREE.Vector3(0, 1, 0), theta: Math.PI / 2 + 0.6, phi: Math.PI / 2 - 0.22, radius: 3.0 };
+  const cur = { target: new THREE.Vector3(0, 1, 0), theta: Math.PI / 2 - 0.6, phi: Math.PI / 2 - 0.22, radius: 3.0 };
   let home = { target: cur.target.clone(), theta: cur.theta, phi: cur.phi, radius: cur.radius };
   let minRadius = 0.2;
   let maxRadius = 40;
@@ -81,7 +81,7 @@ export function createViewer(canvas, opts = {}) {
     const radius = Math.max(diagonal * 0.5 / Math.tan(fov * 0.5), 0.35) * 1.12;
     home = {
       target: center,
-      theta: Math.PI / 2 + 0.6,
+      theta: Math.PI / 2 - 0.6,
       phi: Math.PI / 2 - 0.22,
       radius,
     };
@@ -316,15 +316,19 @@ export function createViewer(canvas, opts = {}) {
     return true;
   }
 
+  function renderRayFrame() {
+    applyCamera();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const outW = Math.max(2, Math.round((canvas.clientWidth || canvas.parentElement?.clientWidth || 512) * dpr));
+    const outH = Math.max(2, Math.round((canvas.clientHeight || canvas.parentElement?.clientHeight || 512) * dpr));
+    rt.render(rtCamera(), outW, outH);
+  }
+
   function exportPNG() {
     const useRay = renderMode === 'ray' && rt && rtReady && !rtFailed;
     let source = canvas;
     if (useRay) {
-      applyCamera();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const outW = Math.max(2, Math.round((canvas.clientWidth || canvas.parentElement?.clientWidth || 512) * dpr));
-      const outH = Math.max(2, Math.round((canvas.clientHeight || canvas.parentElement?.clientHeight || 512) * dpr));
-      rt.render(rtCamera(), outW, outH);
+      renderRayFrame();
       source = rtCanvas;
     } else if (model) {
       applyCamera();
@@ -343,7 +347,9 @@ export function createViewer(canvas, opts = {}) {
   function state() {
     return { loaded, theta: cur.theta, phi: cur.phi, radius: cur.radius,
              target: [cur.target.x, cur.target.y, cur.target.z], zoom: zoomPercent(),
-             mode: renderMode, rtReady, rtFailed, rt: { ...rtOpts } };
+             mode: renderMode, rtReady, rtFailed, rtSamples: rt ? rt.samples() : 0,
+             rtMaxSamples: rt ? rt.maxSamples : 0, rtCanAccumulate: rt ? !!rt.canAccumulate : false,
+             rt: { ...rtOpts } };
   }
 
   function rtCamera() {
@@ -407,11 +413,8 @@ export function createViewer(canvas, opts = {}) {
       applyCamera();
       const useRay = renderMode === 'ray' && rt && rtReady && !rtFailed;
       if (useRay) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const outW = Math.max(2, Math.round((canvas.clientWidth || canvas.parentElement?.clientWidth || 512) * dpr));
-        const outH = Math.max(2, Math.round((canvas.clientHeight || canvas.parentElement?.clientHeight || 512) * dpr));
         try {
-          rt.render(rtCamera(), outW, outH);
+          renderRayFrame();
         } catch (e) {
           console.error('ray tracer render failed', e);
           rtFailed = true;
@@ -422,6 +425,15 @@ export function createViewer(canvas, opts = {}) {
         renderer.render(scene, camera);
       }
       needsRender = false;
+    } else if (renderMode === 'ray' && rt && rtReady && !rtFailed && rt.needsMore()) {
+      // Progressive accumulation while the camera is still (noise and fine hair alias converge).
+      try {
+        renderRayFrame();
+      } catch (e) {
+        console.error('ray tracer accumulation failed', e);
+        rtFailed = true;
+        updateCanvasVisibility();
+      }
     }
     requestAnimationFrame(frame);
   }

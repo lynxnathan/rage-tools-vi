@@ -157,10 +157,21 @@ Three.js raster pass; **Ray traced** is the workbench default. JavaScript parses
 CPU BVH (skyline median split, leaf size 4) packed into RGBA32F textures, uploads the embedded albedo
 and normal PNG images to a 1024² RGBA8 texture array with mips, and draws fullscreen triangles. The
 fragment shader traces primary rays, shadow rays and cosine-weighted bounces (0–3 bounces, 1 or 2×2
-samples, shadows on/off) with tangent-space normal maps, Lambert + Blinn lighting and ACES/gamma
-output. It renders at an internal **render scale** and upscales to the canvas with **FSR 1 EASU +
-RCAS** (`tools/vendor/fsr/`, adapted to GLSL ES 3.00 from lebenwielarry/easu-rcas-shader, MIT / AMD
-FidelityFX FSR 1.0, MIT; credited in `CREDITS.md`) or a plain bilinear filter.
+samples, shadows on/off) with tangent-space normal maps, hair strand sheen, Lambert + Blinn lighting,
+linear radiance accumulated over **16 temporal samples** in an RGBA16F target while the camera is
+still, then resolved with ACES/gamma (same progressive idea as SixNG's accumulator). It renders at an
+internal **render scale** and upscales to the canvas with **FSR 1 EASU + RCAS** (`tools/vendor/fsr/`,
+adapted to GLSL ES 3.00 from lebenwielarry/easu-rcas-shader, MIT / AMD FidelityFX FSR 1.0, MIT;
+credited in `CREDITS.md`) or a plain bilinear filter.
+
+Hair is drawn from fine Skinned ribbon strands (1.0 mm, density 0.25, max 4000 per piece) with
+SixNG's normals and ribbon UVs (root 0 → tip 1), coloured by a vertical gradient sampled from the
+game's own hair-colour item swatch (`tools/hair_colours.json`, 53 Lucia colours, 16 stops; e.g.
+Copper Brown `02851771` averages `[53,39,27]`, root `[28,24,18]` → tip `[88,60,37]`; GTAFits item
+icons sampled, credited in `CREDITS.md`) and shaded with wrapped diffuse + Kajiya-Kay anisotropic
+sheen. The workbench and native viewer open on a **front 3/4 view** (theta π/2 − 0.6 in the web
+viewer, yaw −0.6 in `rage-view`), and the scene's 7th column labels the hair material so the web
+loader can mark it for that shading.
 
 Renderer panel controls: **Renderer** (`Ray traced` / `Raster`), **Bounces** (0–3), **Samples**
 (1, 2×2), **Shadows**, **Render scale** (50%, 67% default, 75%, 100%) and **Upscaler** (FSR 1
@@ -172,11 +183,12 @@ fallback while the GLB/tracer loads. Orbit, pan, zoom and double-click reset wor
 camera is re-read for each traced frame.
 
 `tools/workbench_rt_test.py [port]` is the Playwright check (headless Chromium SwiftShader on this
-machine): it waits for RT readiness, verifies the renderer panel options, exports a 552² PNG, toggles
-raster/ray, orbits and confirms the traced image changes, switches scale/upscaler and confirms linear
-and FSR outputs differ, and reports console errors. Measured 2026-12-16: GLB ready 5.19 s, RT ready
-7.32 s, default 552² export **151.7 ms** at 67% FSR, **42.8 ms linear / 55.9 ms FSR** at 50%
-(SwiftShader, not the RX 7900 XT). Screenshot: `handoff/ui/workbench-rt.png`.
+machine): it waits for RT readiness and temporal convergence (`rtSamples == rtMaxSamples == 16`),
+verifies the renderer panel options, exports a 552² PNG, toggles raster/ray, orbits and confirms the
+traced image changes, switches scale/upscaler and confirms linear and FSR outputs differ, and reports
+console errors. Measured 2026-12-16: GLB ready 4.9 s, RT ready 7.5 s, convergence ~2.1 s, default
+552² export **147.7 ms** at 67% FSR (SwiftShader, not the RX 7900 XT). Screenshot:
+`handoff/ui/workbench-rt.png` (front 3/4 default, brown strand hair, clean accumulated frame).
 
 ![Ray-traced preview](assets/ui/workbench-rt.png)
 

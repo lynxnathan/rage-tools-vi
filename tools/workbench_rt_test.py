@@ -37,7 +37,14 @@ with sync_playwright() as p:
             break
         page.wait_for_timeout(200)
     st0 = page.evaluate("window.__viewer.state()")
-    page.wait_for_timeout(300)
+    tconv = time.time()
+    while time.time() - tconv < 20:
+        stc = page.evaluate("window.__viewer.state()")
+        if stc.get('rtSamples', 0) >= stc.get('rtMaxSamples', 0) and stc.get('rtSamples', 0) > 0:
+            break
+        page.wait_for_timeout(200)
+    st0 = page.evaluate("window.__viewer.state()")
+    page.wait_for_timeout(150)
     page.screenshot(path='/tmp/wb-rt-default.png')
     options = page.evaluate("""() => ({
         scale: [...document.querySelectorAll('#set-scale option')].map(o => o.value),
@@ -73,7 +80,13 @@ with sync_playwright() as p:
     png_linear, ms_linear = export()
     st_linear = page.evaluate("window.__viewer.state()")
     page.evaluate("window.__viewer.setRaySettings({render_scale: 0.5, upscaler: 'fsr'})")
-    page.wait_for_timeout(200)
+    tfsr = time.time()
+    while time.time() - tfsr < 20:
+        stc = page.evaluate("window.__viewer.state()")
+        if stc.get('rtSamples', 0) >= stc.get('rtMaxSamples', 0) and stc.get('rtSamples', 0) > 0:
+            break
+        page.wait_for_timeout(200)
+    page.wait_for_timeout(150)
     png_fsr, ms_fsr = export()
     st_fsr = page.evaluate("window.__viewer.state()")
     page.screenshot(path='/tmp/wb-rt-fsr.png')
@@ -81,6 +94,8 @@ with sync_playwright() as p:
     w, h = png_dims(png_default)
     checks = {
         'rt_initialises': bool(st0.get('rtReady')) and not st0.get('rtFailed'),
+        'temporal_accumulation_converges': st0.get('rtCanAccumulate') is True
+            and st0.get('rtMaxSamples') == 16 and st0.get('rtSamples') == 16,
         'starts_in_ray_mode': st0.get('mode') == 'ray',
         'ui_has_scale_and_upscaler': options['scale'] == ['0.5', '0.67', '0.75', '1']
             and options['upscaler'] == ['fsr', 'linear'],

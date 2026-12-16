@@ -83,16 +83,40 @@ def body_shape_arg(kits):
             picked[ctrl] = value
     return ','.join(f'{k}={v:g}' for k, v in picked.items())
 
+HAIR_COLOURS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hair_colours.json')
+_HAIR_COLOURS = None
+
+def hair_colours():
+    global _HAIR_COLOURS
+    if _HAIR_COLOURS is None:
+        try:
+            _HAIR_COLOURS = json.load(open(HAIR_COLOURS_PATH)).get('items', {})
+        except Exception:
+            _HAIR_COLOURS = {}
+    return _HAIR_COLOURS
+
 def hair_rgb(name):
+    # Prefer the game's own hair-colour swatches (tools/hair_colours.json, keyed by item id) for
+    # the named swatch; fall back to a coarse hue class for names not in the Lucia list.
     n = (name or '').lower()
+    for v in hair_colours().values():
+        if (v.get('name') or '').lower() == n:
+            return list(v['rgb'])
     if 'black' in n: return [18, 16, 17]
     if 'pink' in n or 'rose' in n: return [214, 132, 148]
     if 'lilac' in n or 'blue' in n: return [164, 146, 210]
-    if 'copper' in n or 'orange' in n or 'red' in n: return [188, 96, 54]
-    if 'blonde' in n or 'platinum' in n or 'bleach' in n: return [220, 190, 134]
-    if 'ash' in n: return [154, 150, 140]
-    if 'brown' in n: return [110, 72, 46]
-    return [96, 62, 40]
+    if 'copper' in n or 'orange' in n or 'red' in n: return [100, 67, 44]
+    if 'blonde' in n or 'platinum' in n or 'bleach' in n: return [138, 120, 105]
+    if 'ash' in n: return [100, 95, 88]
+    if 'brown' in n: return [53, 39, 27]
+    return [78, 62, 48]
+
+def hair_stops_for_id(item_id, name=''):
+    item = hair_colours().get(item_id)
+    if item and item.get('stops'):
+        return item['stops']
+    rgb = hair_rgb(name)
+    return [rgb[:], rgb[:]]
 
 def hair_colour_from_kits(kits):
     try:
@@ -108,7 +132,23 @@ def hair_colour_from_kits(kits):
         pass
     return hair_rgb('')
 
+def hair_stops_from_kits(kits):
+    try:
+        engine = os.path.join(TOOLS, 'save-garage', 'engine')
+        if engine not in sys.path:
+            sys.path.insert(0, engine)
+        import barber
+        offer = {o['id']: o['name'] for o in barber.OFFER['lucia'].get('colour', [])}
+        for k in kits:
+            if k in offer:
+                return hair_stops_for_id(k, offer[k])
+    except Exception:
+        pass
+    return hair_stops_for_id('', '')
+
 def hair_glb_to_obj(glb_path, out_obj):
+    """Convert a SixNG strand-hair GLB to OBJ keeping positions, normals and the ribbon UVs
+    (u across the ribbon, v root 0 -> tip 1) so the swatch gradient and hair shading work."""
     b = open(glb_path, 'rb').read()
     at = 12; doc = None; binary = None
     while at + 8 <= len(b):
@@ -118,37 +158,69 @@ def hair_glb_to_obj(glb_path, out_obj):
     if not doc or binary is None:
         return False
     def accessor(i):
+        if i is None:
+            return []
         a = doc['accessors'][i]; bv = doc['bufferViews'][a['bufferView']]
         o = bv.get('byteOffset', 0) + a.get('byteOffset', 0); n = a['count']
         comps = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
         fmt = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}[a['componentType']]
         stride = bv.get('byteStride', struct.calcsize(fmt) * comps)
         return [struct.unpack_from('<' + fmt * comps, binary, o + k * stride) for k in range(n)]
-    verts = []; faces = []
+    verts = []; uvs = []; norms = []; faces = []
     for mesh in doc.get('meshes', []):
         for prim in mesh.get('primitives', []):
             pa = prim['attributes'].get('POSITION')
             if pa is None: continue
             base = len(verts)
-            verts.extend(accessor(pa))
+            pos = accessor(pa)
+            nor = accessor(prim['attributes'].get('NORMAL'))
+            uv = accessor(prim['attributes'].get('TEXCOORD_0'))
+            verts.extend(pos)
+            for k in range(len(pos)):
+                uvs.append(uv[k] if k < len(uv) else (0.0, 0.0))
+                norms.append(nor[k] if k < len(nor) else (0.0, 1.0, 0.0))
             ia = prim.get('indices')
             if ia is not None:
                 idx = [x[0] for x in accessor(ia)]
                 for j in range(0, len(idx) - 2, 3):
                     faces.append((base + idx[j] + 1, base + idx[j+1] + 1, base + idx[j+2] + 1))
+            else:
+                for j in range(0, len(pos) - 2, 3):
+                    faces.append((base + j + 1, base + j + 2, base + j + 3))
     if not verts or not faces:
         return False
     with open(out_obj, 'w') as f:
         for v in verts:
             f.write(f'v {v[0]} {v[1]} {v[2]}\n')
+        for uv in uvs:
+            f.write(f'vt {uv[0]} {uv[1]}\n')
+        for n in norms:
+            f.write(f'vn {n[0]} {n[1]} {n[2]}\n')
         for a, b_, c in faces:
-            f.write(f'f {a} {b_} {c}\n')
+            f.write(f'f {a}/{a}/{a} {b_}/{b_}/{b_} {c}/{c}/{c}\n')
     return True
 
 def solid_raw(rgb, out):
     with open(out, 'wb') as f:
         f.write(struct.pack('<II', 4, 4))
         f.write(bytes(rgb[:3] + [255]) * 16)
+    return out
+
+def gradient_raw(stops, out, height=64, width=4):
+    """Vertical sRGB gradient raw (root/top at v=0 -> tip/bottom at v=1) for hair swatches."""
+    if not stops:
+        stops = [[96, 62, 40], [96, 62, 40]]
+    rows = []
+    for y in range(height):
+        t = (y / max(1, height - 1)) * (len(stops) - 1)
+        i = min(int(t), len(stops) - 2) if len(stops) > 1 else 0
+        f = t - i if len(stops) > 1 else 0.0
+        a = stops[i]; b = stops[min(i + 1, len(stops) - 1)]
+        rgb = [max(0, min(255, round(a[k] + (b[k] - a[k]) * f))) for k in range(3)]
+        rows.extend((rgb + [255]) * width)
+    with open(out, 'wb') as f:
+        f.write(struct.pack('<II', width, height))
+        f.write(bytes(rows))
     return out
 
 def png_to_raw(path, out):
@@ -311,12 +383,12 @@ def main():
         cache_dir = os.path.join(ROOT, 'cache', 'save-view-hair')
         os.makedirs(cache_dir, exist_ok=True)
         safe_style = re.sub(r'[^A-Za-z0-9_.-]+', '_', hair_style)
-        hair_obj = os.path.join(cache_dir, safe_style + '.obj')
+        hair_obj = os.path.join(cache_dir, safe_style + '_fine_v2.obj')
         if not os.path.exists(hair_obj):
             hair_glb_base = os.path.join(work, 'hair-only.glb')
             hair_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK,
-                        '--parts', hair_style, '--hair', '--hair-ribbons', '4', '--hair-mesh', 'ribbons',
-                        '--hair-density', '0.05', '--hair-max', '1500', '--hair-points', '6',
+                        '--parts', hair_style, '--hair', '--hair-ribbons', '1.0', '--hair-mesh', 'ribbons',
+                        '--hair-density', '0.25', '--hair-max', '4000', '--hair-points', '6',
                         '--hair-slots', 'hair', '--hair-style', hair_style.removesuffix('_full'),
                         '-o', hair_glb_base, '--quiet']
             hr = subprocess.run(hair_cmd, capture_output=True, text=True)
@@ -326,10 +398,11 @@ def main():
                 if hair_glb_to_obj(hair_glb, tmp_obj):
                     os.replace(tmp_obj, hair_obj)
         if os.path.exists(hair_obj):
-            rgb = hair_colour_from_kits(kits)
-            albedo = solid_raw(rgb, os.path.join(work, 'part-hair.raw'))
-            lines.append('\t'.join([hair_obj, albedo, '', '', '', '0']))
-            print(f'hair: {hair_style} (cached strand OBJ) -> {len(lines[-1].split(chr(9)))} scene row (rgb {rgb})')
+            stops = hair_stops_from_kits(kits)
+            albedo = gradient_raw(stops, os.path.join(work, 'part-hair.raw'))
+            # 7th scene column labels the material for the web viewers (hair shading + gradient).
+            lines.append('\t'.join([hair_obj, albedo, '', '', '', '0', 'hair']))
+            print(f'hair: {hair_style} (cached fine strand OBJ) -> {len(lines[-1].split(chr(9)))} scene row (swatch {stops[0]} -> {stops[-1]})')
     scene = os.path.join(work, 'scene.tsv')
     open(scene, 'w').write('\n'.join(lines) + '\n')
     args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', a.palettes, '--size', a.size, '--out', a.out,

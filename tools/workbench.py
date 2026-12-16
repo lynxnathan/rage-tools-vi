@@ -47,16 +47,27 @@ BARBER_SLOTS = {'style': 'hair', 'colour': 'hair colour', 'brows': 'brows', 'las
 BARBER_FLAGS = {'hair': '--style', 'hair colour': '--colour', 'brows': '--brows', 'lashes': '--lashes'}
 BARBER_CACHE = None
 
+_HAIR_COLOURS = None
+
 def hair_rgb(name):
-    n = name.lower()
+    global _HAIR_COLOURS
+    if _HAIR_COLOURS is None:
+        try:
+            _HAIR_COLOURS = json.load(open(os.path.join(TOOLS, 'hair_colours.json'))).get('items', {})
+        except Exception:
+            _HAIR_COLOURS = {}
+    n = (name or '').lower()
+    for v in _HAIR_COLOURS.values():
+        if (v.get('name') or '').lower() == n:
+            return list(v['rgb'])
     if 'black' in n: return [18, 16, 17]
     if 'pink' in n or 'rose' in n: return [214, 132, 148]
     if 'lilac' in n or 'blue' in n: return [164, 146, 210]
-    if 'copper' in n or 'orange' in n or 'red' in n: return [188, 96, 54]
-    if 'blonde' in n or 'platinum' in n or 'bleach' in n: return [220, 190, 134]
-    if 'ash' in n: return [154, 150, 140]
-    if 'brown' in n: return [110, 72, 46]
-    return [138, 98, 68]
+    if 'copper' in n or 'orange' in n or 'red' in n: return [100, 67, 44]
+    if 'blonde' in n or 'platinum' in n or 'bleach' in n: return [138, 120, 105]
+    if 'ash' in n: return [100, 95, 88]
+    if 'brown' in n: return [53, 39, 27]
+    return [78, 62, 48]
 
 def load_barber():
     global BARBER_CACHE

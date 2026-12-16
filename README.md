@@ -99,8 +99,9 @@ item template's own states; `tools/dial_run.py` settles a `VICTORY_OUTFIT_DUMP` 
 in the running title; `tools/palette_patch.py` writes tint-palette rows in `textures.rpf@2263010` and
 that loop is proven in the title too. `tools/workbench.py` serves the browser workbench over the same
 save: slot rail, swatch cards, **interactive 3D preview** (Three.js/WebGL raster backup plus a WebGL2
-ray-traced viewport over the same `/look.glb` textures with render scale + FSR 1 EASU+RCAS or linear
-upscale; drag orbit, Shift/right-drag pan, wheel zoom, double-click reset, from `rage-view --web-glb`), tint presets/custom colour,
+ray-traced viewport over the same `/look.glb` textures with temporal accumulation, true game hair-colour
+swatches, fine strand hair, render scale + FSR 1 EASU+RCAS or linear upscale; opens on a front 3/4 view;
+drag orbit, Shift/right-drag pan, wheel zoom, double-click reset, from `rage-view --web-glb`), tint presets/custom colour,
 hair/barber slots, **35 body dials** (master Body weight + Weight/Muscle/Shape/Other sliders written into the look
 records by `tools/body_dial.py` and baked into the preview with SixNG `--rig helpers`), and `Wear in
 game`. Command reference and rules: [docs/MODTOOL.md](docs/MODTOOL.md).
