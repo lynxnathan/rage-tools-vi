@@ -19,13 +19,14 @@ scene TSV and runs `apps/rage-view --scene --y-up` (PNG and `--window`). Gate me
 look (`/tmp/save-look2.png`: 38 kits -> 15 drawables, 15 parts, 166,122 vertices, 55,374 triangles;
 hoodie/leggings/sneakers/body/head textured). Known gap: hair kit `7998a2d4` isn't in the ped-parts
 JSON, so the head renders bald.
-Slice 2 (done): `tools/workbench.py` + `tools/workbench.html` is the web workbench (14-slot rail
-with ped-parts groups and barber slots, searchable swatch cards, fitted transparent preview with zoom
+Slice 2 (done): `tools/workbench.py` + `tools/workbench.html` is the web workbench (15-slot rail
+with ped-parts groups, barber slots and body 438 options, searchable swatch cards, fitted transparent preview with zoom
 and Export PNG, tint inspector presets/custom colour, `Wear in game` through `save_dial.py` including
 empty-slot `--add-kit`, hair/colour/brows/lashes through `hair.py`, worn-kit list). Apply, colour,
 hair and hat paths verified against save backups; screenshots `handoff/ui/workbench*.png` and
-`docs/assets/ui/`. Terminal `tools/modtool_ui.py` remains the SSH path. Next UI work is the native
-`rage-view` window carrying the same selection keys (optional beyond the product loop). — ↑↓ slot, ←→ item (with swatch),
+`docs/assets/ui/`. Workbench also has Wear/Remove/Own, Verify in game (`run_dump.py`), tint Reset, live strand hair and
+palette preview; browser tests and pure `tests/test_mod_tools.py` are wired in `tools/check.sh`.
+Terminal `tools/modtool_ui.py` remains the SSH path; native `rage-view` selection keys are optional. — ↑↓ slot, ←→ item (with swatch),
 ⏎ writes to the newest save via `save_dial.py`, `c` cycles the item's tint colour through
 `palette_patch.py --rows` and writes `/tmp/gtav-upper/textures.rpf` plus `/tmp/modtool-palettes/`,
 `p` renders the worn look (`save_view.py --palettes`), `v` opens the viewer window. Apply, colour and barber (hair/colour/brows/lashes) HTTP paths are verified (save write + re-render;
