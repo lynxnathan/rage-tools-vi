@@ -129,9 +129,30 @@ item)` picks the first wearstates state or falls back to `base 44e21c90` for ite
 yet; `tests/test_mod_tools.py` checks every accessory item resolves and has a state. Current save
 apply of `245e8b26` (gloves) through the workbench was verified in Playwright and restored.
 
+## Interactive 3D preview
+
+The workbench stage is a live Three.js WebGL viewport (`tools/viewer.js`, Three.js r170 vendored under
+`tools/vendor/three/`; MIT, credited in `CREDITS.md`). `save_view.py --web-glb /tmp/workbench-look.glb`
+makes `rage-view` write a self-contained GLB from the same scene and palette-baked textures it draws
+(the viewer's `--web-glb`). The server serves `/look.glb`, `/viewer.js` and `/vendor/three/...`; when a
+render finishes the browser reloads the GLB while keeping the user's orbit.
+
+Controls (Blender-style):
+
+- **drag** (left) or **middle-drag**: orbit; drag right orbits right, drag down raises the camera
+- **Shift+drag** or **right-drag**: pan in the view plane (Ctrl+drag / Ctrl+middle-drag dollies)
+- **wheel** (or the top −/+ buttons): zoom; the top percentage is relative to the fitted view
+- **double-click** on the viewport: frame/reset the camera to the default view
+- touch: one-finger orbit, two-finger pan + pinch zoom
+- **Export PNG** downloads the canvas at the current view; the server-rendered `/preview.png` remains
+  the fallback image while the GLB loads or if WebGL is unavailable.
+
+`tools/workbench_3d_test.py [port]` is the Playwright check: it loads the GLB, orbits, zooms, pans
+with Shift and right-drag, double-clicks to reset, checks the camera state and reports console errors.
+
 ## Viewer window keys
 
-`apps/rage-view` (PNG or `--window`): drag orbits, wheel zooms, `1`-`3` pick a tint layer, `[` `]` step
+`apps/rage-view` (PNG or `--window`): drag/middle-drag orbits, Shift+drag or right-drag pans, Ctrl+drag dollies, wheel zooms, Home resets, `1`-`3` pick a tint layer, `[` `]` step
 its row, `{` `}` step 16, `P`/`p` walk the palette catalog, `r` resets rows, `s` writes the tint
 palette/rows back into the scene TSV it was opened from (`--scene`), `F1` toggles the stats readout,
 `Esc` closes. The title bar lists the keys.

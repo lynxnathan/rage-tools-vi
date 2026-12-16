@@ -26,6 +26,9 @@ pub struct Part {
     pub tint: Option<Tint>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DragMode { Orbit, Pan, Dolly }
+
 #[derive(Clone, Copy, Debug)]
 pub struct WindowSettings {
     pub raytrace: bool,
@@ -56,6 +59,11 @@ pub fn show_parts_scene(parts: Vec<Part>, camera: Camera, title: &str, scene: Op
         window: None,
         surface: None,
         dragging: None,
+        drag_mode: DragMode::Orbit,
+        drag_button: None,
+        shift: false,
+        control: false,
+        home_camera: camera,
         size: (1280, 800),
         dirty: true,
         last_frame: None,
@@ -86,6 +94,11 @@ struct App {
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
     /// Where the mouse was when a drag started.
     dragging: Option<(f64, f64)>,
+    drag_mode: DragMode,
+    drag_button: Option<MouseButton>,
+    shift: bool,
+    control: bool,
+    home_camera: Camera,
     size: (u32, u32),
     dirty: bool,
     /// Frame timing: always measured, always available. A creator tool says what it costs the
@@ -107,7 +120,7 @@ struct App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let hint = " · drag orbit · wheel zoom · 1-3 layer · [ ] row · P palette · s save · T tracer · B bounces · H shadows · G spp · F cap · F1 stats";
+        let hint = " · drag orbit · Shift/right-drag pan · wheel zoom · Home reset · 1-3 layer · [ ] row · P palette · s save · T tracer · B bounces · H shadows · G spp · F cap · F1 stats";
         let attributes = Window::default_attributes()
             .with_title(format!("{}{hint}", self.title))
             .with_inner_size(winit::dpi::LogicalSize::new(self.size.0, self.size.1));
@@ -145,6 +158,10 @@ impl ApplicationHandler for App {
                 if event.state == ElementState::Pressed {
                     match event.logical_key {
                         Key::Named(NamedKey::Escape) | Key::Named(NamedKey::Space) => event_loop.exit(),
+                        Key::Named(NamedKey::Home) => {
+                            self.camera = self.home_camera;
+                            self.dirty = true;
+                        }
                         Key::Named(NamedKey::ArrowLeft) => {
                             self.camera.yaw -= 0.1;
                             self.dirty = true;
@@ -210,18 +227,49 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
-                self.dragging = match state {
-                    ElementState::Pressed => self.dragging.or(Some((0.0, 0.0))),
-                    ElementState::Released => None,
-                };
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.shift = modifiers.state().shift_key();
+                self.control = modifiers.state().control_key() || modifiers.state().super_key();
             }
+            WindowEvent::MouseInput { state, button, .. } => match state {
+                ElementState::Pressed => {
+                    if matches!(button, MouseButton::Left | MouseButton::Middle | MouseButton::Right) {
+                        self.drag_button = Some(button);
+                        self.drag_mode = if self.control {
+                            DragMode::Dolly
+                        } else if self.shift || button == MouseButton::Right {
+                            DragMode::Pan
+                        } else {
+                            DragMode::Orbit
+                        };
+                        self.dragging = Some((0.0, 0.0));
+                    }
+                }
+                ElementState::Released => {
+                    if self.drag_button == Some(button) {
+                        self.drag_button = None;
+                        self.dragging = None;
+                    }
+                }
+                _ => {}
+            },
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some((last_x, last_y)) = self.dragging {
                     let (x, y) = (position.x, position.y);
                     if last_x != 0.0 || last_y != 0.0 {
-                        self.camera.yaw += (x - last_x) as f32 * 0.01;
-                        self.camera.pitch = (self.camera.pitch - (y - last_y) as f32 * 0.01).clamp(-1.5, 1.5);
+                        let dx = (x - last_x) as f32;
+                        let dy = (y - last_y) as f32;
+                        match self.drag_mode {
+                            DragMode::Orbit => {
+                                // Blender / OrbitControls direction: drag right orbits right, drag down raises the camera.
+                                self.camera.yaw -= dx * 0.01;
+                                self.camera.pitch = (self.camera.pitch + dy * 0.01).clamp(-1.5, 1.5);
+                            }
+                            DragMode::Pan => self.pan_camera(dx, dy),
+                            DragMode::Dolly => {
+                                self.camera.distance = (self.camera.distance * (dy * 0.012).exp()).max(0.05);
+                            }
+                        }
                         self.dirty = true;
                     }
                     self.dragging = Some((x, y));
@@ -232,8 +280,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, lines) => lines,
                     MouseScrollDelta::PixelDelta(position) => position.y as f32 / 50.0,
                 };
-                self.camera.distance *= 1.0 - steps as f32 * 0.1;
-                self.camera.distance = self.camera.distance.max(0.05);
+                self.camera.distance = (self.camera.distance * (-steps as f32 * 0.12).exp()).max(0.05);
                 self.dirty = true;
             }
             WindowEvent::Resized(size) => {
@@ -257,6 +304,25 @@ impl ApplicationHandler for App {
 }
 
 impl App {
+    /// Pans the target in the camera plane: dragging right moves the scene right, dragging down moves it down.
+    fn pan_camera(&mut self, dx: f32, dy: f32) {
+        let (sy, cy) = self.camera.yaw.sin_cos();
+        let (sp, cp) = self.camera.pitch.sin_cos();
+        let forward = [-cp * cy, -cp * sy, -sp];
+        let mut right = [forward[1], -forward[0], 0.0];
+        let rlen = (right[0] * right[0] + right[1] * right[1]).sqrt().max(1e-5);
+        right = [right[0] / rlen, right[1] / rlen, 0.0];
+        let up = [
+            right[1] * forward[2] - right[2] * forward[1],
+            right[2] * forward[0] - right[0] * forward[2],
+            right[0] * forward[1] - right[1] * forward[0],
+        ];
+        let scale = 2.0 * self.camera.distance * (self.camera.fov * 0.5).tan() / self.size.1.max(1) as f32;
+        for k in 0..3 {
+            self.camera.target[k] += -right[k] * dx * scale + up[k] * dy * scale;
+        }
+    }
+
     /// Walks the edited layer's row on every tinted part, wrapping through the palette.
     fn step_tint(&mut self, delta: i32) {
         let mut changed = false;

@@ -12,7 +12,7 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-229 scripts.
+230 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
@@ -238,6 +238,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`window_pacing_check.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/window_pacing_check.py) | Measure the native viewer's presented frame rate against its selected cap. | --window |
 | [`wine_gdb.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/wine_gdb.py) | Attach gdb to the running console image and stop at image addresses. | --at --game-dir --single |
 | [`workbench.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench.py) | RAGE Workbench server: a local web UI over save_dial.py / palette_patch.py / save_view.py. |  |
+| [`workbench_3d_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_3d_test.py) | Browser test of the interactive 3D preview: load GLB, orbit, wheel zoom, Shift/right pan, reset. |  |
 | [`workbench_apply_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_apply_test.py) | Browser click test: Wear in game on the workbench, wait for save + live re-render. |  |
 | [`workbench_body_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_body_test.py) | Browser test: move the Body weight dial to +1 on the workbench, wait for save write + live re-render. |  |
 | [`workbench_ui_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_ui_test.py) | Browser-level smoke test of the web workbench (slot click, item select, tint swatch, search). | --with |

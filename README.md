@@ -98,8 +98,9 @@ ActiveOutfitSlot record in the newest `SARC0015` save, with the row's state requ
 item template's own states; `tools/dial_run.py` settles a `VICTORY_OUTFIT_DUMP` line and checks the id
 in the running title; `tools/palette_patch.py` writes tint-palette rows in `textures.rpf@2263010` and
 that loop is proven in the title too. `tools/workbench.py` serves the browser workbench over the same
-save: slot rail, swatch cards, fitted transparent preview, tint presets/custom colour, hair/barber
-slots, **35 body dials** (master Body weight + Weight/Muscle/Shape/Other sliders written into the look
+save: slot rail, swatch cards, **interactive 3D preview** (Three.js/WebGL: drag orbit, Shift/right-drag
+pan, wheel zoom, double-click reset, from `rage-view --web-glb`), tint presets/custom colour,
+hair/barber slots, **35 body dials** (master Body weight + Weight/Muscle/Shape/Other sliders written into the look
 records by `tools/body_dial.py` and baked into the preview with SixNG `--rig helpers`), and `Wear in
 game`. Command reference and rules: [docs/MODTOOL.md](docs/MODTOOL.md).
 

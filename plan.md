@@ -4,6 +4,22 @@ Live check/todo list — the 2026-12-16 viewer/weight/accessory gates and first 
  Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
 
+## Now (2026-12-16) — interactive 3D preview: Blender-style mouse
+
+The workbench preview was a static PNG; mouse orbit/zoom did nothing.
+
+- [x] **Live 3D viewport + Blender-style controls:** `rage-view --web-glb` writes a self-contained GLB
+      from the scene (palette-baked textures, `--rig helpers` shape), `save_view.py --web-glb` passes
+      it, workbench serves `/look.glb` + vendored Three.js r170 (`tools/viewer.js`) and reloads on
+      render while keeping the orbit. Mouse: drag or middle-drag orbit; Shift-drag or right-drag pan;
+      wheel (and −/+ buttons) zoom; Ctrl-drag dolly; double-click/Home reset; context menu suppressed;
+      touch one-finger orbit / two-finger pan+pinch. Native `rage-view --window` aligned (MMB/LMB
+      orbit, Shift/RMB pan, RMB pan, Ctrl dolly, wheel zoom, Home reset). Gate: Playwright
+      `tools/workbench_3d_test.py` on the real look — GLB loaded 4.55 s, **no console errors**, orbit
+      θ 2.171→1.391/φ 1.351→1.081, zoom radius 3.796→2.713 (100→140 %), Shift-pan and right-pan move
+      the target, double-click restores exact camera; `/tmp/wb-3d-before.png` / `-after.png` read back
+      upright textured figure with visibly changed view; workbench 8770 restarted with the new UI.
+
 ## Now (2026-12-16) — modify dials: body weight first
 
 The modify loop now has a real body-shape surface. Earlier body-slider kits went into the worn record

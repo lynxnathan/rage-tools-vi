@@ -8,6 +8,7 @@ pub mod obj;
 pub mod window;
 pub mod render;
 pub mod tint;
+pub mod webglb;
 
 use render::{Camera, Image};
 

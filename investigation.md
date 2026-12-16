@@ -15349,3 +15349,30 @@ The labels carry the joaat of the control name, escaped: `2651eb30` = `gcbreasts
 `7de8f05d` = `gcbellyround`, `b0eae798` = `gcplasticbreasts` (matching SixNG's control table). Added to
 `save_view.BODY_SLIDER_CONTROLS`; every one of the 35 body slider names now maps to a SixNG preview
 control, and `tests/test_mod_tools.py` asserts all 35 plus the three Other mappings.
+
+### Web workbench preview is now the real 3D viewport with Blender-style mouse (2026-12-16)
+
+The preview was a static PNG (`<img id="preview">`), so dragging/wheeling did nothing. It is now a
+live Three.js (r170, MIT, vendored in `tools/vendor/three/`) WebGL viewport loading a self-contained
+GLB written by the Rust viewer on every render: `rage-view --scene … --web-glb <path>` builds
+`webglb.rs` from the same corners and palette-baked textures (`--rig helpers` shapes included),
+converting the viewer's Z-up back to glTF Y-up, embedding albedo/normal PNGs; the workbench serves
+`/look.glb`, `/vendor/three/...` and `/viewer.js`, and reloads the GLB when a render finishes
+(`preview_ts`), preserving the user's orbit. `save_view.py --web-glb` passes it through.
+
+Mouse handling follows Blender: left- or middle-drag orbits (drag right orbits right, drag down raises
+the camera), **Shift+drag** or **right-drag** pans, **wheel** zooms (also zoom-by-factor on Ctrl-drag,
+and the top −/+ buttons), double-click frames/resets, touch one-finger orbit / two-finger pan+pinch;
+context menu is suppressed and the cursor is `grab/grabbing/move`. The native `rage-view` window's
+mouse handling was aligned too (MMB/LMB orbit, Shift+RMB/LMB pan, RMB pan, Ctrl+drag dolly, wheel zoom,
+Home reset; previously only LMB orbit and wheel zoom worked). Native `save_view --web-glb` output is
+`/tmp/workbench-look.glb` (~85 MB for 18 parts/27 textures, embedded PNGs).
+
+Playwright (`tools/workbench_3d_test.py`, headless Chromium SwiftShader) against the real look:
+GLB ready in 4.55 s; **no console errors** (favicon 404 removed with a data icon); checks all true —
+orbit θ 2.171→1.391, φ 1.351→1.081; wheel zoom radius 3.796→2.713, zoom 100→140 %; Shift-pan and
+right-drag pan change the target; double-click restores θ/φ/radius exactly. Screenshots
+`/tmp/wb-3d-before.png` and `/tmp/wb-3d-after.png` read back: upright, textured figure, orbit/zoom/pan
+visibly change the view; after the change the running workbench on port 8770 was restarted (as
+`lynxnathan`) and re-rendered, with `/look.glb` ready. Tip line in the stage:
+`drag orbit · shift / right-drag pan · wheel zoom · double-click reset`.

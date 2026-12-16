@@ -178,6 +178,7 @@ def main():
                     help='comma list of ped-parts slots/items whose worn kits to leave out (audit base look)')
     ap.add_argument('--no-hair', dest='no_hair', action='store_true', help='skip strand hair (audit base look)')
     ap.add_argument('--saves', default=SAVES, help='save root (default the VIctory saves)')
+    ap.add_argument('--web-glb', dest='web_glb', default='', help='also write a self-contained GLB for the web 3D viewer')
     a = ap.parse_args()
     ver, kits = worn_kits(a.who, saves=a.saves)
     # Body-slider kits in the worn/look records -> SixNG --body-shape controls.
@@ -334,6 +335,8 @@ def main():
     args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', a.palettes, '--size', a.size, '--out', a.out,
             '--renderer', a.renderer, '--bounces', str(a.bounces), '--shadows', a.shadows,
             '--spp', str(a.spp), '--fps-cap', str(a.fps_cap)]
+    if a.web_glb:
+        args += ['--web-glb', a.web_glb]
     if a.window: args.append('--window')
     r = subprocess.run(args, capture_output=True, text=True)
     print((r.stdout or r.stderr).strip())

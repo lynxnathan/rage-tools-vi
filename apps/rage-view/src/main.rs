@@ -162,6 +162,7 @@ fn main() {
     let mut shadows = true;
     let mut spp = 1u32;
     let mut fps_cap = 0u32;
+    let mut web_glb: Option<String> = None;
     let mut index = if model.starts_with("--") { 0 } else { 1 };
     while index < args.len() {
         let value = args.get(index + 1).cloned().unwrap_or_default();
@@ -212,6 +213,7 @@ fn main() {
             "--shadows" => shadows = !matches!(value.as_str(), "0" | "off" | "false"),
             "--spp" => spp = value.parse().unwrap_or(1).clamp(1, 4),
             "--fps-cap" => fps_cap = value.parse().unwrap_or(0),
+            "--web-glb" => web_glb = Some(value),
             // The wardrobe listing, in the same tool that draws: what there is to wear, and in what
             // colours, before a scene is put together.
             "--catalog" => catalog = Some(value),
@@ -594,6 +596,12 @@ fn main() {
             shaded
         );
         let draw_parts: Vec<(Vec<Corner>, Paint)> = parts.iter().map(|(corners, paint, _)| (corners.clone(), paint.clone())).collect();
+        if let Some(path) = &web_glb {
+            match rage_view::webglb::write_glb(path, &draw_parts) {
+                Ok(()) => println!("web-glb: {path}"),
+                Err(error) => eprintln!("rage-view: web-glb: {error}"),
+            }
+        }
         let settings = rage_view::trace::Settings { bounces, shadows, spp };
         let composed = if raytrace {
             let scene_trace = rage_view::trace::Scene::build(&draw_parts).unwrap_or_else(|| { eprintln!("rage-view: no triangles to ray-trace"); std::process::exit(1); });

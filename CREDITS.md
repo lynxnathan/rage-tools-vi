@@ -20,4 +20,5 @@ implements, links or ports. This file exists so the credit is not lost — not a
 | **0x000NULL / vicerpf** | the 219 KB decoded RPF9 document | confirms the RDS5 store layout and that a mis-placed resource makes the game refuse an asset |
 | **OxideAV / oxideav-dds** (`MagicalTux`, commit 9d53e55) | BC7 mode-6 + BC6H mode-10 block encoders (public BC7/KHR/BC6H layouts, furthest-point endpoints, p-bits, anchor swap) | ported to `crates/rage-formats/src/bc7_enc.rs` |
 | **Sven-Hendrik Haase / `bvh` crate** (MIT) | SAH BVH over triangles, ray/AABB traversal | `apps/rage-view/src/trace.rs` layers primary/shadow/bounce rays over it |
+| **Three.js (three.js authors, MIT)** | WebGL scene renderer + glTF loader | `tools/vendor/three/` (r170) loaded by `tools/viewer.js` for the workbench 3D viewport |
 | **CodeWalker / Sollumz / OpenIV** | the GTA V lineage, and the names it gave these structures | name tables (`handoff/names.tsv`) and vocabulary |

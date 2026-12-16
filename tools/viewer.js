@@ -1,0 +1,317 @@
+// Interactive 3D viewport for the workbench, rendered from /look.glb with Three.js (MIT,
+// vendored under tools/vendor/three). Controls follow Blender: drag (left or middle) orbits,
+// Shift+ drag or right-drag pans, wheel / Ctrl+drag zooms, double-click frames the character.
+import * as THREE from 'three';
+import { GLTFLoader } from '/vendor/three/loaders/GLTFLoader.js';
+
+export function createViewer(canvas, opts = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.02;
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+  camera.up.set(0, 1, 0);
+
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x353846, 1.9);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(2.5, 4.0, 3.0);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x9fb0ff, 0.75);
+  fill.position.set(-3.0, 1.2, 2.0);
+  scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffd5c8, 0.65);
+  rim.position.set(0.5, 2.0, -4.0);
+  scene.add(rim);
+
+  const loader = new GLTFLoader();
+  let model = null;
+  let modelToken = 0;
+  let loaded = false;
+  let needsRender = true;
+
+  // View in glTF Y-up spherical coordinates around target: camera at
+  // target + radius * (sin(phi) sin(theta), cos(phi), sin(phi) cos(theta)).
+  const cur = { target: new THREE.Vector3(0, 1, 0), theta: Math.PI / 2 + 0.6, phi: Math.PI / 2 - 0.22, radius: 3.0 };
+  let home = { target: cur.target.clone(), theta: cur.theta, phi: cur.phi, radius: cur.radius };
+  let minRadius = 0.2;
+  let maxRadius = 40;
+
+  function zoomPercent() {
+    return Math.max(1, Math.round(home.radius / Math.max(cur.radius, 1e-4) * 100));
+  }
+  function notifyZoom() {
+    if (opts.onZoom) opts.onZoom(zoomPercent());
+  }
+  function applyCamera() {
+    const sp = Math.sin(cur.phi);
+    camera.position.set(
+      cur.target.x + cur.radius * sp * Math.sin(cur.theta),
+      cur.target.y + cur.radius * Math.cos(cur.phi),
+      cur.target.z + cur.radius * sp * Math.cos(cur.theta),
+    );
+    camera.lookAt(cur.target);
+    camera.near = Math.max(0.005, cur.radius * 0.004);
+    camera.far = Math.max(1000, cur.radius * 100);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+  function mark() { needsRender = true; }
+
+  function computeHome() {
+    if (!model) return;
+    const box = new THREE.Box3().setFromObject(model);
+    if (box.isEmpty()) return;
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const diagonal = size.length();
+    const fov = THREE.MathUtils.degToRad(camera.fov);
+    const radius = Math.max(diagonal * 0.5 / Math.tan(fov * 0.5), 0.35) * 1.12;
+    home = {
+      target: center,
+      theta: Math.PI / 2 + 0.6,
+      phi: Math.PI / 2 - 0.22,
+      radius,
+    };
+    minRadius = Math.max(0.08, radius * 0.12);
+    maxRadius = Math.max(12, radius * 8);
+  }
+
+  function setHome(reset = true) {
+    if (!model) return;
+    if (reset) {
+      cur.target.copy(home.target);
+      cur.theta = home.theta;
+      cur.phi = home.phi;
+      cur.radius = home.radius;
+      notifyZoom();
+      mark();
+    }
+  }
+
+  function resetView() { setHome(true); }
+
+  function zoomBy(factor) {
+    cur.radius = THREE.MathUtils.clamp(cur.radius * factor, minRadius, maxRadius);
+    notifyZoom();
+    mark();
+  }
+
+  function panBy(dx, dy) {
+    const height = Math.max(1, canvas.clientHeight);
+    const scale = 2.0 * cur.radius * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5) / height;
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    cur.target.addScaledVector(right, -dx * scale);
+    cur.target.addScaledVector(up, dy * scale);
+    mark();
+  }
+
+  function orbitBy(dx, dy) {
+    cur.theta -= dx * 0.006;
+    cur.phi = THREE.MathUtils.clamp(cur.phi - dy * 0.006, 0.05, Math.PI - 0.05);
+    mark();
+  }
+
+  function dollyBy(dy) {
+    cur.radius = THREE.MathUtils.clamp(cur.radius * Math.exp(dy * 0.012), minRadius, maxRadius);
+    notifyZoom();
+    mark();
+  }
+
+  // Pointer handling: left or middle drag orbits; Shift+any drag, or right-drag, pans;
+  // Ctrl+any drag (or Ctrl+middle) zooms; wheel zooms. Blender-like and forgiving of button maps.
+  const buttons = new Map();
+  const touches = new Map();
+  let mode = null;
+  let last = null;
+  let pinch = null;
+
+  function setCursor(modeName) {
+    canvas.style.cursor = modeName ? (modeName === 'orbit' ? 'grabbing' : 'move') : 'grab';
+  }
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      canvas.setPointerCapture(e.pointerId);
+      if (touches.size === 1) { mode = 'orbit'; last = { x: e.clientX, y: e.clientY, id: e.pointerId }; }
+      else if (touches.size === 2) { mode = 'pinch'; pinch = null; }
+      setCursor(mode === 'orbit' ? 'orbit' : 'pan');
+      e.preventDefault();
+      return;
+    }
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    let m = 'orbit';
+    if (e.ctrlKey || e.metaKey) m = 'dolly';
+    else if (e.shiftKey || e.button === 2) m = 'pan';
+    buttons.set(e.pointerId, { mode: m, x: e.clientX, y: e.clientY });
+    mode = m;
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    setCursor(m);
+    e.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 1 && mode === 'orbit' && last && last.id === e.pointerId) {
+        const dx = e.clientX - last.x, dy = e.clientY - last.y;
+        last = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        orbitBy(dx, dy);
+      } else if (touches.size === 2) {
+        const pts = [...touches.values()];
+        const cx = (pts[0].x + pts[1].x) * 0.5;
+        const cy = (pts[0].y + pts[1].y) * 0.5;
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+        if (pinch) {
+          panBy(cx - pinch.cx, cy - pinch.cy);
+          cur.radius = THREE.MathUtils.clamp(cur.radius * (pinch.dist / dist), minRadius, maxRadius);
+          notifyZoom();
+          mark();
+        }
+        pinch = { cx, cy, dist };
+      }
+      e.preventDefault();
+      return;
+    }
+    const state = buttons.get(e.pointerId);
+    if (!state) return;
+    const dx = e.clientX - state.x, dy = e.clientY - state.y;
+    state.x = e.clientX; state.y = e.clientY;
+    if (state.mode === 'pan') panBy(dx, dy);
+    else if (state.mode === 'dolly') dollyBy(dy);
+    else orbitBy(dx, dy);
+    e.preventDefault();
+  });
+
+  function endPointer(e) {
+    if (e.pointerType === 'touch') {
+      touches.delete(e.pointerId);
+      if (touches.size === 1) {
+        const [id, p] = [...touches.entries()][0];
+        mode = 'orbit'; last = { x: p.x, y: p.y, id };
+      } else if (touches.size === 0) {
+        mode = null; last = null; pinch = null;
+      }
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      setCursor(mode === 'orbit' ? 'orbit' : null);
+      return;
+    }
+    buttons.delete(e.pointerId);
+    if (buttons.size === 0) { mode = null; last = null; setCursor(null); }
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = THREE.MathUtils.clamp(e.deltaY, -240, 240);
+    zoomBy(Math.exp(delta * 0.0014));
+  }, { passive: false });
+  canvas.addEventListener('dblclick', (e) => { e.preventDefault(); resetView(); });
+
+  function resize() {
+    const width = Math.max(1, canvas.clientWidth || (canvas.parentElement && canvas.parentElement.clientWidth) || 1);
+    const height = Math.max(1, canvas.clientHeight || (canvas.parentElement && canvas.parentElement.clientHeight) || 1);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    mark();
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  window.addEventListener('resize', resize);
+
+  function disposeModel(obj) {
+    if (!obj) return;
+    const seen = new Set();
+    obj.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (seen.has(m)) continue;
+          seen.add(m);
+          for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap']) {
+            if (m[key] && m[key].dispose) m[key].dispose();
+          }
+          if (m.dispose) m.dispose();
+        }
+      }
+    });
+  }
+
+  async function load(url) {
+    const my = ++modelToken;
+    const gltf = await loader.loadAsync(url);
+    if (my !== modelToken) { disposeModel(gltf.scene); return false; }
+    const next = gltf.scene;
+    next.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        m.side = THREE.DoubleSide;
+        if (m.map) { m.map.colorSpace = THREE.SRGBColorSpace; m.map.needsUpdate = true; }
+        if (m.normalMap) { m.normalScale = new THREE.Vector2(1, 1); }
+        if ('metalness' in m) m.metalness = 0;
+        if ('roughness' in m) m.roughness = 0.95;
+        m.needsUpdate = true;
+      }
+    });
+    const wasLoaded = loaded;
+    if (model) { scene.remove(model); disposeModel(model); }
+    model = next;
+    scene.add(model);
+    computeHome();
+    if (!wasLoaded) { setHome(true); loaded = true; }
+    else {
+      // Keep the user's orbit while a re-rendered look swaps in; only the reset button changes it.
+      notifyZoom();
+    }
+    resize();
+    mark();
+    return true;
+  }
+
+  function exportPNG() {
+    if (model) { applyCamera(); renderer.render(scene, camera); }
+    const w = canvas.width, h = canvas.height;
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#0d0f13';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(canvas, 0, 0);
+    return out.toDataURL('image/png');
+  }
+
+  function state() {
+    return { loaded, theta: cur.theta, phi: cur.phi, radius: cur.radius,
+             target: [cur.target.x, cur.target.y, cur.target.z], zoom: zoomPercent() };
+  }
+
+  function frame() {
+    if (needsRender) {
+      applyCamera();
+      renderer.render(scene, camera);
+      needsRender = false;
+    }
+    requestAnimationFrame(frame);
+  }
+  resize();
+  setCursor(null);
+  requestAnimationFrame(frame);
+
+  return { load, resetView, zoomBy, exportPNG, state, resize };
+}

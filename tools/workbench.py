@@ -14,6 +14,8 @@ TOOLS = os.path.join(ROOT, 'tools')
 PARTS = os.path.join(ROOT, 'handoff/tint/ped-parts-player_story000_00.json')
 PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
+LOOK_GLB = '/tmp/workbench-look.glb'
+VENDOR_DIR = os.path.join(ROOT, 'tools/vendor/three')
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
 # Source ped-parts slots grouped into workbench slots. Existing groups preserve the nine shared
 # names (shades/specs/goggles -> glasses, neck -> necklace); the rest expose the remaining wardrobe
@@ -87,7 +89,7 @@ TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 21
            'purple': [136, 82, 196], 'gold': [208, 168, 68], 'silver': [190, 194, 200], 'cream': [224, 214, 190]}
 
 lock = threading.Lock()
-render_state = {'busy': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0}
+render_state = {'busy': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0, 'glb_ts': 0.0}
 verify_state = {'busy': False, 'result': '', 'error': '', 'id': 0}
 render_settings = {'renderer': 'ray', 'bounces': 1, 'shadows': True, 'spp': 1, 'fps_cap': 0}
 
@@ -229,6 +231,7 @@ def state_payload():
         'save_version': ver, 'character': 'Lucia', 'model': 'player_story000_00',
         'slots': slots, 'worn': worn, 'worn_kits': len(kits),
         'preview': '/preview.png?t=' + str(int(render_state.get('preview_ts', 0) * 1000)),
+        'glb_ready': os.path.exists(LOOK_GLB) and render_state.get('glb_ts', 0) >= 0,
         'rendering': render_state['busy'],
         'settings': render_settings,
         'body_dials': body_dials,
@@ -288,7 +291,7 @@ def start_render():
     def work():
         try:
             args = [sys.executable, os.path.join(TOOLS, 'save_view.py'),
-                    '--out', PREVIEW, '--size', '1100x1100',
+                    '--out', PREVIEW, '--size', '1100x1100', '--web-glb', LOOK_GLB,
                     '--renderer', render_settings['renderer'],
                     '--bounces', str(render_settings['bounces']),
                     '--shadows', 'on' if render_settings['shadows'] else 'off',
@@ -305,6 +308,7 @@ def start_render():
                 raise RuntimeError((fit.stderr or fit.stdout).strip()[-300:])
             with lock:
                 render_state['preview_ts'] = os.path.getmtime(PREVIEW)
+                render_state['glb_ts'] = os.path.getmtime(LOOK_GLB) if os.path.exists(LOOK_GLB) else 0.0
         except Exception as e:
             with lock:
                 render_state['error'] = str(e)
@@ -367,10 +371,26 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 return self.send_json({'rendering': render_state['busy'],
                     'preview_ts': render_state['preview_ts'], 'error': render_state['error'],
+                    'glb_ready': os.path.exists(LOOK_GLB) and render_state.get('glb_ts', 0) >= 0,
                     'verify_busy': verify_state['busy'], 'verify_result': verify_state['result'],
                     'verify_error': verify_state['error'], 'verify_id': verify_state['id']})
         if path == '/preview.png':
             return self.send_file(PREVIEW, 'image/png')
+        if path == '/look.glb':
+            if not os.path.exists(LOOK_GLB):
+                return self.send_error(404)
+            return self.send_file(LOOK_GLB, 'model/gltf-binary')
+        if path == '/viewer.js':
+            return self.send_file(os.path.join(TOOLS, 'viewer.js'), 'text/javascript; charset=utf-8')
+        if path.startswith('/vendor/three/'):
+            rel = os.path.normpath(path[len('/vendor/three/'):])
+            if rel.startswith('..') or os.path.isabs(rel):
+                return self.send_error(404)
+            target = os.path.join(VENDOR_DIR, rel)
+            if not os.path.isfile(target):
+                return self.send_error(404)
+            ctype = 'text/javascript; charset=utf-8' if target.endswith('.js') else ('text/plain; charset=utf-8' if target.endswith('LICENSE') else 'application/octet-stream')
+            return self.send_file(target, ctype)
         self.send_error(404)
 
     def do_POST(self):
@@ -541,6 +561,8 @@ def main():
         shutil.rmtree(PREVIEW_PALETTES, ignore_errors=True)
     if os.path.exists(PREVIEW):
         render_state['preview_ts'] = os.path.getmtime(PREVIEW)
+    if os.path.exists(LOOK_GLB):
+        render_state['glb_ts'] = os.path.getmtime(LOOK_GLB)
     elif os.path.exists('/tmp/wb-preview.png'):
         shutil.copyfile('/tmp/wb-preview.png', PREVIEW)
         render_state['preview_ts'] = os.path.getmtime(PREVIEW)
