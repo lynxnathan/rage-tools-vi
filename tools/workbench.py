@@ -375,6 +375,14 @@ class Handler(BaseHTTPRequestHandler):
             out = (r.stdout + '\n' + r.stderr).strip()
             ok = r.returncode == 0 and 'wrote' in out
             return self.send_json({'ok': ok, 'message': out.splitlines()[-1] if out else ''})
+        if path == '/api/colour-reset':
+            for p in ('/tmp/gtav-upper/textures.rpf',):
+                if os.path.exists(p):
+                    os.remove(p)
+            if os.path.isdir(PREVIEW_PALETTES):
+                shutil.rmtree(PREVIEW_PALETTES, ignore_errors=True)
+            start_render()
+            return self.send_json({'ok': True, 'message': 'palette reset; re-rendering'})
         if path == '/api/remove':
             item = body.get('item')
             if not item:

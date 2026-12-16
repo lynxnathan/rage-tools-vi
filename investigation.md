@@ -15175,3 +15175,11 @@ Press `f` once after `bench route: downtown: start` in a 1-minute RT downtown ru
 screenshot `local/benchmark/20261216-071605-rt/screenshot.png` (3840×2160) still shows the car's
 rear-chase camera (23.4 fps, downtown), so the body-slider visual gate cannot be settled from the
 benchmark screenshot; it needs a character camera shot. Save restored from `/tmp/saves-bodyshot`.
+
+### Workbench tint Reset button (2026-12-16)
+
+Added `POST /api/colour-reset` (removes `/tmp/gtav-upper/textures.rpf` and `/tmp/modtool-palettes`,
+starts a re-render) and a **Reset** button on the tint colour label. Playwright clicked Reset:
+toast `Tint palette reset — re-rendering`, overlay absent, preview ready; label layout checked in
+the 1440×900 screenshot `handoff/ui/workbench-reset-live.png` (`TINT COLOUR` and palette name
+truncated beside Reset). Server stopped; overlay/temp palettes absent.
