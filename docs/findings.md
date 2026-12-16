@@ -162,6 +162,15 @@ rows — the reason earlier palette tests looked inert. The workbench writes the
 the overlay copy and feeds the patched PNGs to the preview. See
 [Ped tinting palettes](reference/ped-tinting.md).
 
+## Texture encoder and BC3 alpha fix
+
+`block::encode` now writes BC1, BC3, BC4, BC5 and raw RGBA8 blocks (min/max endpoints + nearest
+palette indices; BC6H/BC7 return `None`). Roundtrip tests cover solids, alpha ramps and single-channel
+gradients; the BC3 test exposed that the BC3 decoder overwrote the separately decoded alpha with 255
+inside its BC1 colour half — `bc1(..., four_colour=true)` now preserves alpha. `cargo test --offline
+-p rage-formats` is **47 passed**. Remaining: BC6H/BC7 encoders and texture dictionary stream
+write-back.
+
 ## Skinning and pose: the two matrix corrections
 
 The skinned character is a 596-bone skeleton (`packs.rpf@0x45417010`, `ambient_femalebody_head`),
