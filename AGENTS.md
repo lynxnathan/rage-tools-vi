@@ -82,6 +82,14 @@ are appended here.
 
 ## Collaboration protocol
 
+### Handoff to the owner
+
+We are workmates sharing one machine: the agent makes and verifies the change, and the owner opens
+the workbench in their own browser when they choose. A handoff is the report itself — the commit,
+the URL and the artifact paths — backed by headless screenshots and numbers. Visible browser
+windows belong to an owner request; headless checks supply the evidence and keep the owner's
+desktop and apps under their control.
+
 > 2026-11-21: the `script` and `data` worktrees were archived and removed.
 > Only `main` remains. These rules are retained as the protocol if a second
 > workstream is ever recreated; they are not active worktrees today.
@@ -281,7 +289,8 @@ Eight lines. Everything else in this file is history and evidence; this is the p
 5. **A wrong artifact stays** in `handoff/` with its diagnosis, as the measure a fix is judged against.
 6. **Notes say what happens, in the present tense, with numbers.** A rule names the behaviour; the
    failure it excludes is not described, because that sentence loads it.
-7. **A human is asked to look, or to decide.** Arithmetic is settled by a check.
+7. **A human is asked to look, or to decide.** Arithmetic is settled by a check. The agent reports
+   the entry point; the owner opens the workbench in their own browser.
 8. **Credit lives in `CREDITS.md`**, and the project uses whatever works, wherever it was worked out
    first. The product is the loop: load → modify → save → in game.
 

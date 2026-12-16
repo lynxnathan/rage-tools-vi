@@ -135,7 +135,8 @@ The workbench stage is a live Three.js WebGL viewport (`tools/viewer.js`, Three.
 `tools/vendor/three/`; MIT, credited in `CREDITS.md`). `save_view.py --web-glb /tmp/workbench-look.glb`
 makes `rage-view` write a self-contained GLB from the same scene and palette-baked textures it draws
 (the viewer's `--web-glb`). The server serves `/look.glb`, `/viewer.js` and `/vendor/three/...`; when a
-render finishes the browser reloads the GLB while keeping the user's orbit.
+render finishes the browser reloads the GLB while keeping the user's orbit. The handoff reports the
+workbench URL and commit for the owner to open in their own browser; verification runs headless.
 
 Controls (Blender-style):
 
