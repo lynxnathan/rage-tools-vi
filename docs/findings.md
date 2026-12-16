@@ -168,8 +168,7 @@ the overlay copy and feeds the patched PNGs to the preview. See
 palette indices; BC6H/BC7 return `None`). Roundtrip tests cover solids, alpha ramps and single-channel
 gradients; the BC3 test exposed that the BC3 decoder overwrote the separately decoded alpha with 255
 inside its BC1 colour half — `bc1(..., four_colour=true)` now preserves alpha. `cargo test --offline
--p rage-formats` is **47 passed**. Remaining: BC6H/BC7 encoders and texture dictionary stream
-write-back.
+-p rage-formats` is **47 passed**. BC7 mode-6 and BC6H mode-10 encoders complete the transport set; `ttdbreplace <store> <key> <out> <raw.rgba>` writes a re-encoded level 0 through `Store::write_virtual` — a real 1024×1024 BC7 7-mip store texture read back exactly (1,048,576 B level 0, decoded mean error 0.25).
 
 ## Skinning and pose: the two matrix corrections
 
