@@ -14891,3 +14891,12 @@ settled at count=37 (Lucia's look) rather than a 42-kit Jason look, so the dump 
 `6527af78`; beard write is save-verified, not dump-verified. Save restored from
 `/tmp/saves-prejason`; game stopped; original Heavy Stubble is back (beard kit `6ce0ddaa` in the
 Jason look record, active Lucia kits unchanged).
+
+### Browser UI apply test: Wear in game, live re-render (2026-12-16)
+
+Playwright/Chromium clicked the **Wear in game** button on the workbench page (`?slot=top&item=996c190f`):
+toast `Wrote sweatshirtcrewneck fr1 001 loose cc long to save v1625`, button flipped to `Currently
+worn`, worn list gained the sweatshirt, `#render-status` returned to `Live preview` after the
+20-second re-render; screenshot `handoff/ui/workbench-apply-live.png` read back (grey off-shoulder
+sweatshirt on the figure, worn row `TOP` updated). Save restored from `/tmp/saves-ui-apply` and
+server stopped.
