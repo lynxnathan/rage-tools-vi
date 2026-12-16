@@ -15122,3 +15122,11 @@ Browser UI path: applied `efcaa2b1` (`brafullcup`, rows 0,25,0 of `ped_tint_vsta
 `handoff/ui/workbench-colour-live.png` (1440×900) shows the bra straps/pads in bright green with
 copper hair strands. Save restored from `/tmp/saves-colourui`; overlay and temp palettes removed;
 server stopped. The earlier grey screenshot was taken before the colour re-render landed.
+
+### Workbench hair-colour apply visually verified: Jet Black (2026-12-16)
+
+Playwright on `?slot=hair colour&item=09002d44` clicked Wear in game: toast `Wrote Jet Black to save
+v1625`, inspector `Jet Black`/`hair colour`/wearing, worn list updated; after the ~40 s strand
+re-render the 1440×900 screenshot `handoff/ui/workbench-hair-colour-live.png` read back shows black
+strand hair over the head and shoulders (previously copper on the same figure). Save restored from
+`/tmp/saves-haircol`; overlay and palettes cleaned; server stopped.
