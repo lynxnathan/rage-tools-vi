@@ -186,7 +186,12 @@ fn bc1(block: &[u8], four_colour: bool, out: &mut [[u8; 4]; 16]) {
     }
     let indices = u32::from_le_bytes([block[4], block[5], block[6], block[7]]);
     for (i, pixel) in out.iter_mut().enumerate() {
+        let alpha = pixel[3];
         *pixel = palette[((indices >> (2 * i)) & 3) as usize];
+        // BC3 carries alpha separately; its BC1 colour half must not overwrite it.
+        if four_colour {
+            pixel[3] = alpha;
+        }
     }
 }
 
@@ -248,6 +253,177 @@ fn bc4(block: &[u8], channel: usize, out: &mut [[u8; 4]; 16]) {
     }
 }
 
+/// Encodes an RGBA8 image into blocks for the formats the decoder reads.
+///
+/// BC1/BC3/BC4/BC5 use a min/max endpoint pair per 4×4 block and nearest palette index; RGBA8 is
+/// stored verbatim. BC6H and BC7 return `None`: those need the full endpoint/partition encoders
+/// rather than a nearest-colour approximation.
+pub fn encode(kind: Kind, width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    if rgba.len() < width as usize * height as usize * 4 {
+        return None;
+    }
+    if kind == Kind::Rgba8 {
+        return Some(rgba[..width as usize * height as usize * 4].to_vec());
+    }
+    let blocks = kind.block_bytes();
+    if blocks == 0 || matches!(kind, Kind::Bc6 | Kind::Bc7) {
+        return None;
+    }
+    let bw = width.div_ceil(4) as usize;
+    let bh = height.div_ceil(4) as usize;
+    let mut out = Vec::with_capacity(bw * bh * blocks);
+    for by in 0..bh {
+        for bx in 0..bw {
+            let mut block = [[0u8; 4]; 16];
+            for y in 0..4 {
+                for x in 0..4 {
+                    let px = (bx * 4 + x).min(width as usize - 1);
+                    let py = (by * 4 + y).min(height as usize - 1);
+                    let at = (py * width as usize + px) * 4;
+                    block[y * 4 + x].copy_from_slice(&rgba[at..at + 4]);
+                }
+            }
+            match kind {
+                Kind::Bc1 => out.extend_from_slice(&encode_bc1(&block, false)),
+                Kind::Bc3 => {
+                    out.extend_from_slice(&encode_bc4_channel(&block, 3));
+                    out.extend_from_slice(&encode_bc1(&block, true));
+                }
+                Kind::Bc4 => out.extend_from_slice(&encode_bc4_channel(&block, 0)),
+                Kind::Bc5 => {
+                    out.extend_from_slice(&encode_bc4_channel(&block, 0));
+                    out.extend_from_slice(&encode_bc4_channel(&block, 1));
+                }
+                _ => return None,
+            }
+        }
+    }
+    Some(out)
+}
+
+fn rgba565([r, g, b, _]: [u8; 4]) -> u16 {
+    let r = (u16::from(r) * 31 + 127) / 255;
+    let g = (u16::from(g) * 63 + 127) / 255;
+    let b = (u16::from(b) * 31 + 127) / 255;
+    (r << 11) | (g << 5) | b
+}
+
+fn bc1_palette(c0: u16, c1: u16, four: bool) -> [[u8; 4]; 4] {
+    let a = rgb565(c0);
+    let b = rgb565(c1);
+    let mut p = [[0u8; 4]; 4];
+    p[0] = [a[0], a[1], a[2], 255];
+    p[1] = [b[0], b[1], b[2], 255];
+    if c0 > c1 || four {
+        for k in 0..3 {
+            p[2][k] = ((2 * u16::from(a[k]) + u16::from(b[k])) / 3) as u8;
+            p[3][k] = ((u16::from(a[k]) + 2 * u16::from(b[k])) / 3) as u8;
+        }
+        p[2][3] = 255;
+        p[3][3] = 255;
+    } else {
+        for k in 0..3 {
+            p[2][k] = ((u16::from(a[k]) + u16::from(b[k])) / 2) as u8;
+        }
+        p[2][3] = 255;
+        p[3] = [0, 0, 0, 255];
+    }
+    p
+}
+
+fn encode_bc1(block: &[[u8; 4]; 16], four: bool) -> [u8; 8] {
+    // Endpoints: per-channel min/max over the block's RGB values.
+    let (mut lo, mut hi) = ([255u8; 3], [0u8; 3]);
+    for px in block {
+        for k in 0..3 {
+            lo[k] = lo[k].min(px[k]);
+            hi[k] = hi[k].max(px[k]);
+        }
+    }
+    let a = rgba565([lo[0], lo[1], lo[2], 255]);
+    let b = rgba565([hi[0], hi[1], hi[2], 255]);
+    let (c0, c1) = if four {
+        // BC3's colour half always decodes as four-colour; keep a > b for the smoother ramp.
+        if a >= b { (a, b) } else { (b, a) }
+    } else if a == b {
+        (a, b)
+    } else if a > b {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let palette = bc1_palette(c0, c1, four);
+    let mut indices = 0u32;
+    for (i, px) in block.iter().enumerate() {
+        let mut best = 0usize;
+        let mut dist = u32::MAX;
+        for (k, p) in palette.iter().enumerate() {
+            if !four && c0 <= c1 && k == 3 {
+                continue;
+            }
+            let d = (0..3).map(|j| {
+                let e = i32::from(px[j]) - i32::from(p[j]);
+                (e * e) as u32
+            }).sum();
+            if d < dist {
+                dist = d;
+                best = k;
+            }
+        }
+        indices |= (best as u32) << (2 * i);
+    }
+    let mut out = [0u8; 8];
+    out[..4].copy_from_slice(&[c0 as u8, (c0 >> 8) as u8, c1 as u8, (c1 >> 8) as u8]);
+    out[4..].copy_from_slice(&indices.to_le_bytes());
+    out
+}
+
+fn encode_bc4_channel(block: &[[u8; 4]; 16], channel: usize) -> [u8; 8] {
+    let mut vals = [0u8; 16];
+    for (i, px) in block.iter().enumerate() {
+        vals[i] = px[channel];
+    }
+    let mut lo = 255u8;
+    let mut hi = 0u8;
+    for &v in &vals {
+        lo = lo.min(v);
+        hi = hi.max(v);
+    }
+    let (e0, e1) = if lo == hi { (lo, lo) } else { (hi, lo) };
+    let mut palette = [0u8; 8];
+    palette[0] = e0;
+    palette[1] = e1;
+    if e0 > e1 {
+        for i in 1..7 {
+            palette[i + 1] = (((7 - i) as u16 * u16::from(e0) + i as u16 * u16::from(e1)) / 7) as u8;
+        }
+    } else {
+        for i in 1..5 {
+            palette[i + 1] = (((5 - i) as u16 * u16::from(e0) + i as u16 * u16::from(e1)) / 5) as u8;
+        }
+        palette[6] = 0;
+        palette[7] = 255;
+    }
+    let mut weights = 0u64;
+    for (i, &v) in vals.iter().enumerate() {
+        let mut best = 0usize;
+        let mut dist = u32::MAX;
+        for (k, &p) in palette.iter().enumerate() {
+            let d = (i32::from(v) - i32::from(p)).unsigned_abs();
+            if d < dist {
+                dist = d;
+                best = k;
+            }
+        }
+        weights |= (best as u64) << (3 * i);
+    }
+    let mut out = [0u8; 8];
+    out[0] = e0;
+    out[1] = e1;
+    out[2..].copy_from_slice(&weights.to_le_bytes()[..6]);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,4 +479,60 @@ mod tests {
         // The second block is missing entirely: opaque black, not garbage.
         assert_eq!(&image.rgba[4 * 4..4 * 4 + 4], &[0, 0, 0, 0]);
     }
+    fn solid(width: u32, height: u32, colour: [u8; 4]) -> Vec<u8> {
+        (0..(width * height) as usize).flat_map(|_| colour).collect()
+    }
+
+    #[test]
+    fn bc1_solid_roundtrip_is_near_exact() {
+        let src = solid(8, 8, [200, 100, 50, 255]);
+        let block = encode(Kind::Bc1, 8, 8, &src).unwrap();
+        let out = decode(Kind::Bc1, &block, 8, 8);
+        for px in out.rgba.chunks_exact(4) {
+            for k in 0..3 {
+                assert!((i32::from(px[k]) - i32::from(src[k])).abs() <= 8, "{px:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn bc3_alpha_roundtrip_keeps_values() {
+        let mut src = solid(4, 4, [120, 80, 40, 255]);
+        for i in 0..16 {
+            src[i * 4 + 3] = (i * 17) as u8;
+        }
+        let block = encode(Kind::Bc3, 4, 4, &src).unwrap();
+        let out = decode(Kind::Bc3, &block, 4, 4);
+        for i in 0..16 {
+            let a = out.rgba[i * 4 + 3];
+            let want = src[i * 4 + 3];
+            assert!((i32::from(a) - i32::from(want)).abs() <= 20, "{a} vs {want}");
+        }
+    }
+
+    #[test]
+    fn bc4_and_bc5_encode_their_channels() {
+        let mut src = solid(4, 4, [0, 0, 0, 255]);
+        for i in 0..16 {
+            src[i * 4] = (i * 17) as u8;
+            src[i * 4 + 1] = 255 - (i * 17) as u8;
+        }
+        let b4 = encode(Kind::Bc4, 4, 4, &src).unwrap();
+        let o4 = decode(Kind::Bc4, &b4, 4, 4);
+        let b5 = encode(Kind::Bc5, 4, 4, &src).unwrap();
+        let o5 = decode(Kind::Bc5, &b5, 4, 4);
+        for i in 0..16 {
+            assert!((i32::from(o4.rgba[i * 4]) - i32::from(src[i * 4])).abs() <= 20);
+            assert!((i32::from(o5.rgba[i * 4]) - i32::from(src[i * 4])).abs() <= 20);
+            assert!((i32::from(o5.rgba[i * 4 + 1]) - i32::from(src[i * 4 + 1])).abs() <= 20);
+        }
+    }
+
+    #[test]
+    fn rgba8_encode_is_byte_exact() {
+        let src = solid(3, 2, [1, 2, 3, 4]);
+        let out = encode(Kind::Rgba8, 3, 2, &src).unwrap();
+        assert_eq!(out, src);
+    }
+
 }

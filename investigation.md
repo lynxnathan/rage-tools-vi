@@ -14967,3 +14967,13 @@ characters. The rule for this repo: **full-character composition and garment clo
 reference skin (`sixng outfit` + `glb_skin`/save_view)**; our own pose/skinning path is validated on
 body parts (hand/head: edges 1.000/1.143/1.084, joints 0.0 mm). The garment own-pose row is closed
 as a deliberate division, not an open blocker.
+
+### BCn encoder: BC1/BC3/BC4/BC5 + RGBA8, and a BC3 alpha decode fix (2026-12-16)
+
+`rage_formats::block::encode(kind, w, h, rgba) -> Option<Vec<u8>>` now encodes BC1/BC3/BC4/BC5
+(min/max endpoints, nearest palette index) and raw RGBA8; BC6H/BC7 return `None`. Roundtrip tests:
+BC1 solid within 8, BC3 alpha within 20, BC4/BC5 channels within 20, RGBA8 byte-exact; `cargo test
+--offline -p rage-formats` **47 passed**. The test exposed an existing BC3 decoder bug: the BC1
+colour-half decode overwrote the separately decoded alpha with 255; `bc1(..., four_colour=true)` now
+preserves the alpha channel. Remaining encoding work: BC6H and BC7 block encoders and wiring a
+texture's re-encoded stream back through `patchstream`/`ttdb` writes.
