@@ -263,6 +263,7 @@ button,input{font:inherit;color:inherit}
           Wear in game
         </button>
         <button class="btn remove" id="btn-remove" title="Remove this worn item">Remove</button>
+        <button class="btn" id="btn-own" title="Add this item to the wardrobe inventory">Own</button>
       </div>
       <div class="divider"></div>
       <div class="panel">
@@ -430,6 +431,13 @@ async function applyItem(){
   if(j.ok){ toast('Wrote ' + pretty(it.drawable) + ' to save v' + state.save_version); await refresh(); poll(); }
   else { toast('Apply failed: ' + (j.error||j.message||'unknown'), true); drawInspector(); }
 }
+async function ownItem(){
+  const it = currentItem(); if(!it) return;
+  const r = await fetch('/api/own',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({item:it.item})});
+  const j = await r.json();
+  if(j.ok) toast('Added ' + pretty(it.drawable) + ' to wardrobe');
+  else toast('Own failed: ' + (j.error||j.message||'unknown'), true);
+}
 async function removeItem(){
   const it = currentItem(); if(!it) return;
   const r = await fetch('/api/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({item:it.item})});
@@ -450,6 +458,7 @@ $('zoom-out').onclick = ()=>setZoom(zoom-0.12);
 $('zoom-in').onclick = ()=>setZoom(zoom+0.12);
 $('btn-apply').onclick = applyItem;
 $('btn-remove').onclick = removeItem;
+$('btn-own').onclick = ownItem;
 $('btn-render').onclick = async ()=>{ await fetch('/api/render',{method:'POST'}); toast('Render queued'); poll(); };
 $('search').oninput = e => { filter = e.target.value.trim().toLowerCase(); drawItems(); };
 window.addEventListener('keydown', e=>{

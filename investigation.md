@@ -15017,3 +15017,12 @@ again). Save restored from `/tmp/saves-removeui`; server stopped.
 
 `rage-formats bcencode <raw.rgba> <width> <height> <bc1|bc3|bc4|bc5|rgba8> <out>` wraps
 `block::encode`; test 4×4 solid BC1 raw → `/tmp/bc1out.bin` 8 bytes.
+
+### Workbench Own button (2026-12-16)
+
+Inspector gained an **Own** button (`POST /api/own` → `own_item.py --item`). Playwright on
+`?slot=top&item=996c190f` clicked Own: toast `Added sweatshirtcrewneck fr1 001 loose cc long to
+wardrobe`, item `0x996c190f` classified `add` via `items.classify`; screenshot
+`handoff/ui/workbench-own-live.png` inspected (Own beside Wear in game; toast; wardrobe entry
+written). Unoffered items return `Own failed: items.apply failed: FeatureError: not_offered`
+(glasses `56d51673`) without writing. Save restored from `/tmp/saves-ui-apply`; server stopped.
