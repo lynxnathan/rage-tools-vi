@@ -16,6 +16,10 @@ python3 tools/save_dial.py --remove-kit 0x2aa94b1d         # remove a worn kit r
 python3 tools/modtool.py own 0x008ef27d                  # wardrobe item (kept by the game's next save)
 python3 tools/modtool.py hair --style 04978c49 --colour 09002d44   # hairstyle / colour (dump-verified)
 python3 tools/hair.py --brows "Angled brows" --lashes "Cat-eye lashes"   # also --beard/--beard-colour (Jason)
+python3 tools/body_dial.py --show                       # current body slider kits from the look records
+python3 tools/body_dial.py --weight 1.0                 # overall Body weight dial (all 12 Weight regions)
+python3 tools/body_dial.py --set "Weight: back=0.5" --dry
+python3 tools/body_dial.py --reset                      # remove every body-shape slider kit
 python3 tools/modtool.py look mandy                      # save-garage character look (see limits below)
 python3 tools/look_view.py --model cs_mandy --parts /tmp/mandy-parts/cs_mandy/parts.json  # preview the worn look in apps/rage-view
 python3 tools/save_view.py --out /tmp/save-look.png [--window]   # the save's worn look + look records, textured, composed
@@ -63,7 +67,7 @@ palette/rows back into the scene TSV.
 ## Web workbench (`tools/workbench.py`)
 
 `python3 tools/workbench.py --port 8770` serves the illustrated workbench at
-`http://127.0.0.1:8770/`: slot rail (**33 slots**: core clothes + six accessory slots + 18 accessory groups — `piercing`, `mask`, `wraps`, `gloves`, `socks`, `belt`, `rings`, `neckwear`, `headphones`, `armor`, `fingernails`, `toenails`, `anklets`, `camera helmet`, `sports light`, `name tag`, `bodice`, `gilets` — plus `body` with 438 body-slider options, one per value; selecting replaces the same slider's active kit) and searchable item cards with colour swatches, the live worn-look
+`http://127.0.0.1:8770/`: slot rail (**33 slots**: core clothes + six accessory slots + 18 accessory groups — `piercing`, `mask`, `wraps`, `gloves`, `socks`, `belt`, `rings`, `neckwear`, `headphones`, `armor`, `fingernails`, `toenails`, `anklets`, `camera helmet`, `sports light`, `name tag`, `bodice`, `gilets` — plus `body`, which opens the **35 body dials** — a master **Body weight** slider (all 12 Weight regions) and grouped Weight/Muscle/Shape/Other sliders with Reset; the legacy 438-option catalogue stays in state data) and searchable item cards with colour swatches, the live worn-look
 preview stage (`save_view.py`, re-rendered after edits), inspector with tint palette presets and
 custom colour, `Wear in game` / `Remove` / `Own` (`save_dial.py`, including empty-slot `--add-kit` and `--remove-kit`; `own_item.py` for wardrobe), and the worn-kit list, hair/hair-colour/brows/lashes slots from the barber offer (`hair.py`), preview
 auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{item,rgb}`,
@@ -83,6 +87,28 @@ Apply paths verified against a backup of the current save (restored afterwards):
 `v1625/1` and re-rendered the preview; `POST /api/colour` patched rows into the overlay copy and
 re-rendered. Hair styles are strand grooms (`sixng outfit --hair`), so the preview's bald head is the
 viewer's groom gap rather than a missing kit.
+
+## Body dials (`tools/body_dial.py`)
+
+Body-shape slider kits are the game's 35 body controls (`cache/save-tools/save-garage/engine/bodysliders.json`:
+12 `Weight: <region>`, 14 `Muscle` incl. biceps/triceps, 5 Shape + `Thigh: upper width`, 3 Other). They live in
+the character's **look records** (for Lucia `3db5f65a`, `2750d0b2`, `a714bf1a` — every record holding a head),
+not the worn-outfit record: `charlooks.apply` removes the chosen layer's old kit and inserts the new kit after
+the last body-shape kit, ahead of barber hair/beard kits. `body_dial.py` decrypts JSAV, applies the pick, re-encrypts
+and rebuilds the Save Game Header, then re-decrypts to verify the shape.
+
+- `--weight 1.0` sets all 12 `Weight:` layers to their nearest kit; `--set "Weight: back=0.5"` moves one control;
+  `--reset` removes all slider kits; `--show` prints current kits; `--list` prints the 35 controls/amounts; `--dry`
+  plans without writing; `--json` returns the result for the workbench.
+- Preview: `save_view.py` reads body-slider kits from the look records and passes SixNG `--body-shape` **plus
+  `--rig helpers`** (native OBJ stays in bind pose). `obliques` maps to SixNG's `muffin` region name.
+- Workbench: the `body` slot renders 35 range dials with a prominent master **Body weight** (thin −1 to heavy +1)
+  and Reset; moving a dial writes the kit(s) and re-renders the live preview (`POST /api/body`: `weight`, `set`,
+  `reset`). Browser check: `tools/workbench_body_test.py` (`default → +1`, 12 sliders set, toast names the three
+  look records, preview re-rendered, save restored). Screenshot:
+  `handoff/ui/workbench-body-dial-after.png` (copied to `docs/assets/ui/`).
+
+![Body dials](assets/ui/workbench-body-dial-after.png)
 
 ## Accessory audit (`tools/accessory_audit.py`)
 
@@ -141,6 +167,8 @@ palette/rows back into the scene TSV it was opened from (`--scene`), `F1` toggle
 ## Files
 
 - `tools/save_dial.py` — edit/add a row, name/list lookup, encrypt, Save Game Header (`1`).
+- `tools/body_dial.py` — body-shape dials (`--weight`, `--set`, `--reset`, `--show`, `--list`) through save-garage look records.
+- `tools/workbench_body_test.py` — browser Body weight dial test (Playwright, backups/restores the save).
 - `tools/dial_run.py` — one-command dial + game + dump verdict.
 - `tools/own_item.py` — wardrobe inventory item (`save-garage` `items.apply`).
 - `tools/npc_look.py` — `charlooks.apply` look preset and `mmchar.apply` model swap (see limits above).

@@ -1,8 +1,28 @@
 # Plan
 
-Live check/todo list — the 2026-12-16 viewer/weight/accessory gates are closed; parked research is named at the end.
+Live check/todo list — the 2026-12-16 viewer/weight/accessory gates and first modify dial (body weight) are closed; parked research is named at the end.
  Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
+
+## Now (2026-12-16) — modify dials: body weight first
+
+The modify loop now has a real body-shape surface. Earlier body-slider kits went into the worn record
+and the preview ignored the body-shape rig; the kits belong in the look records (`charlooks.apply`)
+and SixNG bakes the shape into the OBJ only with `--rig helpers`.
+
+- [x] **Body weight dial** (`tools/body_dial.py` + workbench Body dials): master `--weight` sets all
+      12 `Weight: <region>` layers, `--set` moves one of the 35 sliders, `--reset` clears them,
+      `--show`/`--list`/`--dry` inspect; writes through save-garage `charlooks.apply` on the JSAV blob
+      (3 look records: `2750d0b2`, `3db5f65a`, `a714bf1a`), re-encrypts and verifies the written shape.
+      `save_view.py` maps `obliques` → SixNG `muffin` and passes `--rig helpers` when a shape spec is
+      present. Gate: save readback has the chosen kits; preview changes visibly — `--weight 1.0`
+      wrote 12 layers × 3 look records (430,784 B v1625/0), neutral vs heavy diff bbox
+      (248,125,551,781), **45,234 px**; workbench Playwright moved `default` → `+1`, toast wrote
+      `2750d0b2, 3db5f65a, a714bf1a`, 35 dials, live preview rendered, save restored; screenshot
+      `handoff/ui/workbench-body-dial-after.png`; pure checks in `tests/test_mod_tools.py`.
+      Falsifier: body shape unchanged in preview/save (the old native-rig render and worn-record write
+      did fail this). In-title character shot not repeated (body shape is dump-blind; preview route
+      and PS5-tested save-garage write used).
 
 ## Now (2026-12-16) — viewer meets the bar, full character coverage
 

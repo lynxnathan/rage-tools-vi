@@ -15294,3 +15294,51 @@ now checks every accessory item resolves in the workbench catalogue and `save_di
 all 115 items. Options added to `save_view.py`: `--work-dir`, `--exclude-slots`, `--no-hair`.
 In-game dump was not repeated per item: the audit gate's preview route covers every item; apply
 tool path is covered by Playwright + save restore and the pure test.
+
+### Modify dials start: Body weight writes look records + preview bakes the rig (2026-12-16)
+
+The earlier body-slider dials wrote kits into the worn record (`9d26590d`), which is why the dump was
+blind and the preview stayed neutral. Save-garage's body sliders (`charlooks.py` BODY SLIDERS) write
+to **every look record holding a head** (`3db5f65a`, `2750d0b2`, `a714bf1a` for Lucia), removing any
+kit on a picked layer and inserting the new kit after the record's last body-shape kit and before the
+first barber groom kit; `charlooks.apply(jsav, {'experimental': True, who: {'shape': {layer: kit}}})`
+does that and verifies the result. `tools/body_dial.py` now decrypts the newest `SARC0015` to JSAV
+(`GTA-6-Save-decrypt`), applies the pick on the JSAV blob, re-encrypts and rebuilds file `1`
+(`xboxsave.save_game_header`), re-decrypting the written container to check the shape. Dial commands:
+`--weight <amount>` (overall Body weight: all **12** `Weight: <region>` layers at their nearest
+offered kit, the same mapping SixNG's `allweight` uses), `--set "NAME=AMOUNT"` (one control),
+`--reset`, `--show`, `--list`, `--dry`, `--json`, `--saves`.
+
+The 35 sliders in `bodysliders.json`: 12 Weight regions, 14 Muscle (12 regions + biceps/triceps),
+5 Shape (`Butt: shape`, `Chest: height/lift/volume`, `Hip: height`) + `Thigh: upper width`, 3
+`Other` controls. Two preview bugs fixed alongside:
+- `save_view.py` mapped `Weight: obliques`/`Muscle: obliques` to `gcweightobliques`/`gcmuscleobliques`,
+  which SixNG's rig rejects; those controls are named `gcweightmuffin`/`gcmusclemuffin`.
+- `sixng outfit --rig native` puts body-shape in joint nodes while its OBJ export stays in bind pose
+  (the earlier neutral == gcbutt=1 result). With a body-shape spec, `save_view.py` now passes
+  `--rig helpers`, which bakes active body-shape deformation into rest geometry.
+
+Measured on a copy of the real save (`/tmp/body-test`): `body_dial.py --weight 1.0` wrote 12 slider
+layers to look records `2750d0b2, 3db5f65a, a714bf1a` (430,784 B v1625/0), `--show` read back all
+twelve = 1 (e.g. `Weight: back` kit `507502c0`, `Weight: obliques` kit `244d4dde`), `--set
+"Weight: obliques=0.5"` replaced its kit, and `--reset` removed all slider kits. Preview on the real
+worn look at 900×900: neutral vs heavy (all 12 weights = 1) difference bbox **(248, 125, 551, 781)**,
+**45,234 changed pixels**; `/tmp/body-weight1.png` read back as a visibly heavier figure (belly,
+hips, thighs, stretched hoodie).
+
+Web workbench Body slot is now a **35-dial panel**: master **Body weight** (`-1` thin to `+1` heavy,
+sets all 12 Weight regions), grouped sliders for Weight / Muscle / Shape / Other, per-slider value
+(or `default`), and Reset dials. `POST /api/body` actions `weight` / `set` / `reset` call `body_dial.py`;
+`GET /api/state` includes `body_dials` (definitions + current kits). Playwright
+(`tools/workbench_body_test.py`, server port 8790) opened `?slot=body`: before `default`; set master
+to `+1` -> toast `Body weight dial set to 1 — wrote 2750d0b2, 3db5f65a, a714bf1a look record(s)`,
+state `weight = 1`, 12 sliders set, inspector tags `body weight +1 · 12 sliders set · look records
+3db5f65a · 2750d0b2 · a714bf1a`, live preview re-rendered (status `rendering: false`, `preview_ts`
+updated), screenshot `handoff/ui/workbench-body-dial-after.png` read back (heavy figure, master +1,
+group sliders at +1). Save restored from `/tmp/saves-body-dial`; `body_dial --show` afterwards says
+`no slider kits set (defaults)`. `tests/test_mod_tools.py` adds checks for 35 sliders, master weight
+covering 12 regions, snapping/clearing, `--set` parsing, obliques→muffin mapping and all named body
+sliders mapped to preview controls. The body weight is not dump-visible (no MetaPed component); the
+save edit is save-garage's PS5-tested look-record write and the preview uses the game's own rig via
+SixNG; the visual body-shape gate was settled in the preview (an in-title character shot remains a
+separate capture).

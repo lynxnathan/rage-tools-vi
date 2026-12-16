@@ -99,7 +99,9 @@ item template's own states; `tools/dial_run.py` settles a `VICTORY_OUTFIT_DUMP` 
 in the running title; `tools/palette_patch.py` writes tint-palette rows in `textures.rpf@2263010` and
 that loop is proven in the title too. `tools/workbench.py` serves the browser workbench over the same
 save: slot rail, swatch cards, fitted transparent preview, tint presets/custom colour, hair/barber
-slots, and `Wear in game`. Command reference and rules: [docs/MODTOOL.md](docs/MODTOOL.md).
+slots, **35 body dials** (master Body weight + Weight/Muscle/Shape/Other sliders written into the look
+records by `tools/body_dial.py` and baked into the preview with SixNG `--rig helpers`), and `Wear in
+game`. Command reference and rules: [docs/MODTOOL.md](docs/MODTOOL.md).
 
 `tools/check.sh --fast` runs the syntax, Rust, pixel, extraction and analysis checks; the full
 `tools/check.sh` also builds the MkDocs site. The pose/skinning chain is fixed and measured against the

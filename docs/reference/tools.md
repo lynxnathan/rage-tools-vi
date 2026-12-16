@@ -12,7 +12,7 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-227 scripts.
+229 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
@@ -35,6 +35,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`awc_framing_ff02.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/awc_framing_ff02.py) | Parse the `0xff02` / `0xff25` AWC variants and report their codecs. |  |
 | [`awc_parse.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/awc_parse.py) | Parse an `ADAT` bank, following the published GTA VI audio layout. |  |
 | [`bink_index.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bink_index.py) | Index the Bink2 movies inside `movies.rpf`. | --out |
+| [`body_dial.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/body_dial.py) | Character body-shape dials: write save-garage body-slider kits into the look records. | --list --reset --set --show --weight |
 | [`bone_corpus.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bone_corpus.py) | Match plaintext data.rpf PSIN bone names against the script.rpf object tree. |  |
 | [`bone_geometry.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bone_geometry.py) | Summarize class-0 bone centroids, extents, and shared-hash templates. |  |
 | [`bone_geometry_names.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bone_geometry_names.py) | Predict bone names from geometry, inside a rig family. | --out |
@@ -238,6 +239,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`wine_gdb.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/wine_gdb.py) | Attach gdb to the running console image and stop at image addresses. | --at --game-dir --single |
 | [`workbench.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench.py) | RAGE Workbench server: a local web UI over save_dial.py / palette_patch.py / save_view.py. |  |
 | [`workbench_apply_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_apply_test.py) | Browser click test: Wear in game on the workbench, wait for save + live re-render. |  |
+| [`workbench_body_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_body_test.py) | Browser test: move the Body weight dial to +1 on the workbench, wait for save write + live re-render. |  |
 | [`workbench_ui_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_ui_test.py) | Browser-level smoke test of the web workbench (slot click, item select, tint swatch, search). | --with |
 | [`wrapper_probe.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/wrapper_probe.py) | Probe 32-byte +0x10 wrappers for a signature that predicts rotation leaves. |  |
 | [`xgameruntime.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/xgameruntime.py) | Build the Xodus xgameruntime into `cache/shims` so the image talks to a real GDK layer. | --check --rebuild |

@@ -143,6 +143,41 @@ def load_catalogue():
     return out
 
 
+def body_dials_payload():
+    """Current body-shape slider kits from the look records + dial definitions for the Body slot."""
+    import body_dial as BD
+    import save_view
+    _, sliders, _ = BD.load_sliders()
+    ver, vdir = BD.newest_save(save_view.SAVES)
+    blob = os.path.join(vdir, '0')
+    import gta6_save_tool as S
+    jsav, _, _ = S.decrypt_save(open(blob, 'rb').read(), log=lambda *a, **k: None)
+    shape = BD.read_shape(jsav, 'lucia')
+    info = BD.parse_shape(shape, sliders)
+    out = []
+    for sl in sliders:
+        cur = info.get(sl['id'])
+        name = sl['name']
+        group = ('Weight' if name.startswith('Weight: ') else
+                 'Muscle' if name.startswith('Muscle: ') else
+                 'Other' if name.startswith('Other: ') else 'Shape')
+        amounts = [round(float(v), 4) for v, _ in sl['opts']]
+        diffs = [round(b - a, 4) for a, b in zip(amounts, amounts[1:]) if b > a]
+        out.append({
+            'id': sl['id'], 'name': name, 'group': group,
+            'min': amounts[0], 'max': amounts[-1], 'step': min(diffs) if diffs else 0.1,
+            'opts': amounts,
+            'current': None if cur is None else cur['amount'],
+            'kit': None if cur is None else cur['kit'],
+        })
+    weights = [x for x in out if x['group'] == 'Weight']
+    all_set = all(x['current'] is not None for x in weights)
+    common = {x['current'] for x in weights}
+    weight = next(iter(common)) if all_set and len(common) == 1 else None
+    return {'sliders': out, 'weight': weight,
+            'weight_default': all(x['current'] is None for x in weights)}
+
+
 def worn_state():
     sys.path.insert(0, TOOLS)
     import save_view
@@ -186,12 +221,17 @@ def state_payload():
         cur_item = cur.get(s, '')
         items = sorted(cat[s].values(), key=lambda x: (x['item'] != cur_item, x['drawable'], x['item']))
         slots.append({'name': s, 'current': cur_item, 'items': items})
+    try:
+        body_dials = body_dials_payload()
+    except Exception as e:
+        body_dials = {'error': str(e), 'sliders': [], 'weight': None, 'weight_default': True}
     return {
         'save_version': ver, 'character': 'Lucia', 'model': 'player_story000_00',
         'slots': slots, 'worn': worn, 'worn_kits': len(kits),
         'preview': '/preview.png?t=' + str(int(render_state.get('preview_ts', 0) * 1000)),
         'rendering': render_state['busy'],
         'settings': render_settings,
+        'body_dials': body_dials,
     }
 
 
@@ -356,6 +396,38 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'ok': True, 'settings': render_settings})
         if path == '/api/verify':
             return self.send_json({'ok': start_verify()})
+        if path == '/api/body':
+            action = body.get('action')
+            args = [sys.executable, os.path.join(TOOLS, 'body_dial.py'), '--who', 'lucia', '--json']
+            if action == 'weight':
+                if 'value' not in body:
+                    return self.send_json({'ok': False, 'error': 'value required'}, 400)
+                args += ['--weight', str(body['value'])]
+            elif action == 'set':
+                if not body.get('slider') or 'value' not in body:
+                    return self.send_json({'ok': False, 'error': 'slider and value required'}, 400)
+                args += ['--set', f"{body['slider']}={body['value']}"]
+            elif action == 'reset':
+                args += ['--reset']
+            else:
+                return self.send_json({'ok': False, 'error': 'action must be weight, set or reset'}, 400)
+            r = subprocess.run(args, capture_output=True, text=True)
+            if r.returncode != 0:
+                msg = (r.stderr or r.stdout or 'body dial failed').strip().splitlines()[-1]
+                return self.send_json({'ok': False, 'error': msg[:300]}, 400)
+            try:
+                result = json.loads(r.stdout.strip().splitlines()[-1])
+            except Exception:
+                result = {'ok': True}
+            start_render()
+            if action == 'weight':
+                msg = f"Body weight dial set to {float(body['value']):g} — wrote {', '.join(result.get('records', []))} look record(s)"
+            elif action == 'set':
+                sdef = next((x for x in result.get('sliders', {}).values() if x.get('kit')), None)
+                msg = f"Body dial set — wrote {', '.join(result.get('records', []))} look record(s)"
+            else:
+                msg = 'Body dials reset — slider kits removed'
+            return self.send_json({'ok': True, 'message': msg, 'result': result})
         if path == '/api/apply':
             slot, item = body.get('slot'), body.get('item')
             if not slot or not item:

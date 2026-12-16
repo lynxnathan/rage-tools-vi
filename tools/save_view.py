@@ -21,9 +21,9 @@ VIEWER = os.path.join(ROOT, 'apps/rage-view/target/release/rage-view')
 SAVES = os.path.expanduser('~/code/VIctory-xmem/local/data/7952987A/saves')
 sys.path.insert(0, os.path.join(TOOLS, 'GTA-6-Save-decrypt'))
 
-def worn_kits(who, active_only=False):
+def worn_kits(who, active_only=False, saves=None):
     import gta6_save_tool as S
-    dirs = sorted(glob.glob(os.path.join(SAVES, '*', '*', 'SARC0015~*')))
+    dirs = sorted(glob.glob(os.path.join(saves or SAVES, '*', '*', 'SARC0015~*')))
     vers = [(int(re.search(r'/v(\d+)$', d).group(1)), d) for d in glob.glob(os.path.join(dirs[0], 'v*')) if os.path.isfile(os.path.join(d, '0'))]
     ver, vdir = max(vers)
     jsav, body, rep = S.decrypt_save(open(os.path.join(vdir, '0'), 'rb').read())
@@ -48,11 +48,15 @@ BODY_SLIDER_CONTROLS = {
     'Chest: lift': 'gccleavage', 'Chest: volume': 'gcbreasts',
     'Thigh: upper width': 'gcweightthigh',
 }
+# SixNG's rig names the oblique/muffin region `muffin`; bodysliders labels it "obliques".
 for _part in ('back', 'belly', 'butt', 'calf', 'chest', 'forearm', 'hip', 'neck', 'obliques',
               'shoulder', 'thigh', 'upper arm'):
     _key = _part.replace(' ', '')
-    BODY_SLIDER_CONTROLS['Weight: ' + _part] = 'gcweight' + _key
-    BODY_SLIDER_CONTROLS['Muscle: ' + _part] = 'gcmuscle' + _key
+    _rig = 'muffin' if _key == 'obliques' else _key
+    BODY_SLIDER_CONTROLS['Weight: ' + _part] = 'gcweight' + _rig
+    BODY_SLIDER_CONTROLS['Muscle: ' + _part] = 'gcmuscle' + _rig
+BODY_SLIDER_CONTROLS['Muscle: biceps'] = 'gcmusclebiceps'
+BODY_SLIDER_CONTROLS['Muscle: triceps'] = 'gcmuscletriceps'
 
 def body_shape_arg(kits):
     path = os.path.join(TOOLS, 'save-garage', 'engine', 'bodysliders.json')
@@ -167,8 +171,9 @@ def main():
     ap.add_argument('--exclude-slots', dest='exclude_slots', default='',
                     help='comma list of ped-parts slots/items whose worn kits to leave out (audit base look)')
     ap.add_argument('--no-hair', dest='no_hair', action='store_true', help='skip strand hair (audit base look)')
+    ap.add_argument('--saves', default=SAVES, help='save root (default the VIctory saves)')
     a = ap.parse_args()
-    ver, kits = worn_kits(a.who)
+    ver, kits = worn_kits(a.who, saves=a.saves)
     # Body-slider kits in the worn/look records -> SixNG --body-shape controls.
     body_shape = body_shape_arg(kits)
     if body_shape:
@@ -234,7 +239,10 @@ def main():
     cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK, '--parts', ','.join(drawables),
            '-o', glb, '--obj', '--tex', 'png', '--quiet']
     if body_shape:
-        cmd += ['--body-shape', body_shape]
+        # `--rig native` keeps the body-shape pose in joint nodes only; the OBJ export then stays in
+        # bind pose. `--rig helpers` bakes the active body-shape deformation into the rest geometry
+        # (preserving SKEL/MH/RB/FB + active GM helpers), so the preview shows the dialled shape.
+        cmd += ['--body-shape', body_shape, '--rig', 'helpers']
 
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:

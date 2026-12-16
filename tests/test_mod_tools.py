@@ -189,6 +189,29 @@ def main():
     check("save_dial auto_state for every accessory item",
           all(len(save_dial.auto_state('lucia', it)[0]) == 8 for it in accessory_ids),
           f"{len(accessory_ids)} items")
+    # body dials: 35 sliders, master weight -> all 12 Weight: layers, obliques maps to SixNG muffin
+    import body_dial
+    _, sliders, shape_layer = body_dial.load_sliders()
+    check("body_dial 35 sliders", len(sliders) == 35 and len(shape_layer) > 300, str(len(sliders)))
+    wpick = body_dial.weight_pick(sliders, 1.0)
+    wsliders = [x for x in sliders if x['name'].startswith('Weight: ')]
+    check("body_dial master weight covers 12 regions", len(wpick) == 12 and len(wsliders) == 12,
+          f"{len(wpick)} layers")
+    check("body_dial master weight kits are the 1.0 kits",
+          all(wpick[x['id']] == dict((round(v, 4), k) for v, k in x['opts'])[1.0] for x in wsliders))
+    check("body_dial pick_kit snaps and clears",
+          body_dial.pick_kit(wsliders[0], 0.46)[0] == dict((round(v, 4), k) for v, k in wsliders[0]['opts'])[0.5]
+          and body_dial.pick_kit(wsliders[0], 'none')[0] == '')
+    setp = body_dial.parse_set(sliders, ['Weight: obliques=0.5', 'Butt: shape=1.0'])
+    check("body_dial --set parses names", len(setp) == 2 and setp[body_dial.find_slider(sliders, 'Butt: shape')['id']]
+          == dict((round(v, 4), k) for v, k in body_dial.find_slider(sliders, 'Butt: shape')['opts'])[1.0])
+    check("save_view obliques maps to SixNG muffin",
+          save_view.BODY_SLIDER_CONTROLS.get('Weight: obliques') == 'gcweightmuffin'
+          and save_view.BODY_SLIDER_CONTROLS.get('Muscle: obliques') == 'gcmusclemuffin')
+    # every non-Other body slider name has a preview control mapping
+    mapped = {x['name'] for x in sliders if not x['name'].startswith('Other: ')}
+    check("save_view maps every named body slider", all(n in save_view.BODY_SLIDER_CONTROLS for n in mapped),
+          str([n for n in mapped if n not in save_view.BODY_SLIDER_CONTROLS][:5]))
 
     if FAILED:
         print(f"FAIL: {len(FAILED)} check(s)")
