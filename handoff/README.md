@@ -4,14 +4,23 @@ Every table here, its size, and where it comes from. Rendered from
 `handoff/provenance.tsv` by `tools/handoff_manifest.py`; that manifest is the
 source of truth and is checked by `tools/check.sh`.
 
-**122 tables** — 113 generated, 4 curated, 5 legacy, 0 unclassified.
+**123 tables** — 113 generated, 4 curated, 5 legacy, 1 unclassified.
+
+## Unclassified — producer not identified yet
+
+These are listed so the question stays visible; each needs either a
+producer or a curated reason in `provenance.tsv`.
+
+| file | rows |
+| --- | ---: |
+| `bone-names-fragments.tsv` | 596 |
 
 ## Curated (hand-maintained)
 
 | file | rows | why |
 | --- | ---: | --- |
 | `bone-hash-names-curated.tsv` | 60 | bones confirmed by hand against geometry |
-| `names.tsv` | 36,952 | JOAAT names from CodeWalker meta plus harvested corpus |
+| `names.tsv` | 37,449 | JOAAT names from CodeWalker meta plus harvested corpus |
 | `packs-label-queue.tsv` | 128 | work queue, not a derived result |
 | `psin-vocabulary.tsv` | 80 | named PSIN values grouped by hand |
 

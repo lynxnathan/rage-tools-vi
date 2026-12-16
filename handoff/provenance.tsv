@@ -13,6 +13,7 @@ audio-variant-decode.tsv	4704	9	generated	exact name in a tool
 audio-xma2-decode.tsv	166	10	generated	exact name in a tool
 bone-hash-names-curated.tsv	60	4	curated	bones confirmed by hand against geometry
 bone-hash-names.tsv	99	4	generated	exact name in a tool
+bone-names-fragments.tsv	596	3	unknown	
 bulk-extraction-status.tsv	1	9	generated	tool name appears in the table name: tools/bulk_extract.py
 bulk-extraction-verification-summary.tsv	2	7	generated	exact name in a tool
 core-bvh4-descriptors.tsv	269106	15	generated	family: bvh4 descriptor manifests
@@ -31,7 +32,7 @@ header-words.tsv	4373	34	generated	tool name appears in the table name: tools/he
 index-coverage.tsv	22	6	generated	exact name in a tool
 models-census.tsv	16	12	generated	exact name in a tool
 name-coverage.tsv	27	7	generated	exact name in a tool
-names.tsv	36952	7	curated	JOAAT names from CodeWalker meta plus harvested corpus
+names.tsv	37449	7	curated	JOAAT names from CodeWalker meta plus harvested corpus
 navmeshes-entries-chains.tsv	25981	8	generated	family: entry reconciliation
 navmeshes-entries.tsv	2447	8	generated	family: entry manifests (tools/corpus_pass.sh)
 nested-packs.tsv	4356	7	generated	exact name in a tool
