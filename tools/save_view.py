@@ -281,8 +281,8 @@ def main():
         if not os.path.exists(hair_obj):
             hair_glb_base = os.path.join(work, 'hair-only.glb')
             hair_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK,
-                        '--parts', hair_style, '--hair', '--hair-ribbons', '3', '--hair-mesh', 'ribbons',
-                        '--hair-density', '0.02', '--hair-max', '600', '--hair-points', '5',
+                        '--parts', hair_style, '--hair', '--hair-ribbons', '4', '--hair-mesh', 'ribbons',
+                        '--hair-density', '0.05', '--hair-max', '1500', '--hair-points', '6',
                         '--hair-slots', 'hair', '--hair-style', hair_style.removesuffix('_full'),
                         '-o', hair_glb_base, '--quiet']
             hr = subprocess.run(hair_cmd, capture_output=True, text=True)

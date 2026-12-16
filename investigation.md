@@ -15161,3 +15161,10 @@ toast). Save restored from `/tmp/saves-verifyui`; server stopped.
 without a dump component). Tested via `/api/verify` on port 8797: `verify_busy true → false`,
 `verify_result "count=37 · 37 kits · active 5/5"`; save restored from `/tmp/saves-verify2`;
 server stopped.
+
+### Denser hair strands for preview (2026-12-16)
+
+Raised save_view strand sampling to `--hair-ribbons 4 --hair-density 0.05 --hair-max 1500
+--hair-points 6`: cached OBJ grew 319 KB → 977 KB, preview 58,751 → 65,925 triangles; rendered
+`handoff/ui/save_view-hair.png` (900×900) shows a fuller copper lob covering the crown better while
+keeping the 17-part count. Cache key unchanged; delete `cache/save-view-hair/` after option changes.
