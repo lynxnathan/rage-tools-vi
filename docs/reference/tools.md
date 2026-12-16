@@ -12,10 +12,11 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-226 scripts.
+227 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
+| [`accessory_audit.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/accessory_audit.py) | Audit every accessory item in the ped-parts catalogue: map, check and render on the worn look. | --obj --parts --tex |
 | [`active_learning_queue.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/active_learning_queue.py) | Build a representative/uncertain label queue from ML binary clusters. |  |
 | [`adat_index.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/adat_index.py) | Index the `ADAT` containers inside an audio archive. | --limit --out --show |
 | [`annotate_handoff.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/annotate_handoff.py) | Join the name registry onto every handoff table that carries hashes. | --annotate` --coverage --out |

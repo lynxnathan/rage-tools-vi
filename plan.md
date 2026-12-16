@@ -1,16 +1,14 @@
 # Plan
 
-Live check/todo list — open viewer/accessory/weight gates are listed first; parked research is named at the end.
+Live check/todo list — the 2026-12-16 viewer/weight/accessory gates are closed; parked research is named at the end.
  Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
 
 ## Now (2026-12-16) — viewer meets the bar, full character coverage
 
-The workbench is functional, but its renderer is still the software rasterizer (`apps/rage-view/src/render.rs`):
-no ray tracing, no refresh-rate pacing, and the bay UI does not expose renderer settings. Weight
-reversal stops at 49/106 hoodie palette bones against the ambient skeleton (57 `GM_`/`BM_`/`MH_`/`RB_`
-helper bones unresolved; full fabric uses SixNG reference skin), and only a few accessories have been
-visually inspected.
+The workbench is functional; the earlier gaps were the renderer (now BVH ray tracer + paced window
++ UI renderer controls), weight reversal (now 781-joint helper merge, 106/106, 0.0% off skeleton,
+p95 1.232), and the accessory audit (now all 115 items previewed/checked and 33 workbench slots).
 
 - [x] **BVH ray tracer over the composed scene** in `apps/rage-view` (`trace.rs` uses MIT `bvh` 0.13):
       primary visibility gate test compares raster vs ray 64×64 (>92 % within 0.02 m, covered > 200),
@@ -29,11 +27,14 @@ visually inspected.
       `rage bind` hoodie 106/106 resolved, 0 extras, rest 1.01e-6 m; `rage pose` clip 0x1ad94010
       frame 0 weight off skeleton **0.0%**, all 8-influence sums 255, aggregate 11,667 edges median
       0.998 **p95 1.232** p99 1.420 max 2.5 (gate ≤ 1.3; per-geometry p95 1.122–1.336).
-- [ ] **All accessories reversed and visually checked:** enumerate every accessory slot item
-      (glasses, necklace, hat, bag, bracelet, watch, piercing, mask, gloves, socks, belt, rings,
-      etc.), verify apply/dump per tool test, render full-resolution previews, and record a table of
-      results. Gate: each accessory item present in dump/preview with a screenshot or explicit
-      not-offered reason.
+- [x] **All accessories reversed and visually checked:** `tools/accessory_audit.py` enumerated **115
+      items / 44 raw ped-parts slots / 81 drawables**; workbench 15 → **33 slots** (18 new accessory
+      groups); base bare look + 1100×1100 previews `handoff/accessory-audit/full/`, 26 sheets +
+      `overview.jpg`, table `handoff/accessory-audit.tsv`; **113 offered PASS** (99 on-body ≥100 px,
+      14 small items isolated previews 603–30,039 standalone px), **2 NOT_OFFERED** (`legacyheadcs`,
+      `legacypedcs`: legacy cutscene pieces, rendered alone with reason); Playwright `gloves` apply
+      wrote save + restored, screenshot `handoff/ui/workbench-accessory-gloves.png`; pure test
+      checks all 115 resolve + auto_state.
 
 ## The UI (the workbench window) — functional; renderer below bar
 

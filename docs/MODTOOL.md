@@ -63,7 +63,7 @@ palette/rows back into the scene TSV.
 ## Web workbench (`tools/workbench.py`)
 
 `python3 tools/workbench.py --port 8770` serves the illustrated workbench at
-`http://127.0.0.1:8770/`: slot rail (15 slots incl. `body` with 438 body-slider options, one per value; selecting replaces the same slider's active kit) and searchable item cards with colour swatches, the live worn-look
+`http://127.0.0.1:8770/`: slot rail (**33 slots**: core clothes + six accessory slots + 18 accessory groups — `piercing`, `mask`, `wraps`, `gloves`, `socks`, `belt`, `rings`, `neckwear`, `headphones`, `armor`, `fingernails`, `toenails`, `anklets`, `camera helmet`, `sports light`, `name tag`, `bodice`, `gilets` — plus `body` with 438 body-slider options, one per value; selecting replaces the same slider's active kit) and searchable item cards with colour swatches, the live worn-look
 preview stage (`save_view.py`, re-rendered after edits), inspector with tint palette presets and
 custom colour, `Wear in game` / `Remove` / `Own` (`save_dial.py`, including empty-slot `--add-kit` and `--remove-kit`; `own_item.py` for wardrobe), and the worn-kit list, hair/hair-colour/brows/lashes slots from the barber offer (`hair.py`), preview
 auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{item,rgb}`,
@@ -76,11 +76,32 @@ site as `docs/assets/ui/workbench.png`).
 
 ![Hair slots](assets/ui/workbench-hair.png)
 
+![Accessory slots](assets/ui/workbench-accessory-gloves.png)
+
 Apply paths verified against a backup of the current save (restored afterwards): `top 996c190f`,
 `hair 04978c49` (`hair.py --style`), `hat 78b79ccd` (`--add-kit` empty slot) all wrote `v1625/0` +
 `v1625/1` and re-rendered the preview; `POST /api/colour` patched rows into the overlay copy and
 re-rendered. Hair styles are strand grooms (`sixng outfit --hair`), so the preview's bald head is the
 viewer's groom gap rather than a missing kit.
+
+## Accessory audit (`tools/accessory_audit.py`)
+
+```sh
+python3 tools/accessory_audit.py --no-export --base-dir /tmp/audit-base-bare --workers 4
+```
+
+Enumerates the 115 non-core accessory items over the ped-parts 44 raw slots (81 drawables), maps them
+to the 18 new workbench groups, exports each drawable alone with SixNG `outfit --parts <drawable> --obj
+--tex png` (cached in `cache/accessory-audit/meshes`), composites on a bare base look
+(`save_view.py --exclude-slots <all accessory + top/outer/bottom/feet> --no-hair --work-dir
+/tmp/audit-base-bare`) and renders 1100×1100 previews in `apps/rage-view`. Artifacts:
+`handoff/accessory-audit.tsv`, `handoff/accessory-audit/full/<group>__<item>.jpg` (115 full-res),
+26 per-group contact sheets + `overview.jpg`. Result: 113 offered PASS (99 on-body, 14 small pieces
+— toenails, piercings, bracelets, inner headphones, pendant, name tag — with isolated previews) and
+2 NOT_OFFERED (`legacyheadcs`, `legacypedcs`: legacy cutscene pieces). `save_dial.auto_state(who,
+item)` picks the first wearstates state or falls back to `base 44e21c90` for items no outfit uses
+yet; `tests/test_mod_tools.py` checks every accessory item resolves and has a state. Current save
+apply of `245e8b26` (gloves) through the workbench was verified in Playwright and restored.
 
 ## Viewer window keys
 

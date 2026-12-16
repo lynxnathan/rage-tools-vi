@@ -163,6 +163,10 @@ def main():
     ap.add_argument('--shadows', default='on')
     ap.add_argument('--spp', type=int, default=1)
     ap.add_argument('--fps-cap', dest='fps_cap', type=int, default=0)
+    ap.add_argument('--work-dir', dest='work_dir', default='')
+    ap.add_argument('--exclude-slots', dest='exclude_slots', default='',
+                    help='comma list of ped-parts slots/items whose worn kits to leave out (audit base look)')
+    ap.add_argument('--no-hair', dest='no_hair', action='store_true', help='skip strand hair (audit base look)')
     a = ap.parse_args()
     ver, kits = worn_kits(a.who)
     # Body-slider kits in the worn/look records -> SixNG --body-shape controls.
@@ -173,9 +177,11 @@ def main():
     pj = pj.get('set', pj)
     idx = {}
     drawable_tint = {}
+    item_slot = {}
     for part in pj['parts']:
         for v in part.get('variants', []):
             idx[v['item']] = part['drawable']
+            item_slot[v['item']] = part.get('slot', '')
             t = v.get('tint') or {}
             if t.get('palette_name') and t.get('rows'):
                 drawable_tint.setdefault(part['drawable'], (t['palette_name'], t['rows']))
@@ -194,7 +200,11 @@ def main():
             pass
     drawables = []
     kit_tint = {}
+    excluded_slots = {x.strip() for x in a.exclude_slots.split(',') if x.strip()}
     for k in kits:
+        if item_slot.get(k) in excluded_slots:
+            print(f'kit {k}: excluded by slot {item_slot.get(k)}')
+            continue
         d = idx.get(k) or shop_drawable.get(k)
         if d and d not in drawables:
             drawables.append(d)
@@ -215,7 +225,11 @@ def main():
             hair_style = hair_style_by_kit[k]
             break
     print(f'v{ver}: {len(kits)} kits -> {len(drawables)} drawables')
-    work = tempfile.mkdtemp(prefix='save-view-')
+    if a.work_dir:
+        work = a.work_dir
+        os.makedirs(work, exist_ok=True)
+    else:
+        work = tempfile.mkdtemp(prefix='save-view-')
     glb = os.path.join(work, 'look.glb')
     cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK, '--parts', ','.join(drawables),
            '-o', glb, '--obj', '--tex', 'png', '--quiet']
@@ -278,7 +292,7 @@ def main():
             if os.path.exists(png):
                 normal = png_to_raw(png, os.path.join(work, f'part{i}-normal.raw'))
         lines.append('\t'.join([obj_out, albedo, normal, palette, rows, '0']))
-    if hair_style:
+    if hair_style and not a.no_hair:
         cache_dir = os.path.join(ROOT, 'cache', 'save-view-hair')
         os.makedirs(cache_dir, exist_ok=True)
         safe_style = re.sub(r'[^A-Za-z0-9_.-]+', '_', hair_style)

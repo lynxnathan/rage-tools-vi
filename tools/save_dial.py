@@ -37,6 +37,17 @@ CAT_SETUP = {'tops', 'bottoms', 'shoes', 'hats', 'glasses', 'underwear', 'jewell
 def _who_letter(who):
     return 'L' if who == 'lucia' else 'J'
 
+def auto_state(who, item):
+    """First known state for `item` from save-garage's wearstates, else `base`.
+
+    Returns (state_hex, record_or_None); wearstates covers the states the game's outfits use, and
+    for a wardrobe/accessory item no outfit wears yet BASE is the fallback the workbench writes."""
+    from wearstates import GAME
+    rec = GAME[who].get(int(str(item).lower().removeprefix('0x'), 16))
+    if rec and rec[1]:
+        return '%08x' % rec[1][0], rec
+    return STATES['base'], None
+
 def resolve(val, who):
     """hex id, or a substring of an item's internal garment name in save-garage's catalogue."""
     v = val.lower().removeprefix('0x')
@@ -91,12 +102,11 @@ def main():
     if a.state and item:
         st = a.state.lower()
         if st == 'auto':
-            from wearstates import GAME
-            rec = GAME[a.who].get(int(item, 16))
-            if not rec:
-                sys.exit(f'--state auto: item 0x{item} not in wearstates for {a.who}; pass a hex state')
-            state = '%08x' % rec[1][0]
-            print(f'auto state for 0x{item}: 0x{state} (kind {rec[0]}, {len(rec[1])} state(s))')
+            state, rec = auto_state(a.who, item)
+            if rec:
+                print(f'auto state for 0x{item}: 0x{state} (kind {rec[0]}, {len(rec[1])} state(s))')
+            else:
+                print(f'auto state for 0x{item}: 0x{state} (base; not in wearstates)')
         elif st in STATES:
             state = STATES[st]
         elif st.removeprefix('0x').isalnum() and all(c in '0123456789abcdef' for c in st.removeprefix('0x')):

@@ -1,0 +1,116 @@
+group	raw_slot	item	drawable	drawables	state_evidence	offered	preview	changed_px	status	notes
+belt	apronwaist	07cca3dd	apronwaist_fr1_000_regular_high_ws00_full	apronwaist_fr1_000_regular_high_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/belt__07cca3dd.jpg	53442	PASS	
+wraps	wrapbalaclava	0876bfe0	wrapbalaclava_fr1_000_regular_ws00_full	wrapbalaclava_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/wraps__0876bfe0.jpg	12990	PASS	
+name tag	tagname	0ae2597b	tagname_fr1_003_shirt_ws07_full	tagname_fr1_003_shirt_ws07_full	none -> base 44e21c90	yes	cache/accessory-audit/full/name_tag__0ae2597b.jpg	287	PASS	
+gilets	gilethivis	0db6f9ed	gilethivis_fr1_000_regular_c_alt_00	gilethivis_fr1_000_regular_c_alt_00;gilethivis_fr1_000_regular_o_alt_00	none -> base 44e21c90	yes	cache/accessory-audit/full/gilets__0db6f9ed.jpg	61800	PASS	
+glasses	shadeswrap	0e8a9c30	shadeswrap_fr1_006_regular_ws00_full	shadeswrap_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__0e8a9c30.jpg	295	PASS	
+hat	hat	0faf09fa	hatcapcasual_fr1_006_regular_ws00_full	hatcapcasual_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__0faf09fa.jpg	23346	PASS	
+gilets	gilettactical	115b0a2f	gilettactical_fr1_000_regular_c_full	gilettactical_fr1_000_regular_c_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gilets__115b0a2f.jpg	126108	PASS	
+socks	sockssports	12510f45	sockssports_fr1_000_mid_ws00_full	sockssports_fr1_000_mid_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/socks__12510f45.jpg	10519	PASS	
+legacyheadcs	legacyheadcs	147c7e03	cs_lucia_legacyheadcs_fr1_001_regular_ws00_full	cs_lucia_legacyheadcs_fr1_001_regular_ws00_full	none -> base 44e21c90	no	cache/accessory-audit/full/legacyheadcs__147c7e03.jpg	242363	NOT_OFFERED	legacy cutscene head piece, not a wearable save slot
+armor	armortorsomilitary	156cf7e4	armortorsomilitary_fr1_000_regular_ws00_full	armortorsomilitary_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/armor__156cf7e4.jpg	30380	PASS	
+gloves	gloves	17a43eea	glovesdisposable_fr1_000_short_full	glovesdisposable_fr1_000_short_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__17a43eea.jpg	6523	PASS	
+glasses	shadesround	17eb2cb0	shadesround_fr1_006_regular_ws00_full	shadesround_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__17eb2cb0.jpg	212	PASS	
+wraps	wrapneckgaiter	196f5a4f	wrapneckgaiter_fr1_000_regular_ws01_full	wrapneckgaiter_fr1_000_regular_ws01_full	none -> base 44e21c90	yes	cache/accessory-audit/full/wraps__196f5a4f.jpg	2297	PASS	
+rings	ringsassort	1b87bd57	ringsassort_fr1_018_small_ws00_full	ringsassort_fr1_018_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/rings__1b87bd57.jpg	1081	PASS	
+piercing	piercing	1d5192cc	piercingsdrop_fr1_000_ear_c_ws00_full	piercingsdrop_fr1_000_ear_c_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/piercing__1d5192cc.jpg	157	PASS	
+bag	bag	1f0413a1	backpacktank_fr1_000_regular_ws00_full	backpacktank_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/bag__1f0413a1.jpg	125846	PASS	
+gloves	gloves	244b45c4	glovessports_fr1_001_short_full	glovessports_fr1_001_short_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__244b45c4.jpg	13144	PASS	
+gloves	gloves	245e8b26	gloveschemical_fr1_000_regular_medium_full	gloveschemical_fr1_000_regular_medium_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__245e8b26.jpg	8607	PASS	
+glasses	shadessports	263f0272	shadessports_fr1_000_small_ws00_full	shadessports_fr1_000_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__263f0272.jpg	251	PASS	
+camera helmet	camerahelmet	26697c63	camerahelmet_fr1_000_regular_ws00_full	camerahelmet_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/camera_helmet__26697c63.jpg	61986	PASS	
+glasses	specssafety	26f77cef	specssafety_fr1_002_regular_ws00_full	specssafety_fr1_002_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__26f77cef.jpg	234	PASS	
+hat	hat	285d9472	hatcapcasual_fr1_008_regular_ws01_full	hatcapcasual_fr1_008_regular_ws01_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__285d9472.jpg	41576	PASS	
+socks	sockssports	30a7eef2	sockssports_fr1_000_mid_ws00_full	sockssports_fr1_000_mid_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/socks__30a7eef2.jpg	10519	PASS	
+toenails	toenailsnatural	312df4e4	toenailsnatural_fr1_000_short_ws00_full	toenailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/toenails__312df4e4.jpg	44	PASS	isolated preview (on-body delta 44 px; standalone 1976 px)
+hat	hat	33355c07	hatcapcasual_fr1_001_regular_ws00_full	hatcapcasual_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__33355c07.jpg	15863	PASS	
+fingernails	fingernailsnatural	3485ba54	fingernailsnatural_fr1_000_short_ws00_full	fingernailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/fingernails__3485ba54.jpg	1371	PASS	
+hat	hat	34ef5b78	helmetmotor_fr1_005_large_ws00_full	helmetmotor_fr1_005_large_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__34ef5b78.jpg	71695	PASS	
+armor	armortorsomilitary	39fc8baa	armortorsomilitary_fr1_000_regular_ws00_full	armortorsomilitary_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/armor__39fc8baa.jpg	30380	PASS	
+name tag	tagname	3c50c558	tagname_fr1_001_tshirt_ws00_full	tagname_fr1_001_tshirt_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/name_tag__3c50c558.jpg	87	PASS	isolated preview (on-body delta 87 px; standalone 30039 px)
+legacypedcs	legacypedcs	409eed4b	cs_lucia_legacypedcs_fr1_000_fullbody_ws00_full	cs_lucia_legacypedcs_fr1_000_fullbody_ws00_full	none -> base 44e21c90	no	cache/accessory-audit/full/legacypedcs__409eed4b.jpg	127050	NOT_OFFERED	legacy cutscene full-body ped piece, not a wearable save slot
+gilets	gilethivis	41242bbf	gilethivis_fr1_000_regular_o_alt_00	gilethivis_fr1_000_regular_o_alt_00	none -> base 44e21c90	yes	cache/accessory-audit/full/gilets__41242bbf.jpg	63486	PASS	
+hat	hat	431ebb22	helmetmotor_fr1_004_large_ws00_full	helmetmotor_fr1_004_large_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__431ebb22.jpg	49841	PASS	
+armor	armortorsoswat	4336720c	armortorsoswat_fr1_001_regular_ws02_full	armortorsoswat_fr1_001_regular_ws02_full	none -> base 44e21c90	yes	cache/accessory-audit/full/armor__4336720c.jpg	34228	PASS	
+gloves	gloves	4615f86c	glovestactical_fr1_000_regular_short_full	glovestactical_fr1_000_regular_short_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__4615f86c.jpg	5200	PASS	
+headphones	headphonesinner	46c38801	headphonesinner_fr1_000_small_ws01_full	headphonesinner_fr1_000_small_ws01_full	none -> base 44e21c90	yes	cache/accessory-audit/full/headphones__46c38801.jpg	23	PASS	isolated preview (on-body delta 23 px; standalone 3792 px)
+armor	armortorsomilitary	47ac5d37	armortorsomilitary_fr1_000_regular_ws00_full	armortorsomilitary_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/armor__47ac5d37.jpg	30380	PASS	
+hat	hat	4b2cdd70	hatcapcasual_fr1_008_regular_ws00_full	hatcapcasual_fr1_008_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__4b2cdd70.jpg	28153	PASS	
+watch	watch	4c8626cc	watchsmart_fr1_000_regular_ws00_full	watchsmart_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/watch__4c8626cc.jpg	27420	PASS	
+glasses	shadesround	4e59de31	shadesround_fr1_006_regular_ws00_full	shadesround_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__4e59de31.jpg	212	PASS	
+piercing	piercing	4f4a1246	piercingshoop_fr1_001_ear_c_ws00_full	piercingshoop_fr1_001_ear_c_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/piercing__4f4a1246.jpg	91	PASS	isolated preview (on-body delta 91 px; standalone 4729 px)
+glasses	shadesaviators	50b58792	shadesaviators_fr1_000_small_ws00_full	shadesaviators_fr1_000_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__50b58792.jpg	236	PASS	
+glasses	shadesaviators	56d51673	shadesaviators_fr1_000_small_ws00_full	shadesaviators_fr1_000_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__56d51673.jpg	236	PASS	
+hat	hat	5959cb6b	hatcapcasual_fr1_001_regular_ws00_full	hatcapcasual_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__5959cb6b.jpg	15863	PASS	
+piercing	piercing	5d171207	piercingsstud_fr1_011_ear_c_ws00_full	piercingsstud_fr1_011_ear_c_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/piercing__5d171207.jpg	2	PASS	isolated preview (on-body delta 2 px; standalone 603 px)
+glasses	specssafety	5d41ac9a	specssafety_fr1_000_regular_ws00_full	specssafety_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__5d41ac9a.jpg	365	PASS	
+mask	mask	5e75d4f2	masksdiving_fr1_002_fc_un_full	masksdiving_fr1_002_fc_un_full	none -> base 44e21c90	yes	cache/accessory-audit/full/mask__5e75d4f2.jpg	32141	PASS	
+hat	hat	614ead3c	hatcapcasual_fr1_006_regular_ws00_full	hatcapcasual_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__614ead3c.jpg	23346	PASS	
+bracelet	bracelet	6539db49	braceletchain_fr1_004_small_ws00_full	braceletchain_fr1_004_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/bracelet__6539db49.jpg	45	PASS	isolated preview (on-body delta 45 px; standalone 3734 px)
+toenails	toenailsnatural	667f46a8	toenailsnatural_fr1_000_short_ws00_full	toenailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/toenails__667f46a8.jpg	44	PASS	isolated preview (on-body delta 44 px; standalone 1976 px)
+gilets	gilethivis	6cd6bc55	gilethivis_fr1_000_regular_o_alt_00	gilethivis_fr1_000_regular_o_alt_00	none -> base 44e21c90	yes	cache/accessory-audit/full/gilets__6cd6bc55.jpg	63486	PASS	
+toenails	toenailsnatural	70dae552	toenailsnatural_fr1_000_short_ws00_full	toenailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/toenails__70dae552.jpg	44	PASS	isolated preview (on-body delta 44 px; standalone 1976 px)
+glasses	shadescateye	70f67eb2	shadescateye_fr1_006_small_ws00_full	shadescateye_fr1_006_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__70f67eb2.jpg	254	PASS	
+hat	hat	71f2afc0	helmetmotor_fr1_000_regular_ws01_full	helmetmotor_fr1_000_regular_ws01_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__71f2afc0.jpg	47639	PASS	
+hat	hat	72d70cbf	hatcapcasual_fr1_006_regular_ws00_full	hatcapcasual_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__72d70cbf.jpg	23346	PASS	
+bracelet	bracelet	72f8d078	braceletchain_fr1_008_regular_ws00_full	braceletchain_fr1_008_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/bracelet__72f8d078.jpg	155	PASS	
+glasses	shadescateye	735726cb	shadescateye_fr1_007_regular_ws00_full	shadescateye_fr1_007_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__735726cb.jpg	395	PASS	
+toenails	toenailsnatural	7364c788	toenailsnatural_fr1_000_short_ws00_full	toenailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/toenails__7364c788.jpg	44	PASS	isolated preview (on-body delta 44 px; standalone 1976 px)
+sports light	lightssports	74c5e395	lightssports_fr1_000_regular_ws02_full	lightssports_fr1_000_regular_ws02_full	none -> base 44e21c90	yes	cache/accessory-audit/full/sports_light__74c5e395.jpg	2687	PASS	
+bodice	bodicebustier	78331986	bodicebustier_fr1_006_large_ws00_full	bodicebustier_fr1_006_large_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/bodice__78331986.jpg	8032	PASS	
+hat	hat	78b79ccd	hatcaparmy_fr1_000_regular_ws00_full	hatcaparmy_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__78b79ccd.jpg	10605	PASS	
+wraps	wrapneckgaiter	796bab68	wrapneckgaiter_fr1_000_regular_ws00_full	wrapneckgaiter_fr1_000_regular_ws00_full;wrapneckgaiter_fr1_000_regular_ws01_full	none -> base 44e21c90	yes	cache/accessory-audit/full/wraps__796bab68.jpg	3161	PASS	
+hat	hat	7ad20f83	hatcapcasual_fr1_001_regular_ws00_full	hatcapcasual_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__7ad20f83.jpg	15863	PASS	
+watch	watch	7b0f8c4a	s01_watchblancgiroux_fr1_001_regular_ws00_full	s01_watchblancgiroux_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/watch__7b0f8c4a.jpg	28476	PASS	
+glasses	shadesaviators	7c0f552b	shadesaviators_fr1_001_regular_ws00_full	shadesaviators_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__7c0f552b.jpg	265	PASS	
+glasses	shadeswrap	815e5587	player_story000_00_shadeswrap_fr1_000_regular_ws00_full	player_story000_00_shadeswrap_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__815e5587.jpg	460	PASS	
+anklets	ankletsprison	843b3916	ankletsprison_fr1_000_large_ws00_full	ankletsprison_fr1_000_large_ws00_alt_00;ankletsprison_fr1_000_large_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/anklets__843b3916.jpg	743	PASS	
+armor	armorarmswat	98a2b988	armorarmswat_fr1_000_regular_ws00_full	armorarmswat_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/armor__98a2b988.jpg	18625	PASS	
+glasses	specsround	9b8c3c63	specsround_fr1_003_regular_ws00_full	specsround_fr1_003_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__9b8c3c63.jpg	248	PASS	
+gloves	gloves	a10f972c	glovestactical_fr1_001_regular_medium_full	glovestactical_fr1_001_regular_medium_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__a10f972c.jpg	7551	PASS	
+bodice	bodicecorset	a33189a1	bodicecorset_fr1_001_regular_ws00_full	bodicecorset_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/bodice__a33189a1.jpg	6898	PASS	
+glasses	gogglestactical	a6e45ac6	gogglestactical_fr1_001_large_ws00_full	gogglestactical_fr1_001_large_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__a6e45ac6.jpg	78811	PASS	
+bodice	bodicebustier	a757c504	bodicebustier_fr1_003_large_ws00_full	bodicebustier_fr1_003_large_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/bodice__a757c504.jpg	4188	PASS	
+hat	hat	a7f9a1af	hatcapcasual_fr1_001_regular_ws00_full	hatcapcasual_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__a7f9a1af.jpg	15863	PASS	
+hat	hat	a85d7c6b	hatcapcasual_fr1_006_regular_ws00_full	hatcapcasual_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__a85d7c6b.jpg	23346	PASS	
+glasses	shadeswrap	a90dd138	shadeswrap_fr1_006_regular_ws00_full	shadeswrap_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__a90dd138.jpg	295	PASS	
+glasses	shadesbutterfly	aa4393dc	shadesbutterfly_fr1_000_large_ws00_full	shadesbutterfly_fr1_000_large_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__aa4393dc.jpg	483	PASS	
+toenails	toenailsnatural	aa97ece9	toenailsnatural_fr1_000_short_ws00_full	toenailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/toenails__aa97ece9.jpg	44	PASS	isolated preview (on-body delta 44 px; standalone 1976 px)
+armor	armortorsomilitary	aa9decef	armortorsomilitary_fr1_000_regular_ws00_full	armortorsomilitary_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/armor__aa9decef.jpg	30380	PASS	
+bracelet	bracelet	ac9949e0	braceletbangle_fr1_003_small_ws00_full	braceletbangle_fr1_003_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/bracelet__ac9949e0.jpg	93	PASS	isolated preview (on-body delta 93 px; standalone 3883 px)
+necklace	neck	b1466056	cs_evelyn_necklaceriviere_fr1_000_regular_ws03_full	cs_evelyn_necklaceriviere_fr1_000_regular_ws03_full	none -> base 44e21c90	yes	cache/accessory-audit/full/necklace__b1466056.jpg	246	PASS	
+wraps	wrapbandana	ba4d4518	wrapbandana_fr1_000_regular_ws00_full	wrapbandana_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/wraps__ba4d4518.jpg	3479	PASS	
+belt	beltattachmentmilitary	bad36614	beltattachmentmilitary_fr1_000_regular_ws00_full	beltattachmentmilitary_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/belt__bad36614.jpg	78307	PASS	
+watch	watch	bc212d39	watchsmart_fr1_001_regular_ws00_full	watchsmart_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/watch__bc212d39.jpg	26604	PASS	
+glasses	shadesaviators	bc3515b9	shadesaviators_fr1_001_regular_ws00_full	shadesaviators_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__bc3515b9.jpg	265	PASS	
+gilets	gilethivis	c35391d3	gilethivis_fr1_000_regular_o_alt_00	gilethivis_fr1_000_regular_o_alt_00	none -> base 44e21c90	yes	cache/accessory-audit/full/gilets__c35391d3.jpg	63486	PASS	
+necklace	neck	c3a087dc	necklacependant_fr1_064_regular_ws01_full	necklacependant_fr1_064_regular_ws01_full	none -> base 44e21c90	yes	cache/accessory-audit/full/necklace__c3a087dc.jpg	170	PASS	
+glasses	shadessquare	c5f74a85	shadessquare_fr1_016_small_ws00_full	shadessquare_fr1_016_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__c5f74a85.jpg	382	PASS	
+hat	hat	c62b1d1b	hatcapcasual_fr1_006_regular_ws00_full	hatcapcasual_fr1_006_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__c62b1d1b.jpg	23346	PASS	
+wraps	wrapbandana	cb02bf1c	wrapbandana_fr1_000_regular_ws00_full	wrapbandana_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/wraps__cb02bf1c.jpg	3479	PASS	
+necklace	neck	cb5ba5db	necklacependant_fr1_005_small_ws02_full	necklacependant_fr1_005_small_ws02_full	none -> base 44e21c90	yes	cache/accessory-audit/full/necklace__cb5ba5db.jpg	96	PASS	isolated preview (on-body delta 96 px; standalone 11111 px)
+armor	armortorsolaw	cba8f54a	armortorsolaw_fr1_000_light_ws00_full	armortorsolaw_fr1_000_light_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/armor__cba8f54a.jpg	35128	PASS	
+fingernails	fingernailsnatural	cbc0c915	fingernailsnatural_fr1_000_short_ws00_full	fingernailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/fingernails__cbc0c915.jpg	1371	PASS	
+belt	beltattachmentmilitary	ccffceef	beltattachmentmilitary_fr1_000_regular_ws00_full	beltattachmentmilitary_fr1_000_regular_ws00_alt_00;beltattachmentmilitary_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/belt__ccffceef.jpg	78307	PASS	
+gloves	gloves	cfec6b4a	glovessports_fr1_000_short_full	glovessports_fr1_000_short_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__cfec6b4a.jpg	8577	PASS	
+hat	hat	d107863b	helmetsafety_fr1_000_regular_ws00_full	helmetsafety_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__d107863b.jpg	37436	PASS	
+gloves	gloves	d160cba6	glovestactical_fr1_001_regular_medium_full	glovestactical_fr1_001_regular_medium_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__d160cba6.jpg	7551	PASS	
+glasses	shadesround	d4abd12b	shadesround_fr1_005_small_ws00_full	shadesround_fr1_005_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__d4abd12b.jpg	253	PASS	
+hat	hat	e02e58b7	hatcapcasual_fr1_001_regular_ws00_full	hatcapcasual_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__e02e58b7.jpg	15863	PASS	
+gloves	gloves	e91b96f1	glovestactical_fr1_000_regular_short_full	glovestactical_fr1_000_regular_short_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__e91b96f1.jpg	5248	PASS	
+gloves	gloves	e981162f	gloveswork_fr1_000_short_full	gloveswork_fr1_000_short_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__e981162f.jpg	8033	PASS	
+neckwear	neckweartie	ebdc77de	neckweartie_fr1_002_regular_t_un_mid_full	neckweartie_fr1_002_regular_t_un_mid_full	none -> base 44e21c90	yes	cache/accessory-audit/full/neckwear__ebdc77de.jpg	1678	PASS	
+gloves	gloves	ee156d7e	glovessports_fr1_001_short_full	glovessports_fr1_001_short_full	none -> base 44e21c90	yes	cache/accessory-audit/full/gloves__ee156d7e.jpg	13144	PASS	
+mask	mask	f402de5f	masksrespirator_fr1_000_fc_un_full	masksrespirator_fr1_000_fc_un_full	none -> base 44e21c90	yes	cache/accessory-audit/full/mask__f402de5f.jpg	35966	PASS	
+glasses	shadeswrap	f41cffd6	player_story000_00_shadeswrap_fr1_000_regular_ws00_full	player_story000_00_shadeswrap_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__f41cffd6.jpg	460	PASS	
+mask	mask	f7016e22	masksdiving_fr1_000_ud_un_full	masksdiving_fr1_000_ud_un_full	none -> base 44e21c90	yes	cache/accessory-audit/full/mask__f7016e22.jpg	2662	PASS	
+fingernails	fingernailsnatural	f73de28e	fingernailsnatural_fr1_000_short_ws00_full	fingernailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/fingernails__f73de28e.jpg	1371	PASS	
+headphones	headphonesinner	f9fdc1d7	headphonesinner_fr1_001_small_ws00_full	headphonesinner_fr1_001_small_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/headphones__f9fdc1d7.jpg	54	PASS	isolated preview (on-body delta 54 px; standalone 6135 px)
+fingernails	fingernailsnatural	fb206d82	fingernailsnatural_fr1_000_short_ws00_full	fingernailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/fingernails__fb206d82.jpg	1371	PASS	
+glasses	shadescateye	fc8bb906	shadescateye_fr1_001_regular_ws00_full	shadescateye_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__fc8bb906.jpg	287	PASS	
+hat	hat	fc983a94	hatcapcasual_fr1_008_regular_ws00_full	hatcapcasual_fr1_008_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__fc983a94.jpg	28153	PASS	
+headphones	headphonesover	fd5152d1	headphonesover_fr1_000_regular_ws00_full	headphonesover_fr1_000_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/headphones__fd5152d1.jpg	33288	PASS	
+toenails	toenailsnatural	fe41a91e	toenailsnatural_fr1_000_short_ws00_full	toenailsnatural_fr1_000_short_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/toenails__fe41a91e.jpg	44	PASS	isolated preview (on-body delta 44 px; standalone 1976 px)
+hat	hat	ff3ca8a3	hatcapcasual_fr1_001_regular_ws00_full	hatcapcasual_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/hat__ff3ca8a3.jpg	15863	PASS	
+glasses	shadeswrap	ff589435	shadeswrap_fr1_001_regular_ws00_full	shadeswrap_fr1_001_regular_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/glasses__ff589435.jpg	414	PASS	
+piercing	piercing	ff72b62f	piercingshoop_fr1_009_ear_c_ws00_full	piercingshoop_fr1_009_ear_c_ws00_full	none -> base 44e21c90	yes	cache/accessory-audit/full/piercing__ff72b62f.jpg	106	PASS	

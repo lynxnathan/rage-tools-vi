@@ -93,8 +93,8 @@ flowchart LR
 | Front A / Front B / trailer | size laws + buffer A arena layout | read verbatim by the loader; section roles open |
 | Save dial | outfit record in `SARC0015` (item + template state) | top/bottom/feet/glasses/hair/hat verified by settled dump |
 | Tint palettes | 64 × 256 RGBA8 in `textures.rpf@2263010` | palette write proven in-title; `palette_patch.py --rows` |
-| Pose / skinning | hand clip edges median 1.000, p95 1.143 (reference 1.113) | `inverse_bind × world_pose` + homogeneous `1` fixed |
-| Workbench | `tools/workbench.py` + `workbench.html` | apply/colour/hair/hat paths verified; screenshots in docs/assets/ui/ |
+| Pose / skinning | hand clip edges median 1.000, p95 1.143; hoodie 781-joint helper merge 106/106, weight off skeleton 0.0%, aggregate p95 1.232 | `inverse_bind × world_pose` + homogeneous `1`; helper arrays merged from drawable resource |
+| Workbench | `tools/workbench.py` + `workbench.html` | **33 slots** (15 → +18 accessory groups), renderer controls + BVH ray tracer, paced window; **accessory audit 115 items** → 113 PASS previews + 2 explicit not-offered; screenshots in docs/assets/ui/ |
 
 ## Two object families
 

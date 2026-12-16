@@ -15,7 +15,31 @@ PARTS = os.path.join(ROOT, 'handoff/tint/ped-parts-player_story000_00.json')
 PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
-SLOTS = ('top', 'outer', 'bottom', 'feet', 'glasses', 'hat', 'bag', 'bracelet', 'watch', 'necklace',
+# Source ped-parts slots grouped into workbench slots. Existing groups preserve the nine shared
+# names (shades/specs/goggles -> glasses, neck -> necklace); the rest expose the remaining wardrobe
+# accessories from ped-parts instead of hiding them behind the original 15-slot rail.
+SLOT_GROUPS = {
+    'piercing': ('piercing',),
+    'mask': ('mask',),
+    'wraps': ('wrapbalaclava', 'wrapbandana', 'wrapneckgaiter'),
+    'gloves': ('gloves',),
+    'socks': ('sockssports',),
+    'belt': ('beltattachmentmilitary', 'apronwaist'),
+    'rings': ('ringsassort',),
+    'neckwear': ('neckweartie',),
+    'headphones': ('headphonesinner', 'headphonesover'),
+    'armor': ('armorarmswat', 'armortorsolaw', 'armortorsomilitary', 'armortorsoswat'),
+    'fingernails': ('fingernailsnatural',),
+    'toenails': ('toenailsnatural',),
+    'anklets': ('ankletsprison',),
+    'camera helmet': ('camerahelmet',),
+    'sports light': ('lightssports',),
+    'name tag': ('tagname',),
+    'bodice': ('bodicebustier', 'bodicecorset'),
+    'gilets': ('gilethivis', 'gilettactical'),
+}
+RAW_TO_GROUP = {raw: group for group, raws in SLOT_GROUPS.items() for raw in raws}
+SLOTS = ('top', 'outer', 'bottom', 'feet', 'glasses', 'hat', 'bag', 'bracelet', 'watch', 'necklace') + tuple(SLOT_GROUPS) + (
          'body', 'hair', 'hair colour', 'brows', 'lashes')
 BARBER_SLOTS = {'style': 'hair', 'colour': 'hair colour', 'brows': 'brows', 'lashes': 'lashes'}
 BARBER_FLAGS = {'hair': '--style', 'hair colour': '--colour', 'brows': '--brows', 'lashes': '--lashes'}
@@ -80,6 +104,8 @@ def load_catalogue():
             slot = 'glasses'
         elif slot == 'neck':
             slot = 'necklace'
+        elif slot in RAW_TO_GROUP:
+            slot = RAW_TO_GROUP[slot]
         for v in part.get('variants', []):
             item = v['item']
             t = v.get('tint') or {}

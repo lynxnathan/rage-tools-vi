@@ -15254,3 +15254,43 @@ reported in the title (`{render} ms, {fps} fps, cap {cap}`); `RAGE_WINDOW_LOG` a
 cap 30 → 70 frames, 2.304 s, **mean 29.94 fps, max instantaneous 29.95, max 30 presents in any 1 s,
 render 26.16 ms mean (33.66 max), PASS**; cap 120 → 88 frames, 2.306 s, mean 37.72, max 38.49,
 render-limited (render 26.05 ms), **max 39/1 s < 120, PASS**. gated.
+
+### All accessories audited: 115 items across 44 ped-parts slots, workbench 15 -> 33 slots (2026-12-16)
+
+`tools/accessory_audit.py` enumerates every non-core ped-parts slot (`top/outer/bottom/feet/full/
+head/eyes/teeth/hair/brows/lashes/body upper/lower/hair` excluded): **115 unique accessory items over
+44 raw slots** (81 drawables). `tools/workbench.py` now maps them into **18 new accessory groups**
+(`piercing`, `mask`, `wraps`, `gloves`, `socks`, `belt`, `rings`, `neckwear`, `headphones`, `armor`,
+`fingernails`, `toenails`, `anklets`, `camera helmet`, `sports light`, `name tag`, `bodice`,
+`gilets`) on top of the existing six accessory slots and five core/utility slots — **33 slots**
+total; `SLOTS`/`RAW_TO_GROUP` in `tools/workbench.py`. `save_dial.auto_state(who, item)` now returns
+the first `wearstates.GAME[who]` state, or `base 44e21c90` with an `auto state … not in wearstates`
+message; 89 of the 115 accessory entries have no wearstates record and take that fallback.
+
+Audit render: base = current save with all accessory slots plus top/outer/bottom/feet excluded and
+`--no-hair` (`save_view.py --exclude-slots ... --no-hair --work-dir /tmp/audit-base-bare`, 9 parts,
+37,718 tris, bare head/body/underwear on dark background so guards/piercings/bracelets/socks/belt
+are visible). Each of the 81 drawables exported alone once with `sixng outfit player_story000_00
+--parts <drawable> --obj --tex png` (`cache/accessory-audit/meshes`, cached), composited onto that
+base scene and rendered in `apps/rage-view` raster at **1100×1100**. Artifacts:
+`handoff/accessory-audit.tsv` (115 rows), `handoff/accessory-audit/full/<group>__<item>.jpg` (115
+full-res previews), 26 group contact sheets + `overview.jpg` in `handoff/accessory-audit/` (~1.2 MB).
+
+Results: **113 offered PASS, 2 NOT_OFFERED**. 99 offered items change ≥100 pixels on the base body
+(min 106). 14 small items (six `toenails`, four `piercing`, two `bracelet`, two `headphones`, one
+`necklace`, one `name tag`) change 2–96 pixels on the full-body frame, so they also have an
+**isolated full-res preview** (standalone pixels 603–30,039); all inspected. The two not-offered
+pieces are `legacyheadcs` (147c7e03) and `legacypedcs` (409eed4b): legacy cutscene head/full-body
+pieces, not wearable save slots — recorded with that explicit reason and rendered alone. Contact
+sheets/overview read back: masks/wraps visible on head/neck, armour/gilets/gloves/tops visible,
+hats/glasses/necklaces/bracelets/watch/piercings/rings/belt/socks/nails/headphones all present.
+
+Workbench UI checked in Playwright (`?slot=gloves`): 10 cards, selected `gloveschemical fr1 000
+regular medium` (`245e8b26`), inspector matched, `Wear in game` -> toast `Wrote gloveschemical fr1
+000 regular medium to save v1625`, `Currently worn`, worn list 21 rows with a glove, save restored
+from `/tmp/saves-accessory-test`; screenshot `handoff/ui/workbench-accessory-gloves.png` read back
+(rail shows piercing/mask/wraps/gloves/socks/belt/rings, preview live). `tests/test_mod_tools.py`
+now checks every accessory item resolves in the workbench catalogue and `save_dial.auto_state` for
+all 115 items. Options added to `save_view.py`: `--work-dir`, `--exclude-slots`, `--no-hair`.
+In-game dump was not repeated per item: the audit gate's preview route covers every item; apply
+tool path is covered by Playwright + save restore and the pure test.

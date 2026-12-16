@@ -140,7 +140,55 @@ def main():
     # workbench hair colour helper + slots include body
     import workbench
     check("workbench hair_rgb matches", workbench.hair_rgb("Copper Brown") == save_view.hair_rgb("Copper Brown"))
-    check("workbench slots include body", "body" in workbench.SLOTS and len(workbench.SLOTS) == 15)
+    check("workbench slots include body", "body" in workbench.SLOTS)
+    for group in ('piercing', 'mask', 'wraps', 'gloves', 'socks', 'belt', 'rings', 'neckwear', 'headphones'):
+        check(f"workbench slot {group}", group in workbench.SLOTS)
+    cat = workbench.load_catalogue()
+    accessory_items = 0
+    for raw, group in [('piercing', 'piercing'), ('mask', 'mask'), ('wrapbalaclava', 'wraps'),
+                       ('gloves', 'gloves'), ('sockssports', 'socks'),
+                       ('beltattachmentmilitary', 'belt'), ('apronwaist', 'belt'),
+                       ('ringsassort', 'rings'), ('neckweartie', 'neckwear'),
+                       ('headphonesinner', 'headphones'), ('headphonesover', 'headphones'),
+                       ('armorarmswat', 'armor'), ('fingernailsnatural', 'fingernails'),
+                       ('toenailsnatural', 'toenails'), ('ankletsprison', 'anklets'),
+                       ('camerahelmet', 'camera helmet'), ('lightssports', 'sports light'),
+                       ('tagname', 'name tag'), ('bodicebustier', 'bodice'),
+                       ('gilethivis', 'gilets')]:
+        check(f"workbench groups {raw}->{group}", workbench.RAW_TO_GROUP.get(raw) == group and group in cat)
+    # every accessory item in the ped-parts catalogue resolves to a workbench slot and a drawable
+    pj = json.load(open(ROOT / 'handoff/tint/ped-parts-player_story000_00.json'))
+    pj = pj.get('set', pj)
+    core_slots = {'top', 'outer', 'bottom', 'feet', 'full', 'head', 'eyes', 'teeth', 'hair',
+                  'brows', 'lashes', 'body upper', 'body lower', 'body hair'}
+    pj_slots = {}
+    for part in pj['parts']:
+        pj_slots.setdefault(part.get('slot', '?'), set()).update(v['item'] for v in part.get('variants', []))
+    missing = []
+    for raw, items in pj_slots.items():
+        if raw in core_slots:
+            continue
+        for item in items:
+            if raw == 'neck':
+                group = 'necklace'
+            elif raw.startswith(('shades', 'specs')) or raw == 'gogglestactical':
+                group = 'glasses'
+            else:
+                group = workbench.RAW_TO_GROUP.get(raw, raw)
+            found = any(item in cat.get(group, {}) for _ in (0,))
+            if not found:
+                missing.append((raw, group, item))
+            else:
+                accessory_items += 1
+    check("every ped-parts accessory item resolves in workbench", not missing,
+          str(missing[:5]) + f" ({accessory_items} items)")
+    import save_dial
+    check("save_dial auto_state known", save_dial.auto_state('lucia', '0e8a9c30')[0] == '44e21c90')
+    check("save_dial auto_state base fallback", save_dial.auto_state('lucia', '1f0413a1')[0] == '44e21c90')
+    accessory_ids = sorted({it for raw, items in pj_slots.items() if raw not in core_slots for it in items})
+    check("save_dial auto_state for every accessory item",
+          all(len(save_dial.auto_state('lucia', it)[0]) == 8 for it in accessory_ids),
+          f"{len(accessory_ids)} items")
 
     if FAILED:
         print(f"FAIL: {len(FAILED)} check(s)")
