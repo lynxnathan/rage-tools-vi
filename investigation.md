@@ -15153,3 +15153,11 @@ changed to `Verifying…`, toast `Running the title for a dump…`, title played
 **`In game: count=37 · 37 kits`** and the button returned to `Verify in game`; screenshot
 `handoff/ui/workbench-verify-live.png` inspected (black hair + hoodie preview, topbar Verify,
 toast). Save restored from `/tmp/saves-verifyui`; server stopped.
+
+### Verify in game reports active kit coverage (2026-12-16)
+
+`/api/verify` now intersects the settled dump ids with the active worn kits and reports
+`In game: count=37 · 37 kits · active 5/5` (missing active ids named if any, e.g. a body-slider kit
+without a dump component). Tested via `/api/verify` on port 8797: `verify_busy true → false`,
+`verify_result "count=37 · 37 kits · active 5/5"`; save restored from `/tmp/saves-verify2`;
+server stopped.

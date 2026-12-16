@@ -189,8 +189,19 @@ def start_verify():
                 raise RuntimeError(out[-300:])
             last = next((l for l in reversed(out.splitlines()) if l.startswith('count=')), out[-200:])
             ids = last.split()[1:]
+            try:
+                _, _, active = worn_state()
+            except Exception:
+                active = []
+            present = [k for k in active if k in ids]
+            missing = [k for k in active if k not in ids]
+            detail = f'{last.split()[0]} · {len(ids)} kits'
+            if active:
+                detail += f' · active {len(present)}/{len(active)}'
+                if missing:
+                    detail += ' (missing ' + ','.join(missing[:3]) + ')'
             with lock:
-                verify_state['result'] = f'{last.split()[0]} · {len(ids)} kits'
+                verify_state['result'] = detail
         except Exception as e:
             with lock:
                 verify_state['error'] = str(e)
