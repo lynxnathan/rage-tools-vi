@@ -150,6 +150,36 @@ Controls (Blender-style):
 `tools/workbench_3d_test.py [port]` is the Playwright check: it loads the GLB, orbits, zooms, pans
 with Shift and right-drag, double-clicks to reset, checks the camera state and reports console errors.
 
+### Ray-traced viewport and FSR 1 upscale
+
+The same `/look.glb` can be rendered by a WebGL2 GPU path tracer (`tools/rtviewer.js`) instead of the
+Three.js raster pass; **Ray traced** is the workbench default. JavaScript parses the GLB, builds a
+CPU BVH (skyline median split, leaf size 4) packed into RGBA32F textures, uploads the embedded albedo
+and normal PNG images to a 1024² RGBA8 texture array with mips, and draws fullscreen triangles. The
+fragment shader traces primary rays, shadow rays and cosine-weighted bounces (0–3 bounces, 1 or 2×2
+samples, shadows on/off) with tangent-space normal maps, Lambert + Blinn lighting and ACES/gamma
+output. It renders at an internal **render scale** and upscales to the canvas with **FSR 1 EASU +
+RCAS** (`tools/vendor/fsr/`, adapted to GLSL ES 3.00 from lebenwielarry/easu-rcas-shader, MIT / AMD
+FidelityFX FSR 1.0, MIT; credited in `CREDITS.md`) or a plain bilinear filter.
+
+Renderer panel controls: **Renderer** (`Ray traced` / `Raster`), **Bounces** (0–3), **Samples**
+(1, 2×2), **Shadows**, **Render scale** (50%, 67% default, 75%, 100%) and **Upscaler** (FSR 1
+EASU+RCAS default / linear); the summary chip reads e.g. `ray · b1 · sh · g1 · 67% FSR`. Settings
+go through `POST /api/settings` and `GET /api/state`; `viewer.setMode()` toggles the raster canvas and
+`viewer.setRaySettings()` applies scale/bounces/samples/shadows/upscaler without a server render.
+`Export PNG` runs the active mode at the current orbit. The server-rendered `/preview.png` remains the
+fallback while the GLB/tracer loads. Orbit, pan, zoom and double-click reset work in ray mode; the
+camera is re-read for each traced frame.
+
+`tools/workbench_rt_test.py [port]` is the Playwright check (headless Chromium SwiftShader on this
+machine): it waits for RT readiness, verifies the renderer panel options, exports a 552² PNG, toggles
+raster/ray, orbits and confirms the traced image changes, switches scale/upscaler and confirms linear
+and FSR outputs differ, and reports console errors. Measured 2026-12-16: GLB ready 5.19 s, RT ready
+7.32 s, default 552² export **151.7 ms** at 67% FSR, **42.8 ms linear / 55.9 ms FSR** at 50%
+(SwiftShader, not the RX 7900 XT). Screenshot: `handoff/ui/workbench-rt.png`.
+
+![Ray-traced preview](assets/ui/workbench-rt.png)
+
 ## Viewer window keys
 
 `apps/rage-view` (PNG or `--window`): drag/middle-drag orbits, Shift+drag or right-drag pans, Ctrl+drag dollies, wheel zooms, Home resets, `1`-`3` pick a tint layer, `[` `]` step

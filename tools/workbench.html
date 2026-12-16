@@ -192,7 +192,8 @@ button,input{font:inherit;color:inherit}
 
 
 .frame canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;touch-action:none;cursor:grab;
-  transition:opacity .2s;z-index:1}
+  transition:opacity .15s;z-index:1}
+#viewport-rt{pointer-events:none;z-index:2}
 .frame.viewer-ready canvas{opacity:1}
 .frame.viewer-ready img{opacity:0;pointer-events:none}
 .frame.loading canvas{opacity:.45}
@@ -276,6 +277,7 @@ button,input{font:inherit;color:inherit}
           <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
           <img id="preview" alt="Worn look preview">
           <canvas id="viewport" aria-label="Interactive 3D preview"></canvas>
+          <canvas id="viewport-rt" aria-label="Ray traced 3D preview"></canvas>
           <div class="render-badge" id="render-badge" style="display:none"><span class="dot" id="badge-dot"></span><span id="badge-text">Rendering worn look…</span></div>
         </div>
       </div>
@@ -316,6 +318,8 @@ button,input{font:inherit;color:inherit}
           <label>bounces<select id="set-bounces"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
           <label>samples<select id="set-spp"><option value="1">1</option><option value="2">2×2</option></select></label>
           <label>frame cap<select id="set-fps"><option value="0">monitor</option><option value="30">30</option><option value="60">60</option><option value="120">120</option><option value="144">144</option><option value="-1">unlimited</option></select></label>
+          <label>render scale<select id="set-scale"><option value="0.5">50%</option><option value="0.67">67%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>
+          <label>upscaler<select id="set-upscaler"><option value="fsr">FSR 1 EASU+RCAS</option><option value="linear">linear</option></select></label>
           <label class="check"><input type="checkbox" id="set-shadows"> shadows</label>
         </div>
       </div>
@@ -534,8 +538,12 @@ async function refresh(){
 async function initViewer(){
   try {
     const mod = await import('/viewer.js');
-    viewer = mod.createViewer($('viewport'), { onZoom: pct => { $('zoom-val').textContent = pct + '%'; } });
+    viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; } });
     window.__viewer = viewer;
+    const s0 = state.settings || {};
+    viewer.setMode(s0.renderer || 'ray');
+    viewer.setRaySettings({ bounces: s0.bounces ?? 1, spp: s0.spp ?? 1, shadows: s0.shadows !== false,
+                            render_scale: s0.render_scale ?? 0.67, upscaler: s0.upscaler || 'fsr' });
     viewerReady = true;
     if (state && state.glb_ready && previewTs) requestGlb(previewTs);
     else if (state && !state.glb_ready && !autoRenderTried) {
@@ -671,7 +679,12 @@ function drawSettings(){
   $('set-shadows').checked = !!st.shadows;
   $('set-spp').value = String(st.spp);
   $('set-fps').value = st.fps_cap === 0 ? '0' : (st.fps_cap < 0 ? '-1' : String(st.fps_cap));
-  $('render-summary').textContent = st.renderer === 'ray' ? `ray · b${st.bounces} · ${st.shadows?'sh':'-'} · g${st.spp}` : 'raster';
+  const scale = st.render_scale ?? 0.67;
+  $('set-scale').value = String(scale);
+  $('set-upscaler').value = st.upscaler || 'fsr';
+  $('render-summary').textContent = st.renderer === 'ray'
+    ? `ray · b${st.bounces} · ${st.shadows?'sh':'-'} · g${st.spp} · ${Math.round(scale*100)}% ${(st.upscaler||'fsr')==='fsr'?'FSR':'linear'}`
+    : 'raster';
 }
 async function pushSettings(){
   const st = {
@@ -680,11 +693,18 @@ async function pushSettings(){
     shadows: $('set-shadows').checked,
     spp: Number($('set-spp').value),
     fps_cap: Number($('set-fps').value),
+    render_scale: Number($('set-scale').value),
+    upscaler: $('set-upscaler').value,
   };
   const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(st)});
   const j=await r.json();
-  if(j.ok){ await refresh(); toast('Renderer settings applied — re-rendering'); poll(); }
-  else toast('Settings failed: '+(j.error||'unknown'), true);
+  if(j.ok){
+    if (viewer) {
+      viewer.setMode(st.renderer);
+      viewer.setRaySettings({ ...st, render_scale: st.render_scale });
+    }
+    await refresh(); toast('Renderer settings applied — re-rendering'); poll();
+  } else toast('Settings failed: '+(j.error||'unknown'), true);
 }
 function boot(){
   if(state){
@@ -701,7 +721,7 @@ function boot(){
     previewTs = state.preview_ts || 0;
     $('frame').classList.remove('loading');
     drawSlots(); drawItems(); drawInspector(); drawSettings();
-    for (const id of ['set-renderer','set-bounces','set-shadows','set-spp','set-fps']) $(id).onchange = pushSettings;
+    for (const id of ['set-renderer','set-bounces','set-shadows','set-spp','set-fps','set-scale','set-upscaler']) $(id).onchange = pushSettings;
     initViewer();
     poll();
   } else refresh().then(()=>{ selectSlot(currentSlot()?.name || state.slots[0].name); initViewer(); poll(); });

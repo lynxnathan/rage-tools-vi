@@ -585,3 +585,32 @@ Parked research (documented in `investigation.md`/`findings.md`, not active chec
 
 The boot thread (running the title standalone) is parked: the title runs under the layer, and
 the layer is where a mod is verified. Its checks stay in the journal for whoever resumes it.
+
+## Ray-traced web viewport — same textures + FSR1 upscale (closed 2026-12-16)
+
+- [x] `tools/rtviewer.js`: WebGL2 fragment-shader path tracer over the same `/look.glb` the
+      workbench raster viewport shows (palette-baked albedo + normal maps embedded by
+      `rage-view --web-glb`). CPU BVH (skyline median split, leaf 4) packed to RGBA32F textures;
+      textures to a 1024² RGBA8 array with mips; tangent frame from UV; bounces 0–3, spp 1/4,
+      shadow rays, Lambert + Blinn, cosine hemisphere bounce, ACES + gamma; background matches the
+      stage. Render at an internal scale then **FSR 1 EASU + RCAS** or bilinear upscale.
+- [x] `tools/vendor/fsr/{easu.frag,rcas.frag,LICENSE.txt}` adapted to GLSL ES 3.00 from
+      lebenwielarry/easu-rcas-shader (MIT; AMD FidelityFX FSR 1.0, MIT), credited in `CREDITS.md`.
+- [x] `tools/viewer.js`: second `#viewport-rt` canvas, `setMode('ray'|'raster')`,
+      `setRaySettings`, `Export PNG` uses the active mode, GLB reload keeps orbit.
+- [x] `tools/workbench.py` / `tools/workbench.html`: `render_scale` default **0.67**, `upscaler`
+      `fsr`|`linear` in `render_settings` / `/api/settings` / state; renderer panel selects
+      50/67/75/100% and FSR 1 EASU+RCAS / linear; `/rtviewer.js` and `/vendor/...` served.
+- [x] Visual mismatch fixed: the BVH build reorders triangle indices into `bvh.order`, and the
+      packing loop took geometry/UV from `t = order[idx]` but wrote the material from `mat[idx]`
+      instead of `mat[t]`; every triangle therefore sampled a permuted part's texture. One-line
+      fix `mat[t]`; albedo-only/constant-UV debug isolated it. RT now matches the Rust preview's
+      textures, normal maps and lighting.
+- [x] Gate: `tools/workbench_rt_test.py 8795` all checks true (`rt_initialises`, ray default, UI
+      scale/upscaler options, non-empty 552² export, mode toggle, orbit re-renders RT, ray settings
+      applied, FSR output differs from linear, no console errors). Headless Chromium SwiftShader:
+      GLB ready 5.19 s, RT ready 7.32 s, 552² export **151.7 ms at 67% FSR**, **42.8 ms linear /
+      55.9 ms FSR at 50%** (not the RX 7900 XT). Screenshot `handoff/ui/workbench-rt.png` (also
+      `docs/assets/ui/workbench-rt.png`) and `/tmp/wb-rt-default.png`, `/tmp/wb-rt-fsr.png`.
+- [x] Tests: `tests/test_mod_tools.py` checks render settings include scale/upscaler, the
+      `w(6, mat[t], …)` packing line, and vendored/credited FSR shaders.

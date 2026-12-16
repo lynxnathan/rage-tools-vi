@@ -12,7 +12,7 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-230 scripts.
+231 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
@@ -241,6 +241,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`workbench_3d_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_3d_test.py) | Browser test of the interactive 3D preview: load GLB, orbit, wheel zoom, Shift/right pan, reset. |  |
 | [`workbench_apply_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_apply_test.py) | Browser click test: Wear in game on the workbench, wait for save + live re-render. |  |
 | [`workbench_body_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_body_test.py) | Browser test: move the Body weight dial to +1 on the workbench, wait for save write + live re-render. |  |
+| [`workbench_rt_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_rt_test.py) | Browser test of the ray-traced workbench viewport (WebGL2 path tracer + FSR1 upscaler). |  |
 | [`workbench_ui_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_ui_test.py) | Browser-level smoke test of the web workbench (slot click, item select, tint swatch, search). | --with |
 | [`wrapper_probe.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/wrapper_probe.py) | Probe 32-byte +0x10 wrappers for a signature that predicts rotation leaves. |  |
 | [`xgameruntime.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/xgameruntime.py) | Build the Xodus xgameruntime into `cache/shims` so the image talks to a real GDK layer. | --check --rebuild |

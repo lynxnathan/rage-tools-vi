@@ -15376,3 +15376,53 @@ right-drag pan change the target; double-click restores θ/φ/radius exactly. Sc
 visibly change the view; after the change the running workbench on port 8770 was restarted (as
 `lynxnathan`) and re-rendered, with `/look.glb` ready. Tip line in the stage:
 `drag orbit · shift / right-drag pan · wheel zoom · double-click reset`.
+
+### WIP — GPU ray tracing in web viewport with same textures and FSR1 upscale (2026-12-16, paused for compact; resolved below)
+
+User pointed at SixNG's viewer work (`render3d.rs` + `gpu_rt.rs` + `shader.wgsl`: textured PBR
+rasterizer + ray-traced shadows/reflections/AO + accumulation) and the original game's AMD upscaler
+(VIctory-xmem `fsr.rs`/FSR). Direction chosen: make the workbench's interactive preview raytrace the
+same `/look.glb` textures instead of only rasterizing; run at an internal render scale and upscale
+with FSR1 EASU+RCAS (community MIT GLSL, credited).
+
+Implemented WIP (uncommitted): `tools/vendor/fsr/easu.frag` + `rcas.frag` (adapted to GLSL ES 3.00
+from `lebenwielarry/easu-rcas-shader`, MIT; AMD FidelityFX FSR1 algorithm), `tools/rtviewer.js`
+(WebGL2, CPU-built BVH from GLB, RGBA32F triangle/node textures, texture array 1024² ×29 layers,
+normal map tangent frames, path loop over bounces/spp/shadows, FSR/linear upscale pass),
+`tools/viewer.js` second canvas + mode/settings sync, `tools/workbench.py` render_scale/upscaler and
+`/vendor/`/`/rtviewer.js` routes, `tools/workbench.html` selects/panel forwarding.
+Test status on temp server 8794: GLB parses, BVH builds, shader compiles (fixed reserved GLSL word
+`half`), Playwright reports `rtReady: true`, no console errors; scale 1 / bounces 0 renders textured
+character. Open bug: rendered colors/lighting are mottled/dark and not matching the raster/Rust
+preview (`wb-rt-test.png`, `wb-rt-scale1.png`, raster comparison `wb-rt-raster2.png`); debug next:
+texture-array upload/mips/sRGB decode vs material texture layer mapping vs normal-map bend vs
+lighting. `rtviewer.js` is restored to normal maps + mip LOD (from `/tmp/rtviewer.bak`); WIP not
+committed. Restart port 8770 workbench process before testing UI. Snapshot GLB `/tmp/rt-snap.glb`.
+
+
+### GPU ray tracing in web viewport with same textures and FSR1 upscale — resolved (2026-12-16)
+
+The visual mismatch in the WIP entry was material/texture scrambling, not lighting or mipmaps:
+`parseScene` builds the BVH, whose build permutes `order`; the packing loop took positions, normals
+and UVs from `t = bvh.order[idx]` but wrote the material index from `mat[idx]` (the original triangle
+at the packed slot index) instead of `mat[t]`. Every triangle therefore sampled another part's
+texture, producing mottled/dark clothes and skin; disabling normal maps, forcing LOD 0, and sampling
+at a constant UV left the patchwork, while the constant-UV debug showed multiple materials across
+single parts. Fixed the packing line to `w(6, mat[t], tx, ty, tz)`; restored the normal-map/mip-LOD
+shader after the debug ablations. The RT view now shows the same palette-baked albedo and normal maps
+as the Rust preview (orange hair, tan skin, dark armour, maroon leggings), with BVH ray hits for
+shadows/bounces.
+
+Gate (`tools/workbench_rt_test.py 8795`, headless Chromium SwiftShader, 1440×900): GLB ready in
+**5.19 s**, RT ready **7.32 s**; default 552² export (67%, b1, shadows, FSR) **151.7 ms**; at 50%,
+**42.8 ms linear / 55.9 ms FSR** (SwiftShader timings, not RX 7900 XT); all checks true — RT
+initialises, starts in ray mode, UI has scale choices 0.5/0.67/0.75/1 and upscaler fsr/linear,
+non-empty export, raster↔ray toggle, orbit changes theta and re-renders RT, ray settings applied,
+FSR output differs from linear, no console errors. Screenshots `/tmp/wb-rt-default.png`
+(`handoff/ui/workbench-rt.png`, `docs/assets/ui/workbench-rt.png`) and `/tmp/wb-rt-fsr.png` read
+back: upright textured character in ray mode, Renderer panel shows `ray · b1 · sh · g1 · 67% FSR`,
+Render scale 67%, Upscaler FSR 1 EASU+RCAS. The existing 3D mouse test
+(`tools/workbench_3d_test.py 8795`) also passes in ray mode (orbit, wheel zoom, Shift/right pan,
+double-click reset). FSR shaders credited in `CREDITS.md` and `tools/vendor/fsr/README.md`;
+`tests/test_mod_tools.py` adds checks for the scale/upscaler settings, the `mat[t]` packing line and
+the vendored/credited FSR files.

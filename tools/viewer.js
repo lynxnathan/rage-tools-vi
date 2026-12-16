@@ -3,6 +3,7 @@
 // Shift+ drag or right-drag pans, wheel / Ctrl+drag zooms, double-click frames the character.
 import * as THREE from 'three';
 import { GLTFLoader } from '/vendor/three/loaders/GLTFLoader.js';
+import { createRayTracer } from '/rtviewer.js';
 
 export function createViewer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -33,6 +34,13 @@ export function createViewer(canvas, opts = {}) {
   let modelToken = 0;
   let loaded = false;
   let needsRender = true;
+  const rtCanvas = opts.rtCanvas || null;
+  const rt = rtCanvas ? createRayTracer(rtCanvas) : null;
+  let rtReady = false;
+  let rtFailed = rt === null;
+  let renderMode = 'ray';
+  const rtOpts = { bounces: 1, spp: 1, shadows: true, render_scale: 0.67, upscaler: 'fsr' };
+  if (rtCanvas) { rtCanvas.style.opacity = '0'; }
 
   // View in glTF Y-up spherical coordinates around target: camera at
   // target + radius * (sin(phi) sin(theta), cos(phi), sin(phi) cos(theta)).
@@ -252,7 +260,29 @@ export function createViewer(canvas, opts = {}) {
 
   async function load(url) {
     const my = ++modelToken;
-    const gltf = await loader.loadAsync(url);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('look.glb HTTP ' + response.status);
+    const buffer = await response.arrayBuffer();
+    let rtPromise = null;
+    if (rt && !rtFailed) {
+      rt.setSettings({
+        bounces: rtOpts.bounces, spp: rtOpts.spp, shadows: rtOpts.shadows,
+        scale: rtOpts.render_scale, upscaler: rtOpts.upscaler,
+      });
+      rtPromise = rt.setScene(buffer).then(() => {
+        if (my !== modelToken) return;
+        rtReady = true;
+        updateCanvasVisibility();
+        mark();
+      }).catch(err => {
+        console.error('ray tracer scene failed', err);
+        rtFailed = true;
+        rtReady = false;
+        updateCanvasVisibility();
+        mark();
+      });
+    }
+    const gltf = await new Promise((resolve, reject) => loader.parse(buffer, '', resolve, reject));
     if (my !== modelToken) { disposeModel(gltf.scene); return false; }
     const next = gltf.scene;
     next.traverse((o) => {
@@ -279,32 +309,118 @@ export function createViewer(canvas, opts = {}) {
       // Keep the user's orbit while a re-rendered look swaps in; only the reset button changes it.
       notifyZoom();
     }
+    updateCanvasVisibility();
     resize();
     mark();
+    if (rtPromise) rtPromise.catch(() => {});
     return true;
   }
 
   function exportPNG() {
-    if (model) { applyCamera(); renderer.render(scene, camera); }
-    const w = canvas.width, h = canvas.height;
+    const useRay = renderMode === 'ray' && rt && rtReady && !rtFailed;
+    let source = canvas;
+    if (useRay) {
+      applyCamera();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const outW = Math.max(2, Math.round((canvas.clientWidth || canvas.parentElement?.clientWidth || 512) * dpr));
+      const outH = Math.max(2, Math.round((canvas.clientHeight || canvas.parentElement?.clientHeight || 512) * dpr));
+      rt.render(rtCamera(), outW, outH);
+      source = rtCanvas;
+    } else if (model) {
+      applyCamera();
+      renderer.render(scene, camera);
+    }
+    const w = source.width, h = source.height;
     const out = document.createElement('canvas');
     out.width = w; out.height = h;
     const ctx = out.getContext('2d');
     ctx.fillStyle = '#0d0f13';
     ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(canvas, 0, 0);
+    ctx.drawImage(source, 0, 0);
     return out.toDataURL('image/png');
   }
 
   function state() {
     return { loaded, theta: cur.theta, phi: cur.phi, radius: cur.radius,
-             target: [cur.target.x, cur.target.y, cur.target.z], zoom: zoomPercent() };
+             target: [cur.target.x, cur.target.y, cur.target.z], zoom: zoomPercent(),
+             mode: renderMode, rtReady, rtFailed, rt: { ...rtOpts } };
+  }
+
+  function rtCamera() {
+    const sp = Math.sin(cur.phi), cp = Math.cos(cur.phi);
+    const st = Math.sin(cur.theta), ct = Math.cos(cur.theta);
+    const eye = [
+      cur.target.x + cur.radius * sp * st,
+      cur.target.y + cur.radius * cp,
+      cur.target.z + cur.radius * sp * ct,
+    ];
+    const target = [cur.target.x, cur.target.y, cur.target.z];
+    let fwd = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]];
+    const fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1;
+    fwd = [fwd[0] / fl, fwd[1] / fl, fwd[2] / fl];
+    const upWorld = [0, 1, 0];
+    let right = [
+      fwd[1] * upWorld[2] - fwd[2] * upWorld[1],
+      fwd[2] * upWorld[0] - fwd[0] * upWorld[2],
+      fwd[0] * upWorld[1] - fwd[1] * upWorld[0],
+    ];
+    const rl = Math.hypot(right[0], right[1], right[2]) || 1;
+    right = [right[0] / rl, right[1] / rl, right[2] / rl];
+    const up = [
+      right[1] * fwd[2] - right[2] * fwd[1],
+      right[2] * fwd[0] - right[0] * fwd[2],
+      right[0] * fwd[1] - right[1] * fwd[0],
+    ];
+    return { eye, fwd, right, up, fov: THREE.MathUtils.degToRad(camera.fov) };
+  }
+
+  function updateCanvasVisibility() {
+    const raymode = renderMode === 'ray' && rt && rtReady && !rtFailed;
+    canvas.style.opacity = raymode ? '0' : '1';
+    if (rtCanvas) rtCanvas.style.opacity = raymode ? '1' : '0';
+    if (opts.onMode) opts.onMode(raymode ? 'ray' : 'raster');
+  }
+
+  function setMode(next) {
+    renderMode = next === 'raster' ? 'raster' : 'ray';
+    updateCanvasVisibility();
+    mark();
+  }
+
+  function setRaySettings(s) {
+    if (!s) return;
+    if (s.bounces !== undefined) rtOpts.bounces = Math.max(0, Math.min(3, Number(s.bounces)));
+    if (s.spp !== undefined) rtOpts.spp = Math.max(1, Math.min(2, Number(s.spp)));
+    if (s.shadows !== undefined) rtOpts.shadows = !!s.shadows;
+    if (s.render_scale !== undefined) rtOpts.render_scale = Math.max(0.25, Math.min(1, Number(s.render_scale)));
+    else if (s.scale !== undefined) rtOpts.render_scale = Math.max(0.25, Math.min(1, Number(s.scale)));
+    if (s.upscaler !== undefined) rtOpts.upscaler = s.upscaler === 'linear' ? 'linear' : 'fsr';
+    if (rt) rt.setSettings({
+      bounces: rtOpts.bounces, spp: rtOpts.spp, shadows: rtOpts.shadows,
+      scale: rtOpts.render_scale, upscaler: rtOpts.upscaler,
+    });
+    mark();
   }
 
   function frame() {
     if (needsRender) {
       applyCamera();
-      renderer.render(scene, camera);
+      const useRay = renderMode === 'ray' && rt && rtReady && !rtFailed;
+      if (useRay) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const outW = Math.max(2, Math.round((canvas.clientWidth || canvas.parentElement?.clientWidth || 512) * dpr));
+        const outH = Math.max(2, Math.round((canvas.clientHeight || canvas.parentElement?.clientHeight || 512) * dpr));
+        try {
+          rt.render(rtCamera(), outW, outH);
+        } catch (e) {
+          console.error('ray tracer render failed', e);
+          rtFailed = true;
+          updateCanvasVisibility();
+          needsRender = true;
+        }
+      } else {
+        renderer.render(scene, camera);
+      }
       needsRender = false;
     }
     requestAnimationFrame(frame);
@@ -313,5 +429,5 @@ export function createViewer(canvas, opts = {}) {
   setCursor(null);
   requestAnimationFrame(frame);
 
-  return { load, resetView, zoomBy, exportPNG, state, resize };
+  return { load, resetView, zoomBy, exportPNG, state, resize, setMode, setRaySettings };
 }

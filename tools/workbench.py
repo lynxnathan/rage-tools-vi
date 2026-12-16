@@ -15,7 +15,7 @@ PARTS = os.path.join(ROOT, 'handoff/tint/ped-parts-player_story000_00.json')
 PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
 LOOK_GLB = '/tmp/workbench-look.glb'
-VENDOR_DIR = os.path.join(ROOT, 'tools/vendor/three')
+VENDOR_DIR = os.path.join(ROOT, 'tools/vendor')
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
 # Source ped-parts slots grouped into workbench slots. Existing groups preserve the nine shared
 # names (shades/specs/goggles -> glasses, neck -> necklace); the rest expose the remaining wardrobe
@@ -91,7 +91,7 @@ TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 21
 lock = threading.Lock()
 render_state = {'busy': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0, 'glb_ts': 0.0}
 verify_state = {'busy': False, 'result': '', 'error': '', 'id': 0}
-render_settings = {'renderer': 'ray', 'bounces': 1, 'shadows': True, 'spp': 1, 'fps_cap': 0}
+render_settings = {'renderer': 'ray', 'bounces': 1, 'shadows': True, 'spp': 1, 'fps_cap': 0, 'render_scale': 0.67, 'upscaler': 'fsr'}
 
 
 def load_catalogue():
@@ -380,10 +380,10 @@ class Handler(BaseHTTPRequestHandler):
             if not os.path.exists(LOOK_GLB):
                 return self.send_error(404)
             return self.send_file(LOOK_GLB, 'model/gltf-binary')
-        if path == '/viewer.js':
-            return self.send_file(os.path.join(TOOLS, 'viewer.js'), 'text/javascript; charset=utf-8')
-        if path.startswith('/vendor/three/'):
-            rel = os.path.normpath(path[len('/vendor/three/'):])
+        if path in ('/viewer.js', '/rtviewer.js'):
+            return self.send_file(os.path.join(TOOLS, path.lstrip('/')), 'text/javascript; charset=utf-8')
+        if path.startswith('/vendor/'):
+            rel = os.path.normpath(path[len('/vendor/'):])
             if rel.startswith('..') or os.path.isabs(rel):
                 return self.send_error(404)
             target = os.path.join(VENDOR_DIR, rel)
@@ -412,6 +412,14 @@ class Handler(BaseHTTPRequestHandler):
             render_settings['shadows'] = bool(body.get('shadows', render_settings['shadows']))
             render_settings['spp'] = 2 if int(body.get('spp', render_settings['spp'])) >= 2 else 1
             render_settings['fps_cap'] = max(0, int(body.get('fps_cap', render_settings['fps_cap'])))
+            try:
+                render_settings['render_scale'] = max(0.25, min(1.0, float(body.get('render_scale', render_settings.get('render_scale', 0.67)))))
+            except (TypeError, ValueError):
+                return self.send_json({'ok': False, 'error': 'render_scale must be a number'}, 400)
+            upscaler = body.get('upscaler', render_settings.get('upscaler', 'fsr'))
+            if upscaler not in ('fsr', 'linear'):
+                return self.send_json({'ok': False, 'error': 'upscaler must be fsr or linear'}, 400)
+            render_settings['upscaler'] = upscaler
             start_render()
             return self.send_json({'ok': True, 'settings': render_settings})
         if path == '/api/verify':

@@ -141,6 +141,14 @@ def main():
     import workbench
     check("workbench hair_rgb matches", workbench.hair_rgb("Copper Brown") == save_view.hair_rgb("Copper Brown"))
     check("workbench slots include body", "body" in workbench.SLOTS)
+    check("workbench render settings include FSR scale/upscaler",
+          workbench.render_settings.get('render_scale') == 0.67
+          and workbench.render_settings.get('upscaler') == 'fsr')
+    rt_src = (ROOT / 'tools/rtviewer.js').read_text()
+    check("rtviewer packs BVH-reordered triangle materials", "w(6, mat[t], tx, ty, tz)" in rt_src)
+    check("FSR shaders vendored and credited",
+          all((ROOT / 'tools/vendor/fsr' / f).is_file() for f in ('easu.frag', 'rcas.frag', 'LICENSE.txt'))
+          and 'easu-rcas-shader' in (ROOT / 'CREDITS.md').read_text())
     for group in ('piercing', 'mask', 'wraps', 'gloves', 'socks', 'belt', 'rings', 'neckwear', 'headphones'):
         check(f"workbench slot {group}", group in workbench.SLOTS)
     cat = workbench.load_catalogue()

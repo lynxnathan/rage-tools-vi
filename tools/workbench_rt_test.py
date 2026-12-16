@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Browser test of the ray-traced workbench viewport (WebGL2 path tracer + FSR1 upscaler).
+
+    python3 tools/workbench_rt_test.py [port]   # workbench server must be running (default 8792)
+
+Requires Playwright + Chromium. Writes /tmp/wb-rt-default.png, /tmp/wb-rt-fsr.png and
+/tmp/wb-rt-export.png; checks ray readiness, mode toggle, orbit re-render, ray settings
+(render scale + FSR/linear), export PNG, and console errors.
+"""
+from playwright.sync_api import sync_playwright
+import base64, json, sys, time
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8792
+EXE = '/home/lynxnathan/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome'
+
+def png_dims(data_url):
+    raw = base64.b64decode(data_url.split(',', 1)[1])
+    if raw[:8] != b'\x89PNG\r\n\x1a\n':
+        return 0, 0
+    return int.from_bytes(raw[16:20], 'big'), int.from_bytes(raw[20:24], 'big')
+
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=EXE, headless=True,
+                          args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl'])
+    page = b.new_page(viewport={'width': 1440, 'height': 900})
+    errors = []
+    page.on('console', lambda m: errors.append(m.type + ': ' + m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
+    page.goto(f'http://127.0.0.1:{PORT}/?slot=body', wait_until='load')
+    t0 = time.time()
+    page.wait_for_selector('#frame.viewer-ready', timeout=60000)
+    load_s = round(time.time() - t0, 2)
+    rt_ready_s = None
+    while time.time() - t0 < 45:
+        st = page.evaluate("window.__viewer.state()")
+        if st.get('rtReady') or st.get('rtFailed'):
+            rt_ready_s = round(time.time() - t0, 2)
+            break
+        page.wait_for_timeout(200)
+    st0 = page.evaluate("window.__viewer.state()")
+    page.wait_for_timeout(300)
+    page.screenshot(path='/tmp/wb-rt-default.png')
+    options = page.evaluate("""() => ({
+        scale: [...document.querySelectorAll('#set-scale option')].map(o => o.value),
+        upscaler: [...document.querySelectorAll('#set-upscaler option')].map(o => o.value),
+    })""")
+
+    def export():
+        url, ms = page.evaluate(
+            "(() => { const t = performance.now(); const u = window.__viewer.exportPNG(); return [u, performance.now() - t]; })()")
+        return url, round(ms, 1)
+
+    png_default, ms_default = export()
+    with open('/tmp/wb-rt-export.png', 'wb') as f:
+        f.write(base64.b64decode(png_default.split(',', 1)[1]))
+
+    page.evaluate("window.__viewer.setMode('raster')")
+    page.wait_for_timeout(150)
+    st_raster = page.evaluate("window.__viewer.state()")
+    page.evaluate("window.__viewer.setMode('ray')")
+    page.wait_for_timeout(150)
+    st_ray = page.evaluate("window.__viewer.state()")
+
+    box = page.locator('#viewport').bounding_box()
+    cx, cy = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    png_before = page.evaluate("window.__viewer.exportPNG()")
+    page.mouse.move(cx, cy); page.mouse.down(); page.mouse.move(cx + 130, cy + 45, steps=8); page.mouse.up()
+    page.wait_for_timeout(300)
+    st_orbit = page.evaluate("window.__viewer.state()")
+    png_orbit = page.evaluate("window.__viewer.exportPNG()")
+
+    page.evaluate("window.__viewer.setRaySettings({bounces: 1, shadows: true, spp: 1, render_scale: 0.5, upscaler: 'linear'})")
+    page.wait_for_timeout(150)
+    png_linear, ms_linear = export()
+    st_linear = page.evaluate("window.__viewer.state()")
+    page.evaluate("window.__viewer.setRaySettings({render_scale: 0.5, upscaler: 'fsr'})")
+    page.wait_for_timeout(200)
+    png_fsr, ms_fsr = export()
+    st_fsr = page.evaluate("window.__viewer.state()")
+    page.screenshot(path='/tmp/wb-rt-fsr.png')
+
+    w, h = png_dims(png_default)
+    checks = {
+        'rt_initialises': bool(st0.get('rtReady')) and not st0.get('rtFailed'),
+        'starts_in_ray_mode': st0.get('mode') == 'ray',
+        'ui_has_scale_and_upscaler': options['scale'] == ['0.5', '0.67', '0.75', '1']
+            and options['upscaler'] == ['fsr', 'linear'],
+        'export_png_nonempty': w >= 100 and h >= 100 and len(png_default) > 5000,
+        'mode_toggle': st_raster.get('mode') == 'raster' and st_ray.get('mode') == 'ray',
+        'orbit_rerenders_rt': abs(st_orbit['theta'] - st_raster['theta']) > 0.1 and png_orbit != png_before,
+        'ray_settings_applied': st_linear.get('rt', {}).get('render_scale') == 0.5
+            and st_linear.get('rt', {}).get('upscaler') == 'linear'
+            and st_fsr.get('rt', {}).get('upscaler') == 'fsr',
+        'fsr_differs_from_linear': png_fsr != png_linear,
+        'no_console_errors': not errors,
+    }
+    print(json.dumps({
+        'load_s': load_s, 'rt_ready_s': rt_ready_s,
+        'export_ms_swiftshader': {'default': ms_default, 'linear_50': ms_linear, 'fsr_50': ms_fsr},
+        'png_dims': [w, h], 'options': options, 'errors': errors[:8], 'checks': checks,
+        'state': {'default': st0, 'raster': st_raster, 'ray': st_ray, 'orbit': st_orbit,
+                  'linear': st_linear['rt'], 'fsr': st_fsr['rt']},
+    }))
+    b.close()
+    raise SystemExit(0 if all(checks.values()) else 1)
