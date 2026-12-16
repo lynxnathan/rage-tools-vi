@@ -176,7 +176,7 @@ def start_render():
         try:
             args = [sys.executable, os.path.join(TOOLS, 'save_view.py'),
                     '--out', PREVIEW, '--size', '1100x1100']
-            if os.path.isdir(PREVIEW_PALETTES) and os.path.exists('/tmp/gtav-upper/textures.rpf'):
+            if os.path.isdir(PREVIEW_PALETTES):
                 args += ['--palettes', PREVIEW_PALETTES]
             r = subprocess.run(args, capture_output=True, text=True)
             if r.returncode != 0:
@@ -353,8 +353,8 @@ class Handler(BaseHTTPRequestHandler):
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0:
                 return self.send_json({'ok': False, 'error': (r.stderr or r.stdout).strip()[-300:]})
-            if os.path.isdir('/tmp/gtav-upper'):
-                shutil.copyfile(out, '/tmp/gtav-upper/textures.rpf')
+            os.makedirs('/tmp/gtav-upper', exist_ok=True)
+            shutil.copyfile(out, '/tmp/gtav-upper/textures.rpf')
             start_render()
             return self.send_json({'ok': True, 'message': (r.stdout or '').strip()[-160:]})
 

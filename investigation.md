@@ -15101,3 +15101,14 @@ Re-rendered the workbench preview after adding hair ribbons: `POST /api/render` 
 strand hair); Chromium screenshot `handoff/ui/workbench-hair-strands.png` (1440×900, `?slot=top`)
 inspected: copper lob strands fall over the hoodie, Remove/Own beside `Currently worn`, 15 slot rail
 with body 438; save v1625 active kits unchanged. Server stopped, temp palette overlay removed.
+
+### Workbench colour preview fix (2026-12-16)
+
+When `/tmp/gtav-upper` did not exist, `/api/colour` did not copy the patched overlay and `start_render`
+refused to pass `/tmp/modtool-palettes`, so the preview stayed on old colours. `workbench.py` now
+removes the overlay-exists condition for the preview palettes and creates `/tmp/gtav-upper` before
+copying the patched `textures.rpf`. Verified by clicking a tint swatch in the browser: palette patch
+wrote `/tmp/modtool-palettes/ped_tint_vstation_generic.png` + `/tmp/gtav-upper/textures.rpf`
+(192,585,024 B), `/api/status` returned `rendering: true → false` with preview_ts advanced, and the
+new 1440×900 workbench screenshot showed the hair-strand preview (`handoff/ui/workbench-hair-strands.png`).
+Overlay and temp palettes removed afterwards; save active kits unchanged.
