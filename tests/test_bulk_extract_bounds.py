@@ -60,6 +60,40 @@ class BulkExtractBoundsTests(unittest.TestCase):
             self.assertLess(peak, 512 << 10)
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
+    def test_main_counts_and_skips_a_rejected_stream(self):
+        good = zlib.compress(b"synthetic-good" * 10)
+        bad = zlib.compress(b"synthetic-bad" * 10)
+        data = b"prefix" + bad + good + b"suffix"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "mini.rpf"
+            archive.write_bytes(data)
+            index = root / "mini.tsv"
+            index.write_text(
+                "archive\tkind\tstart\tend\tstored_bytes\tdecoded_bytes\n"
+                f"mini.rpf\tzlib\t0x{6:x}\t0x{6+len(bad):x}\t{len(bad)}\t3\n"
+                f"mini.rpf\tzlib\t0x{6+len(bad):x}\t0x{6+len(bad)+len(good):x}\t{len(good)}\t{len(b'synthetic-good' * 10)}\n",
+                encoding="utf-8")
+            out = root / "out"
+            manifest = root / "manifest.tsv"
+            argv = ["bulk_extract.py", str(archive), str(index), str(out),
+                    "--workers", "1", "--manifest", str(manifest)]
+            old_argv = sys.argv
+            try:
+                sys.argv = argv
+                with patch.object(bulk_extract, "Path", Path):
+                    from io import StringIO
+                    from contextlib import redirect_stdout, redirect_stderr
+                    stdout, stderr = StringIO(), StringIO()
+                    with redirect_stdout(stdout), redirect_stderr(stderr):
+                        bulk_extract.main()
+            finally:
+                sys.argv = old_argv
+            self.assertIn("rejected=1", stdout.getvalue())
+            self.assertIn("streams=1", stdout.getvalue())
+            self.assertIn("rejected:", stderr.getvalue())
+            self.assertEqual(len(manifest.read_text().splitlines()), 2)
+
     def test_truncated_stream_is_rejected_before_writing(self):
         payload = b"synthetic-content"
         packed = zlib.compress(payload)[:-1]

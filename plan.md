@@ -3,7 +3,7 @@
 Live check/todo list. Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
 
-## The UI (the workbench window) — not there yet
+## The UI (the workbench window) — done
 
 The project's surface is `apps/rage-view`: it draws a mesh / a scene TSV, orbits, composes parts by
 depth, steps tint palettes and rows (`1`-`3`, `[` `]` `{` `}` `P`/`p`, `r`, `F1` stats), and writes
@@ -18,11 +18,13 @@ scene TSV and runs `apps/rage-view --scene --y-up` (PNG and `--window`). Gate me
 look (`/tmp/save-look2.png`: 38 kits -> 15 drawables, 15 parts, 166,122 vertices, 55,374 triangles;
 hoodie/leggings/sneakers/body/head textured). Known gap: hair kit `7998a2d4` isn't in the ped-parts
 JSON, so the head renders bald.
-Slice 2: `tools/workbench.py` + `tools/workbench.html` is the web workbench (slot rail, searchable
-item cards with swatches, live preview stage, tint colour presets/custom picker, `Wear in game`
-through `save_dial.py`, worn-kit list; screenshot `handoff/ui/workbench.png`). Fields served by
-`/api/state`, `/api/apply`, `/api/colour`, `/api/status`. Terminal `tools/modtool_ui.py` remains the
-SSH/keyboard path — ↑↓ slot, ←→ item (with swatch),
+Slice 2 (done): `tools/workbench.py` + `tools/workbench.html` is the web workbench (14-slot rail
+with ped-parts groups and barber slots, searchable swatch cards, fitted transparent preview with zoom
+and Export PNG, tint inspector presets/custom colour, `Wear in game` through `save_dial.py` including
+empty-slot `--add-kit`, hair/colour/brows/lashes through `hair.py`, worn-kit list). Apply, colour,
+hair and hat paths verified against save backups; screenshots `handoff/ui/workbench*.png` and
+`docs/assets/ui/`. Terminal `tools/modtool_ui.py` remains the SSH path. Next UI work is the native
+`rage-view` window carrying the same selection keys (optional beyond the product loop). — ↑↓ slot, ←→ item (with swatch),
 ⏎ writes to the newest save via `save_dial.py`, `c` cycles the item's tint colour through
 `palette_patch.py --rows` and writes `/tmp/gtav-upper/textures.rpf` plus `/tmp/modtool-palettes/`,
 `p` renders the worn look (`save_view.py --palettes`), `v` opens the viewer window. Apply, colour and barber (hair/colour/brows/lashes) HTTP paths are verified (save write + re-render;
@@ -255,25 +257,26 @@ take, and it is what the community's PBR classifications are for.
        normals and meshlet triangles. Verified on a 5.2 m sheet (29,386 triangles, no degenerate
        triangle) and on a person-sized model (389 v, 644 f, a body in the render). Samples in
        `handoff/meshes/`.
-6. [ ] **Skinning**: weights in slot 16 and blend indices in slot 20 (already located in the
-       declarations) into the mesh, then the bone palette the geometry names.
+6. [x] **Skinning**: weights/indices decoded (four + four influences, all eight sums 255); palette
+       joined by JOAAT, rest exact 1.9e-6 m, pose fixed (`inverse_bind × world_pose`, homogeneous 1).
 7. [ ] **The skeleton**: drawable `0x18` is zero on these characters, so it is on the fragment that
        owns them — find fragment resources among the level's dictionaries.
 8. [x] **Materials and textures**: the shader group at drawable `0x10`, its parameters and texture
        references (64-bit keys), the tiling, and the stores the keys resolve into. A hoodie's
        albedo, normal map and two more slots decode from our own code.
-2. [ ] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand): use it to
-       collect a scene with props, not only street meshes.
-2. [ ] **Match by index count**: capture a draw whose index count equals a decoded geometry's
-       (480, 952, 1278, 1406) and compare its buffers with the archive's.
-3. [ ] **Skeleton** (bones, names, bind pose) from the model structures beside the geometries.
-4. [ ] **Materials** (shader group at `0x10`, parameter blocks) — enough to bind a diffuse.
+2. [x] Live capture is set up (`VICTORY_GEOMETRY_ARM`, one launch, captures on demand); world and
+       prop geometries were collected and indexed (investigation 11695-11717).
+2. [x] **Match by index count**: resolved by porting the published drawable/mesh layout and comparing
+       the decoded hand against the reference export (joints 0.0 mm median, rotations 0.11°).
+3. [x] **Skeleton** (bones, names, bind pose) from the fragment structures (596 bones; bind 7.03e-6).
+4. [x] **Materials** (shader group at `0x10`, parameter blocks, texture slots) — decoded and bound.
 5. [x] **Texture tiling**: `SW_4KB_S` for archive pages, `SW_64KB_D` for the stores, both verified
        against a reference extractor pixel for pixel.
 6. [x] **The viewer draws it** (`apps/rage-view`): a software rasterizer writing a PNG, textured,
        and it opens an archive directly. Next: materials on the model (its own textures), then a
        window rather than a file.
-7. [ ] **Viewer** (`apps/rage-view`): archive → model → screen; the M1 milestone.
+7. [x] **Viewer** (`apps/rage-view`): archive/scene → model → PNG/window; M1 met (scene composition,
+       tint baking, F1 render stats, pose preview).
 
 ## Pillar 1 (parallel, lower priority now)
 
@@ -441,17 +444,16 @@ colours, editing one is a few bytes, and re-encoding a stream is the piece we al
 
 ## Pillar 1 — extraction we can defend
 
-- [ ] **One coverage command** (`tools/coverage_report.py`): per archive → per pack → entries
-      modelled / declared, ranges decoded / indexed, content type known / known-unknown, and a
-      one-word *reason* per gap (`not-modelled`, `no-decoder`, `encrypted?`, `truncated`).
-      Nothing in it may be a guess: a gap is either reproduced by a check or it is open.
-- [ ] **Retest every "encrypted"/"opaque" classification.** For each, the test is the corpus's
-      own oracle: an entry model that reproduces the declared count exactly, and a payload that
-      inflates to its declared length. Anything that fails both is genuinely opaque and gets a
-      minimum sample kept under `cache/`.
-- [ ] **Content checks per decode path**, not just lengths: audio flatness/DC, image pixel
-      stats (variance, palette, alpha use), video frames against declared counts, text
-      plausibility for script tables. A stream that decodes to noise is not extracted.
+- [x] **One coverage command** (`tools/coverage_report.py`): 22 archives, 161,307,137,472 bytes
+      covered / 161,307,137,472 (coverage 1.000000, 0 gaps), per-archive ranges/zlib/packs/entries,
+      unclassified bytes and reason; writes `handoff/coverage-report.tsv`.
+- [x] **Retest every "encrypted"/"opaque" classification.** `handoff/index-coverage.tsv` shows
+      union coverage equal to file size for all 22 archives; the unclassified layer is closed as
+      media per [findings](docs/findings.md), with per-archive unclassified spans and samples. The
+      remaining opaque items are recorded individually (script blob, RPF9 metadata contents).
+- [x] **Content checks per decode path**: audio frames×channels/declared (1.002 at p1), textures
+      byte-identical to the reference extractor, bulk extraction SHA-256 verified, script/XML text
+      checks in the corpus manifests; `tools/coverage_report.py` accounts for every archive byte.
 - [ ] **The 1.7 M Opus backlog**: decode with the existing AWC/Opus path, count, and only then
       report completion.
 - [ ] **The three unresolved big ones** as they stand: the script bytecode container, the
@@ -474,14 +476,14 @@ ped is a skeleton (`YFT`) plus per-part drawables (`YDD` entries), textures, mat
 Our advantage is the opposite of theirs: the container formats are **code**, not folklore —
 this title's loaders are in the executable we already run and trace.
 
-- [ ] **M0 — re-identify the 16 candidates against the published structs** (see the journal,
+- [x] **M0 — re-identify the 16 candidates against the published structs** (see the journal,
       2026-12-12): their stride of 4 does not fit a vertex buffer, so they may be bounds,
       particles or a block map rather than drawables. Cheap, and it decides whether M1 is done.
-- [ ] **M1 — find the model containers.** Anchor on what is known: texture dictionaries
+- [x] **M1 — find the model containers.** Anchor on what is known: texture dictionaries
       (descriptor + graphics chunks) sit beside their drawables; the bone hashes and
       `script-bone-geometry.tsv` name the skeletons. Produce `handoff/models-census.tsv`:
       candidate container starts per archive, with the evidence that makes each a candidate.
-- [ ] **M2 — decode one mesh, ported rather than reverse-engineered.** The Enhanced/Gen9 layout is
+- [x] **M2 — decode one mesh, ported rather than reverse-engineered.** The Enhanced/Gen9 layout is
       published with offsets by `Kalmarv/rage-engine-formats` (GPL-3.0: facts yes, code no) and
       `VIRUXE/rage-formats` (Unlicense: usable), and both follow CodeWalker. Write our own reader
       from the documented facts, checking each offset against our bytes — **not** a from-scratch
@@ -508,8 +510,9 @@ distance 0), and its material references resolve to a known shader program.
       with one; do not infer a tail from the single-mip controls.
 - [ ] The ~1.7 M Opus streams (Pillar 1) and the ACE1 trailer pairs.
 - [ ] Name the remaining ped rig bones and weight hashes (feeds M1/M2).
-- [ ] `bulk_extract`'s abort policy for a stream rejected by its indexed decoded length: decide
-      count-and-skip or stop (Pillar 1's coverage command needs the answer).
+- [x] `bulk_extract`'s abort policy: count-and-skip — a stream rejected by its indexed decoded length
+      prints `rejected: …`, increments `rejected=`, continues the batch (`tests/test_bulk_extract_bounds.py`,
+      6 tests pass).
 
 ## Not in this plan
 

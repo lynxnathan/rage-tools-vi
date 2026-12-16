@@ -5,6 +5,7 @@ import csv
 import hashlib
 import mmap
 import os
+import sys
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -61,6 +62,7 @@ def main():
     started = time.monotonic()
     done = 0
     skipped = 0
+    rejected = 0
     decoded_total = 0
     stored_total = 0
     with args.archive.open("rb") as handle:
@@ -89,7 +91,13 @@ def main():
                         else:
                             futures.append(pool.submit(extract_one, (start, end, expected, str(args.out_dir))))
                     for future in as_completed(futures):
-                        start, end, stored, decoded, digest, path = future.result()
+                        try:
+                            start, end, stored, decoded, digest, path = future.result()
+                        except Exception as error:
+                            # Count-and-skip: one rejected stream does not end the corpus run.
+                            rejected += 1
+                            print(f"rejected: {error}", file=sys.stderr)
+                            continue
                         writer.writerow([f"0x{start:x}", f"0x{end:x}", stored, decoded, digest, path])
                         stored_total += stored
                         decoded_total += decoded
@@ -103,7 +111,7 @@ def main():
         MM.close()
     elapsed = time.monotonic() - started
     print(
-        f"streams={done} skipped={skipped} stored={stored_total} "
+        f"streams={done} skipped={skipped} rejected={rejected} stored={stored_total} "
         f"decoded={decoded_total} elapsed={elapsed:.2f}s workers={args.workers} manifest={manifest}"
     )
 

@@ -12,7 +12,7 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-221 scripts.
+222 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
@@ -60,6 +60,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`corpus_report.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/corpus_report.py) | Render `handoff/corpus-pass.tsv` into a docs page and a console table. | --write |
 | [`corpus_table.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/corpus_table.py) | Assemble `handoff/corpus-pass.tsv` from the per-archive products. |  |
 | [`coverage_gaps.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/coverage_gaps.py) | Report unclassified extraction spans by archive and largest gaps. |  |
+| [`coverage_report.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/coverage_report.py) | Per-archive extraction coverage: bytes covered, entry counts, and reason for every gap. |  |
 | [`crypt_battery.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/crypt_battery.py) | Cipher battery for the masked RPF9 regions. | --dir --suffix |
 | [`d3d12_shim.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/d3d12_shim.py) | Build the d3d12_xs.dll shim that backs the console D3D12 entry points with vkd3d-proton. | --check |
 | [`data_awc_ace1_ir.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/data_awc_ace1_ir.py) | Test an inverse real FFT on a bounded set of codec 0x02 controls. |  |

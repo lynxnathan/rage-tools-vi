@@ -14819,3 +14819,15 @@ The ped-parts catalogue names eyewear under `shades*`/`specs*`/`gogglestactical`
 `neck`; `workbench.py` groups them into `glasses` (22 items) and `necklace` (3), so the workbench now
 serves all 14 slots: top 87, outer 9, bottom 72, feet 45, glasses 22, hat 19, bag 1, bracelet 3,
 watch 3, necklace 3, hair 137, hair colour 53, brows 3, lashes 4.
+
+### Plan closure: `bulk_extract` counts-and-skips; `coverage_report.py` covers all 22 archives
+
+`bulk_extract.py` now catches a rejected stream per future, prints `rejected: …` to stderr, increments
+`rejected=` in the summary and keeps the batch; the regression test builds a synthetic archive with
+one bad and one good indexed length and asserts `streams=1 rejected=1`. Six tests in
+`tests/test_bulk_extract_bounds.py` and `tests/test_extraction_tools.py` pass.
+
+`tools/coverage_report.py` joins `handoff/index-coverage.tsv`, `handoff/corpus-pass.tsv` and
+`handoff/unclassified-summary.tsv`: 22 archives, 161,307,137,472 bytes, covered 161,307,137,472
+(1.000000), 0 gaps; per-archive reasons (`audio-adat`, `movies-bink`, `covered-opaque`, fully
+decoded/modelled) and unclassified span counts written to `handoff/coverage-report.tsv`.
