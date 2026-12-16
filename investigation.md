@@ -15139,3 +15139,17 @@ strand hair over the head and shoulders (previously copper on the same figure). 
 reuses it on every later preview; only the hair-colour flat raw is rebuilt per save. First
 `--size 700x700` render **33.9 s**, second render pixel-identical (`ImageChops` bbox None) with the
 cached OBJ. Outfit/body/colour still re-export per edit.
+
+### `run_dump`/`dial_run` overlay dirs fix + Workbench Verify in game (2026-12-16)
+
+`tools/run_dump.py` and `dial_run.py` failed to launch when `/tmp/gtav-merged`, `/tmp/gtav-upper` or
+`/tmp/gtav-work` were missing (mount failed silently, then no game). Both now `os.makedirs` those
+three before mounting. `python3 tools/run_dump.py --timeout 90 --expect 080c9f97` launched, settled
+`count=37` with the active kit and printed `PASS`.
+
+Workbench gained **Verify in game** (`POST /api/verify` → `run_dump.py` in a background thread,
+`/api/status` carries `verify_busy`/`verify_result`). Playwright on `?slot=top` clicked it: button
+changed to `Verifying…`, toast `Running the title for a dump…`, title played, then toast
+**`In game: count=37 · 37 kits`** and the button returned to `Verify in game`; screenshot
+`handoff/ui/workbench-verify-live.png` inspected (black hair + hoodie preview, topbar Verify,
+toast). Save restored from `/tmp/saves-verifyui`; server stopped.

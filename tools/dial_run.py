@@ -53,6 +53,8 @@ def main():
     # overlay
     for u in (f'umount -l {LOWER}', f'umount -l {OVERLAY}'):
         sh(u)
+    for d in (OVERLAY, UPPER, WORK):
+        os.makedirs(d, exist_ok=True)
     sh(f'mount -t overlay overlay -o lowerdir={LOWER},upperdir={UPPER},workdir={WORK} {OVERLAY}')
     sh(f'mount --bind {OVERLAY} {LOWER}')
     if not os.path.isfile(os.path.join(LOWER, 'game_scarlett_master.exe')):

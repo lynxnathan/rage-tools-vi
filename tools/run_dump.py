@@ -21,6 +21,8 @@ def main():
     a = ap.parse_args()
     for u in (f'umount -l {LOWER}', f'umount -l {OVERLAY}'):
         subprocess.run(u, shell=True, capture_output=True)
+    for d in (OVERLAY, UPPER, WORK):
+        os.makedirs(d, exist_ok=True)
     subprocess.run(f'mount -t overlay overlay -o lowerdir={LOWER},upperdir={UPPER},workdir={WORK} {OVERLAY}', shell=True, capture_output=True)
     subprocess.run(f'mount --bind {OVERLAY} {LOWER}', shell=True, capture_output=True)
     if not os.path.isfile(os.path.join(LOWER, 'game_scarlett_master.exe')):

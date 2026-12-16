@@ -64,6 +64,7 @@ TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 21
 
 lock = threading.Lock()
 render_state = {'busy': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0}
+verify_state = {'busy': False, 'result': '', 'error': '', 'id': 0}
 
 
 def load_catalogue():
@@ -166,6 +167,39 @@ def state_payload():
     }
 
 
+def start_verify():
+    with lock:
+        if verify_state['busy']:
+            return False
+        verify_state['busy'] = True
+        verify_state['result'] = ''
+        verify_state['error'] = ''
+        verify_state['id'] += 1
+    def work():
+        try:
+            while True:
+                with lock:
+                    if not render_state['busy']:
+                        break
+                time.sleep(2)
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'run_dump.py'), '--timeout', '90'],
+                               capture_output=True, text=True, timeout=260)
+            out = (r.stdout + '\n' + r.stderr).strip()
+            if r.returncode != 0:
+                raise RuntimeError(out[-300:])
+            last = next((l for l in reversed(out.splitlines()) if l.startswith('count=')), out[-200:])
+            ids = last.split()[1:]
+            with lock:
+                verify_state['result'] = f'{last.split()[0]} · {len(ids)} kits'
+        except Exception as e:
+            with lock:
+                verify_state['error'] = str(e)
+        finally:
+            with lock:
+                verify_state['busy'] = False
+    threading.Thread(target=work, daemon=True).start()
+    return True
+
 def start_render():
     with lock:
         if render_state['busy']:
@@ -248,7 +282,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/status':
             with lock:
                 return self.send_json({'rendering': render_state['busy'],
-                    'preview_ts': render_state['preview_ts'], 'error': render_state['error']})
+                    'preview_ts': render_state['preview_ts'], 'error': render_state['error'],
+                    'verify_busy': verify_state['busy'], 'verify_result': verify_state['result'],
+                    'verify_error': verify_state['error'], 'verify_id': verify_state['id']})
         if path == '/preview.png':
             return self.send_file(PREVIEW, 'image/png')
         self.send_error(404)
@@ -263,6 +299,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/render':
             start_render()
             return self.send_json({'ok': True})
+        if path == '/api/verify':
+            return self.send_json({'ok': start_verify()})
         if path == '/api/apply':
             slot, item = body.get('slot'), body.get('item')
             if not slot or not item:

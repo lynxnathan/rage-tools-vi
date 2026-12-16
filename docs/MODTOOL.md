@@ -67,7 +67,7 @@ palette/rows back into the scene TSV.
 preview stage (`save_view.py`, re-rendered after edits), inspector with tint palette presets and
 custom colour, `Wear in game` / `Remove` / `Own` (`save_dial.py`, including empty-slot `--add-kit` and `--remove-kit`; `own_item.py` for wardrobe), and the worn-kit list, hair/hair-colour/brows/lashes slots from the barber offer (`hair.py`), preview
 auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{item,rgb}`,
-`POST /api/render`; `GET /api/state`, `/api/status`, `/preview.png`. Preview image for the current save is `handoff/ui/workbench.png` (copied into the docs
+`POST /api/render`, `POST /api/verify` (runs the title via `run_dump.py` and reports `In game: count=… · N kits`); `GET /api/state`, `/api/status`, `/preview.png`. Preview image for the current save is `handoff/ui/workbench.png` (copied into the docs
 site as `docs/assets/ui/workbench.png`).
 
 ![Workbench](assets/ui/workbench.png)
