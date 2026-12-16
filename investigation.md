@@ -14910,3 +14910,15 @@ body-slider kit is still invisible to the dump. The `cs_vicki` model-swap run se
 (Lucia), confirming the PlayerPed model swap is ignored; no native `CHANGE_PLAYER_PED` path is wired
 in the runner. Both tests restored the original save (`/tmp/saves-prejason`/`/tmp/saves-ui-apply`).
 The body-slider gate therefore needs a rendered-frame silhouette measurement, not the dump.
+
+### Garment palette against the ambient skeleton: hoodie 49/106 bound, 57 unresolved (2026-12-16)
+
+Cutting `packs.rpf@0x7b076010` (`hoodiepullover_fr1_004_slim_c_hd_non_full`, drawable `0xd280`)
+gives garment geometries with **palette 106 (local 9)**: against `0x45417010` (596-bone ambient
+female body) only **49 bind**, **57 stay unresolved** and carry 64–95 % of the vertex weight. At
+rest edges are 1.000, but posed on clip `0x1ad94010` frame 0 median edges stay 1.000 while p95 is
+**1.822–3.717**, p99 up to **9.070**, max **52.3** over 342–996 edges: cloth-bone weights remain at
+rest while the body moves. The next skeleton choice step is the character's own composed rig (the
+SixNG outfit has 746 joints for the jacket) rather than the ambient body fragment; `rage bind`'s
+current rule is measured as insufficient for garments. No sheet-style global explosion at rest
+(0 of 342–431 vertices past the box), so the failure is isolated to cloth-bone weights.
