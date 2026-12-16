@@ -14939,3 +14939,19 @@ actions (money, machine play time, system destructive); fork 2 is a genuine two-
 ambiguity judged once, not per step; fork 3 is an owner-only fact (not UI/UX: the agent inspects
 screenshots and judges whether the actual feature is done, not micro-knobs). Recorded in `AGENTS.md`
 (Autonomy and How this work runs) and `.claude/memory/corrections.tsv`.
+
+### Hoodie 781-joint reference vs ambient 596: 57 missing are muscle/cloth helpers (2026-12-16)
+
+`sixng outfit player_story000_00 --parts hoodiepullover_fr1_004_slim_c_hd_non_full --clip
+…/breakout_quick_backleft --anim-only -o /tmp/hood-anim.glb` reports **781 joints / 6,986 vertices /
+6,328 triangles**; its node names include 185 extra nodes beyond the 596-bone ambient body head
+(154 `GM_U01_*` helpers plus `BM_*`, `MH_*`, `RB_*`, `SEC_*` cloth/muscle anchors under
+`SKEL_*`/`RB_*`). The hoodie palette has 124 unique hashes: **67 in the ambient 596**, **57 missing**
+and all 57 map to those extra nodes (e.g. `BM_L_Spine0 0197dc8b`, `GM_U01_C_Spine4_CB 059a7019`,
+`MH_Hood 5ccf9024`). These are the same 57/106 unresolved in `rage bind` (49 body + 57 helper = 106).
+`rage skelscan` with the 57-hash palette reports **37/57 in repeated 69-bone skeletons** (streams
+`0x45d41010`, `0x45d84010`, …), but those skeletons are 69 roots with no parent chain; no 781-bone
+skeleton header is found in the packs scan. The composed character rig in SixNG is therefore a
+separate helper-joint source (not the ambient 596 stream); next probe is locating the 185-helper
+transform table (or the character fragment that composes it) before garment skinning can pose without
+the cloth-bone tears.
