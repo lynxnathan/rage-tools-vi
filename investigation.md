@@ -15494,3 +15494,55 @@ mode; `POST /api/preview-mode {mode}` switches; any save edit (`apply`, `remove`
 `workbench-rt.png` screenshot (front 3/4, canonical dark ponytail + charcoal crop top + denim shorts
 + high-top sneakers). `tests/test_mod_tools.py` checks preview-mode default/toggle, story wiring,
 cache-busted imports and scratch cleanup (now 66 checks).
+
+
+### RT sampling fix: ray differentials/ray cones, R2 QMC, SVGF-style denoise (2026-12-16)
+
+Screenshot check: close-up of the denim shorts/skin showed the **RT sampling** artifacts — grainy
+stipple on skin, patchy noise on the shorts texture and jagged edge/dark seam artifacts. Literature
+(web search, not blind A/B):
+- Homan Igehy, "Tracing Ray Differentials", SIGGRAPH 1999 — texture footprint from neighbouring
+  camera rays.
+- Tomas Akenine-Möller et al. (NVIDIA), "Texture Level of Detail Strategies for Real-Time Ray
+  Tracing", Ray Tracing Gems 2019; "Improved Shader and Texture Level of Detail Using Ray Cones",
+  JCGT 2021 — ray differentials for primary hits and ray-cone LOD for secondary rays.
+- Manuel Schied et al., "Spatiotemporal Variance-Guided Filtering" (SVGF), HPG 2017 / NVIDIA Falcor
+  — temporal moments, albedo demodulation, variance-guided edge-stopping à-trous filter.
+- Martin Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences" (R2, 2018); Eric Heitz
+  et al., "A low-discrepancy sampler that distributes Monte Carlo errors as a blue noise in screen
+  space", SIGGRAPH 2019 — low-discrepancy screen-space-decorrelated sampling.
+- Dirk van Antwerpen, "Solving Self-Intersection Artifacts in DirectX Raytracing", NVIDIA 2023 —
+  robust secondary ray spawn along the triangle face normal.
+
+Before: `rtviewer.js` picked texture LOD with `log2(fp / 0.0010)` (distance-only, arbitrary scale,
+isotropic); the 4096×1024 denim atlas was resized to 1024²; each pixel's indirect bounce/sky sample
+used a white-noise LCG with 16 temporal samples (b0 was clean and dark; 64 samples cleaned the
+close-up, proving the grain was path-sampling variance, not wall-clock or UI scaling); secondary
+rays used the interpolated/normal-mapped normal as offset; scene reload did not invalidate the
+accumulation key, so switching looks could keep stale samples. Also the earlier green
+
+Now (`tools/rtviewer.js`, commit after this entry):
+- Texture LOD: shader split into `RT_UNIFORMS`/`RT_COMMON`; primary ray hits compute analytic UV
+  differentials from neighbouring pixel rays and call `textureGrad` for albedo **and** normal maps
+  (anisotropic GPU mip filtering); secondary hits use an accumulated footprint × triangle tangent
+  frame (`uvGrad`, ray cone). Texture array raised to 2048² when any source image is >1024 (story
+  denim atlas 4096×1024), ~0.6 GB VRAM for a character; load/RT-ready 4.9/8.4 s SwiftShader.
+- Sampling: `r2seq` low-discrepancy R2 sequence with per-pixel Cranley-Patterson rotation for
+  subpixel jitter and cosine-hemisphere directions (`hash22`), 16 samples default; 64-sample debug
+  path (`?rt_samples=64`) confirmed the residual noise line.
+- Denoise: `GBUFFER_FS` MRT pass stores smooth normal + linear depth + linear albedo; `RAY_FS`
+  writes linear radiance and radiance² (MRT additive moments); `DEMOD_FS` produces irradiance and
+  luminance variance; 3 à-trous passes (steps 1,2,4, 5×5 binomial kernel) with depth, normal^128
+  and variance-scaled luminance weights; `LDR_FS` re-applies albedo and ACES/gamma. NaN guards on
+  variance/weights; secondary spawn uses face-normal offset (`faceN * 0.0025 + N * 0.0005`);
+  `sceneVersion` is part of the accumulation key so a new GLB rebuilds the G-buffer and clears
+  samples. RT requires WebGL2 `EXT_color_buffer_float` + `EXT_float_blend`, otherwise the viewer
+  falls back to raster.
+- Result: 383%-zoom close-up `/tmp/short-svgf.png` (`handoff/ui/workbench-rt-closeup.png`,
+  `docs/assets/ui/workbench-rt-closeup.png`) is clean: smooth skin, texture-preserved denim, no
+  grain; 16/16 convergence stays fast; default view `handoff/ui/workbench-rt.png` updated.
+  `tools/workbench_rt_test.py 8770` all checks true: load 4.9 s, RT ready 8.4 s, export 184.6 ms
+  default (67% FSR) on headless SwiftShader, FSR ≠ linear, no console errors; headed Firefox 162
+  also reaches 16/16 with no errors; `tools/workbench_3d_test.py` passes; `tests/test_mod_tools.py`
+  is 69 checks (ray-differential/ray-cone, R2/SVGF marker and sceneVersion guards added).
+  ES modules cache-busted to `?v=20261216f`.

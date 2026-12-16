@@ -155,14 +155,25 @@ with Shift and right-drag, double-clicks to reset, checks the camera state and r
 The same `/look.glb` can be rendered by a WebGL2 GPU path tracer (`tools/rtviewer.js`) instead of the
 Three.js raster pass; **Ray traced** is the workbench default. JavaScript parses the GLB, builds a
 CPU BVH (skyline median split, leaf size 4) packed into RGBA32F textures, uploads the embedded albedo
-and normal PNG images to a 1024² RGBA8 texture array with mips, and draws fullscreen triangles. The
-fragment shader traces primary rays, shadow rays and cosine-weighted bounces (0–3 bounces, 1 or 2×2
-samples, shadows on/off) with tangent-space normal maps, hair strand sheen, Lambert + Blinn lighting,
-linear radiance accumulated over **16 temporal samples** in an RGBA16F target while the camera is
-still, then resolved with ACES/gamma (same progressive idea as SixNG's accumulator). It renders at an
-internal **render scale** and upscales to the canvas with **FSR 1 EASU + RCAS** (`tools/vendor/fsr/`,
-adapted to GLSL ES 3.00 from lebenwielarry/easu-rcas-shader, MIT / AMD FidelityFX FSR 1.0, MIT;
-credited in `CREDITS.md`) or a plain bilinear filter.
+and normal PNG images to a 2048² RGBA8 texture array when the source exceeds 1024 (else 1024²),
+with mips, and draws fullscreen triangles. The fragment shader traces primary rays, shadow rays and
+cosine-weighted bounces (0–3 bounces, 1 or 2×2 samples, shadows on/off) with tangent-space normal
+maps, hair strand sheen, Lambert + Blinn lighting and ACES/gamma.
+
+Ray-traced **sampling** follows the established literature (credited in `CREDITS.md`): texture
+sampling uses analytic primary-ray UV differentials (**Igehy 1999**) and a propagated ray-cone
+footprint for secondary hits (**Akenine-Möller et al., Ray Tracing Gems 2019 / JCGT 2021**) with
+`textureGrad` anisotropic mip filtering on both albedo and normal maps; subpixel and hemisphere
+samples use the **R2 low-discrepancy sequence** with per-pixel Cranley-Patterson rotation
+(**Roberts 2018; Heitz et al. 2019**); 16 temporal samples are accumulated as linear radiance and
+radiance² moments, then reconstructed with **SVGF-style** albedo demodulation, luminance variance
+and three edge-stopping à-trous passes (normal/depth/variance weights; **Schied et al. 2017**).
+Secondary rays spawn along the triangle face normal (**NVIDIA 2023** self-intersection avoidance),
+and the G-buffer/accumulation reset when a new GLB loads. RT needs WebGL2 float render targets and
+blending (`EXT_color_buffer_float` + `EXT_float_blend`); without them the viewport falls back to
+the raster renderer. It renders at an internal **render scale** and upscales to the canvas with
+**FSR 1 EASU + RCAS** (`tools/vendor/fsr/`, adapted to GLSL ES 3.00 from lebenwielarry/easu-rcas-shader,
+MIT / AMD FidelityFX FSR 1.0, MIT; credited in `CREDITS.md`) or a plain bilinear filter.
 
 Hair is drawn from fine Skinned ribbon strands (1.0 mm, density 0.25, max 4000 per piece) with
 SixNG's normals and ribbon UVs (root 0 → tip 1), coloured by a vertical gradient sampled from the
@@ -194,8 +205,10 @@ PNG, toggles raster/ray, orbits and confirms the traced image changes, switches 
 confirms linear and FSR outputs differ, and reports console errors. Checked separately in headed
 Chromium on the RX 9070 XT (ANGLE AMD GPU) and headed Firefox 162: all reached 16/16 accumulation
 with no console errors. Measured 2026-12-16 SwiftShader: GLB ready ~5 s, RT ready ~7 s, convergence
-~2 s, default 552² export ~150 ms at 67% FSR. Screenshot: `handoff/ui/workbench-rt.png` (original
-story default, front 3/4, clean accumulated frame).
+~2 s, default 552² export ~185 ms at 67% FSR. Screenshot: `handoff/ui/workbench-rt.png` (original
+story default, front 3/4, clean accumulated frame) and the 383%-zoom close-up
+`handoff/ui/workbench-rt-closeup.png` (smooth skin, texture-preserved denim after ray-differential
+texture LOD, R2 sampling and SVGF-style à-trous reconstruction).
 
 ![Ray-traced preview](assets/ui/workbench-rt.png)
 

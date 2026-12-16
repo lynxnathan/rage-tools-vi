@@ -14,8 +14,7 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const RAY_FS = `#version 300 es
-precision highp float;
+const RT_UNIFORMS = `precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler2DArray;
@@ -41,14 +40,21 @@ uniform vec4 uMatA[32];
 uniform vec4 uMatB[32];
 uniform int uMatCount;
 uniform int uSeed;
-out vec4 outColor;
+`;
 
-const float PI = 3.141592653589793;
-uint rngState = 1u;
+const RT_COMMON = `const float PI = 3.141592653589793;
 
-float rnd() {
-  rngState = rngState * 1664525u + 1013904223u;
-  return float(rngState >> 8) * (1.0 / 16777216.0);
+// Per-pixel Cranley-Patterson rotation + R2 low-discrepancy sequence (Roberts 2018; Heitz et al.
+// 2019 screen-space blue-noise decorrelation) for temporal subpixel/hemisphere samples.
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+vec2 r2seq(int n, vec2 offset) {
+  const float g = 1.32471795724474602596;
+  const vec2 a = vec2(1.0 / g, 1.0 / (g * g));
+  return fract(float(n) * a + offset);
 }
 
 vec4 triFetch(int tri, int k) {
@@ -163,7 +169,23 @@ bool occluded(vec3 ro, vec3 rd, float maxT) {
   return false;
 }
 
-void shadePoint(int tri, float u, float v, vec3 rd, float t, out vec3 albedo, out vec3 N, out vec2 uv, out int mat, out vec3 Ng, out vec3 hairT) {
+vec2 uvGrad(vec3 p0, vec3 p1, vec3 p2, vec2 uv0, vec2 uv1, vec2 uv2, vec3 dP) {
+  vec3 e1 = p1 - p0, e2 = p2 - p0;
+  float e11 = dot(e1, e1), e12 = dot(e1, e2), e22 = dot(e2, e2);
+  float det = e11 * e22 - e12 * e12;
+  if (abs(det) < 1e-16) return vec2(0.0);
+  float b1 = dot(dP, e1), b2 = dot(dP, e2);
+  float du = (b1 * e22 - b2 * e12) / det;
+  float dv = (e11 * b2 - e12 * b1) / det;
+  return du * (uv1 - uv0) + dv * (uv2 - uv0);
+}
+
+// Texture filtering in a ray tracer: primary hits get analytic UV differentials from the camera ray
+// footprint (Igehy 1999); secondary hits use a propagated ray-cone footprint (Akenine-Moller et al.,
+// Ray Tracing Gems 2019 / JCGT 2021). textureGrad lets the GPU do anisotropic mip filtering instead
+// of the old distance-only textureLod guess.
+void shadePoint(int tri, float u, float v, vec3 rd, float t, vec3 dDdx, vec3 dDdy, float footprint, int depth,
+                out vec3 albedo, out vec3 N, out vec2 uv, out int mat, out vec3 Ng, out vec3 hairT, out vec3 faceN) {
   vec4 t0 = triFetch(tri, 0);
   vec4 t1 = triFetch(tri, 1);
   vec4 t2 = triFetch(tri, 2);
@@ -178,26 +200,43 @@ void shadePoint(int tri, float u, float v, vec3 rd, float t, out vec3 albedo, ou
   vec2 uv0 = t1.zw, uv1 = t3.zw, uv2 = t5.zw;
   uv = uv0 * w + uv1 * u + uv2 * v;
   mat = int(t6.x + 0.5);
+  vec3 e1 = p1 - p0, e2 = p2 - p0;
+  vec3 triN = cross(e1, e2);
+  faceN = normalize(triN + vec3(1e-12));
+  if (dot(faceN, rd) > 0.0) faceN = -faceN;
   vec3 ng = n0 * w + n1 * u + n2 * v;
-  if (dot(ng, ng) < 1e-12) ng = cross(p1 - p0, p2 - p0);
+  if (dot(ng, ng) < 1e-12) ng = triN;
   if (dot(ng, ng) < 1e-12) ng = vec3(0.0, 1.0, 0.0);
   ng = normalize(ng);
   if (dot(ng, rd) > 0.0) ng = -ng;
   Ng = ng;
   hairT = normalize(t7.xyz);
-  float fp = max(t, 0.01) * 2.0 * uTanHalfFov / float(uInternalH);
-  float lod = clamp(log2(max(fp / 0.0010, 1.0)), 0.0, 7.0);
+  vec2 dUVdx, dUVdy;
+  if (depth == 0) {
+    vec3 dPdx = t * dDdx, dPdy = t * dDdy;
+    float denom = dot(rd, triN);
+    if (abs(denom) > 1e-12) {
+      dPdx += (-dot(t * dDdx, triN) / denom) * rd;
+      dPdy += (-dot(t * dDdy, triN) / denom) * rd;
+    }
+    dUVdx = uvGrad(p0, p1, p2, uv0, uv1, uv2, dPdx);
+    dUVdy = uvGrad(p0, p1, p2, uv0, uv1, uv2, dPdy);
+  } else {
+    vec3 T = normalize(t6.yzw), B = normalize(t7.xyz);
+    dUVdx = uvGrad(p0, p1, p2, uv0, uv1, uv2, footprint * T);
+    dUVdy = uvGrad(p0, p1, p2, uv0, uv1, uv2, footprint * B);
+  }
   int mi = clamp(mat, 0, uMatCount - 1);
   vec4 ma = uMatA[mi];
   vec4 mb = uMatB[mi];
   vec3 factor = vec3(ma.z, ma.w, mb.x);
   int al = int(ma.x + 0.5);
   int nl = int(ma.y + 0.5);
-  vec3 base = (al >= 0) ? pow(textureLod(uImg, vec3(uv, float(al)), lod).rgb, vec3(2.2)) : vec3(1.0);
+  vec3 base = (al >= 0) ? pow(textureGrad(uImg, vec3(uv, float(al)), dUVdx, dUVdy).rgb, vec3(2.2)) : vec3(1.0);
   albedo = base * factor;
   N = ng;
   if (nl >= 0) {
-    vec3 ntex = textureLod(uImg, vec3(uv, float(nl)), lod).rgb;
+    vec3 ntex = textureGrad(uImg, vec3(uv, float(nl)), dUVdx, dUVdy).rgb;
     float nx = ntex.r * 2.0 - 1.0;
     float ny = ntex.g * 2.0 - 1.0;
     float nz = sqrt(max(0.0, 1.0 - nx * nx - ny * ny));
@@ -211,22 +250,37 @@ void shadePoint(int tri, float u, float v, vec3 rd, float t, out vec3 albedo, ou
 
 vec3 background() { return vec3(0.0065, 0.0077, 0.0095); }
 
+`;
+
+const RAY_FS = `#version 300 es
+${RT_UNIFORMS}
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outColor2;
+${RT_COMMON}
 void main() {
   vec3 accum = vec3(0.0);
+  vec3 sq = vec3(0.0);
   int spp = max(uSamples, 1);
+  vec2 pRot = hash22(gl_FragCoord.xy + 0.5);
+  vec2 pRot2 = hash22(gl_FragCoord.yx + vec2(37.1, 17.3));
+  float pixelSize = 2.0 * uTanHalfFov / float(uInternalH);
   for (int sy = 0; sy < spp; sy++) {
     for (int sx = 0; sx < spp; sx++) {
-      rngState = uint(gl_FragCoord.x) * 73856093u ^ uint(gl_FragCoord.y) * 19349663u
-               ^ uint(sy * 7 + sx * 13 + 1) * 83492791u ^ uint(uSeed + 1) * 2654435761u;
-      float jx = (float(sx) + rnd()) / float(spp);
-      float jy = (float(sy) + rnd()) / float(spp);
-      float fx = gl_FragCoord.x - 0.5 + jx;
-      float fy = gl_FragCoord.y - 0.5 + jy;
+      int sampleIndex = uSeed * spp * spp + sy * spp + sx;
+      vec2 jit = r2seq(sampleIndex, pRot);
+      float fx = gl_FragCoord.x - 0.5 + (float(sx) + jit.x) / float(spp);
+      float fy = gl_FragCoord.y - 0.5 + (float(sy) + jit.y) / float(spp);
       vec2 ndc = vec2((fx / float(uInternalW)) * 2.0 - 1.0, (fy / float(uInternalH)) * 2.0 - 1.0);
       vec3 rd = normalize(uCamFwd + uCamRight * ndc.x * uTanHalfFov * uAspect + uCamUp * ndc.y * uTanHalfFov);
+      // Primary ray differentials for texture LOD: rays through neighbouring internal pixels.
+      vec2 dndc = vec2(2.0 / float(uInternalW), 2.0 / float(uInternalH));
+      vec3 rdX = normalize(uCamFwd + uCamRight * (ndc.x + dndc.x) * uTanHalfFov * uAspect + uCamUp * ndc.y * uTanHalfFov);
+      vec3 rdY = normalize(uCamFwd + uCamRight * ndc.x * uTanHalfFov * uAspect + uCamUp * (ndc.y + dndc.y) * uTanHalfFov);
+      vec3 dDdx = rdX - rd, dDdy = rdY - rd;
       vec3 ro = uCamPos;
       vec3 tp = vec3(1.0);
       vec3 rad = vec3(0.0);
+      float footprint = 0.0;
       for (int depth = 0; depth <= uMaxBounces; depth++) {
         float t, u, v;
         int tri;
@@ -236,17 +290,20 @@ void main() {
           break;
         }
         vec3 pos = ro + rd * t;
-        vec3 albedo, N, Ng, hairT;
+        footprint += max(t, 0.01) * pixelSize;
+        vec3 albedo, N, Ng, hairT, faceN;
         vec2 uv;
         int mat;
-        shadePoint(tri, u, v, rd, t, albedo, N, uv, mat, Ng, hairT);
+        shadePoint(tri, u, v, rd, t, dDdx, dDdy, footprint, depth, albedo, N, uv, mat, Ng, hairT, faceN);
         const vec3 sunDir = normalize(vec3(0.38, 0.86, -0.34));
         vec3 sunCol = vec3(1.45, 1.34, 1.16);
         vec3 ambCol = vec3(0.085, 0.092, 0.11);
         float hair = uMatB[mat].z;
         float ndl = max(dot(N, sunDir), 0.0);
         float vis = 1.0;
-        vec3 shadowOrigin = pos + Ng * 0.003 + N * 0.001;
+        // Robust secondary-ray spawn: bias along the true triangle normal (NVIDIA DXR
+        // self-intersection avoidance, 2023) rather than the interpolated/normal-mapped normal.
+        vec3 shadowOrigin = pos + faceN * 0.0025 + N * 0.0005;
         if (uShadows == 1 && ndl > 0.0) {
           if (occluded(shadowOrigin, sunDir, 100.0)) vis = 0.0;
         }
@@ -276,29 +333,131 @@ void main() {
         vec3 up = abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
         vec3 tt = normalize(cross(up, N));
         vec3 bb = cross(N, tt);
-        float r3 = rnd(), r4 = rnd();
-        float phi = 2.0 * PI * r3;
-        float rr = sqrt(r4);
-        vec3 nd = normalize(tt * (rr * cos(phi)) + bb * (rr * sin(phi)) + N * sqrt(max(0.0, 1.0 - r4)));
+        vec2 q = r2seq(sampleIndex + depth * 10087, pRot2);
+        float phi = 2.0 * PI * q.x;
+        float rr = sqrt(q.y);
+        vec3 nd = normalize(tt * (rr * cos(phi)) + bb * (rr * sin(phi)) + N * sqrt(max(0.0, 1.0 - q.y)));
         tp *= albedo;
-        ro = pos + Ng * 0.003 + N * 0.002;
+        ro = pos + faceN * 0.0025 + N * 0.001;
         rd = nd;
       }
       accum += rad;
+      vec3 rcl = clamp(rad, vec3(0.0), vec3(8.0));
+      sq += rcl * rcl;
     }
   }
   // Linear radiance; tone mapping happens in RESOLVE_FS after temporal accumulation.
   outColor = vec4(accum / float(spp * spp), 1.0);
+  outColor2 = vec4(sq / float(spp * spp), 1.0);
 }`;
 
-const RESOLVE_FS = `#version 300 es
+const GBUFFER_FS = `#version 300 es
+${RT_UNIFORMS}
+layout(location = 0) out vec4 outNormalDepth;
+layout(location = 1) out vec4 outAlbedo;
+${RT_COMMON}
+void main() {
+  vec2 ndc = vec2((gl_FragCoord.x / float(uInternalW)) * 2.0 - 1.0, (gl_FragCoord.y / float(uInternalH)) * 2.0 - 1.0);
+  vec3 rd = normalize(uCamFwd + uCamRight * ndc.x * uTanHalfFov * uAspect + uCamUp * ndc.y * uTanHalfFov);
+  vec2 dndc = vec2(2.0 / float(uInternalW), 2.0 / float(uInternalH));
+  vec3 rdX = normalize(uCamFwd + uCamRight * (ndc.x + dndc.x) * uTanHalfFov * uAspect + uCamUp * ndc.y * uTanHalfFov);
+  vec3 rdY = normalize(uCamFwd + uCamRight * ndc.x * uTanHalfFov * uAspect + uCamUp * (ndc.y + dndc.y) * uTanHalfFov);
+  float t, u, v;
+  int tri;
+  if (!traceScene(uCamPos, rd, t, u, v, tri)) {
+    outNormalDepth = vec4(0.0, 0.0, 1.0, 1e6);
+    outAlbedo = vec4(0.0);
+    return;
+  }
+  vec3 albedo, N, Ng, hairT, faceN;
+  vec2 uv;
+  int mat;
+  float footprint = max(t, 0.01) * 2.0 * uTanHalfFov / float(uInternalH);
+  shadePoint(tri, u, v, rd, t, rdX - rd, rdY - rd, footprint, 0, albedo, N, uv, mat, Ng, hairT, faceN);
+  outNormalDepth = vec4(Ng, t);
+  outAlbedo = vec4(albedo, 1.0);
+}`;
+
+// SVGF-style demodulation + edge-stopping a-trous spatial reconstruction (Schied et al., HPG 2017,
+// "Spatiotemporal Variance-Guided Filtering"; NVIDIA Falcor). Temporal mean and variance come from
+// the accumulated linear radiance and radiance-squared moments; albedo demodulation preserves
+// texture detail while the filter smooths path-tracing noise.
+const DEMOD_FS = `#version 300 es
 precision highp float;
 in vec2 uv;
 uniform sampler2D uAcc;
-uniform float uInvCount;
+uniform sampler2D uAccSq;
+uniform sampler2D uAlbedo;
+uniform float uCount;
 out vec4 fragColor;
 void main() {
-  vec3 color = texture(uAcc, uv).rgb * uInvCount;
+  vec4 alb = texture(uAlbedo, uv);
+  if (alb.a < 0.5) { fragColor = vec4(0.0); return; }
+  vec3 mean = texture(uAcc, uv).rgb / uCount;
+  vec3 meanSq = texture(uAccSq, uv).rgb / uCount;
+  vec3 a = max(alb.rgb, vec3(0.03));
+  vec3 irr = mean / a;
+  vec3 irrSq = meanSq / (a * a);
+  vec3 v = max(irrSq - irr * irr, vec3(0.0));
+  float vl = dot(v, vec3(0.2126, 0.7152, 0.0722));
+  vl = (vl >= 0.0 && vl <= 4.0) ? vl : (vl > 4.0 ? 4.0 : 0.0);
+  fragColor = vec4(irr, vl);
+}`;
+
+const ATROUS_FS = `#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D uIrr;
+uniform sampler2D uNormalDepth;
+uniform sampler2D uAlbedo;
+uniform vec2 uTexel;
+uniform int uStep;
+out vec4 fragColor;
+float kw(int i) {
+  int a = abs(i);
+  return a == 0 ? 6.0 : (a == 1 ? 4.0 : 1.0);
+}
+void main() {
+  vec4 albP = texture(uAlbedo, uv);
+  if (albP.a < 0.5) { fragColor = vec4(0.0); return; }
+  vec4 c = texture(uIrr, uv);
+  vec4 ndP = texture(uNormalDepth, uv);
+  vec3 np = ndP.xyz;
+  float zp = ndP.w;
+  float lp = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float varP = c.a;
+  vec3 sum = vec3(0.0);
+  float wsum = 0.0;
+  for (int dy = -2; dy <= 2; dy++) {
+    for (int dx = -2; dx <= 2; dx++) {
+      vec2 q = uv + vec2(float(dx), float(dy)) * uTexel * float(uStep);
+      vec4 albQ = texture(uAlbedo, q);
+      if (albQ.a < 0.5) continue;
+      vec4 ndQ = texture(uNormalDepth, q);
+      vec4 cQ = texture(uIrr, q);
+      float varSafe = max(varP, 0.0);
+      float wz = exp(-abs(zp - ndQ.w) / (0.02 * abs(zp) + 1e-4));
+      float wn = pow(clamp(dot(np, ndQ.xyz), 0.0, 1.0), 128.0);
+      float lq = dot(cQ.rgb, vec3(0.2126, 0.7152, 0.0722));
+      float wl = exp(-abs(lp - lq) / (4.0 * sqrt(varSafe + 1e-6) + 1e-4));
+      float w = wz * wn * wl * kw(dx) * kw(dy);
+      if (w > 0.0) { sum += cQ.rgb * w; wsum += w; }
+    }
+  }
+  vec3 outC = wsum > 1e-6 ? sum / wsum : c.rgb;
+  if (isnan(outC.x) || isnan(outC.y) || isnan(outC.z)) outC = c.rgb;
+  fragColor = vec4(outC, c.a);
+}`;
+
+const LDR_FS = `#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D uIrr;
+uniform sampler2D uAlbedo;
+out vec4 fragColor;
+void main() {
+  vec4 alb = texture(uAlbedo, uv);
+  vec3 color = alb.a < 0.5 ? vec3(0.0065, 0.0077, 0.0095) : texture(uIrr, uv).rgb * alb.rgb;
   color *= 0.90;
   color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
   color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
@@ -390,19 +549,23 @@ function pngSize(bytes) {
 export function createRayTracer(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   if (!gl) return null;
-  const extLinear = gl.getExtension('OES_texture_float_linear');
+  if (!gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('EXT_float_blend')) return null;
+  const canAccumulate = true;
 
   let rayProg = null, rayU = null;
+  let gbufProg = null, gbufU = null;
+  let demodProg = null, demodU = null;
+  let atrousProg = null, atrousU = null;
+  let ldrProg = null, ldrU = null;
   let easuProg = null, easuU = null;
   let rcasProg = null, rcasU = null;
   let linearProg = null, linearU = null;
-  let resolveProg = null, resolveU = null;
   let vao = null;
   let ready = false;
   let pendingLoad = null;
-  const MAX_SAMPLES = 16;
-  const canAccumulate = !!(gl.getExtension('EXT_color_buffer_float') && gl.getExtension('EXT_float_blend'));
-  let accTarget = null, accCount = 0, accSeed = 0, accKey = '';
+  const MAX_SAMPLES = Math.max(1, Math.min(256, Number(new URLSearchParams(location.search).get('rt_samples') || 16)));
+  let gbufTarget = null, accTarget = null, irrA = null, irrB = null;
+  let accCount = 0, accSeed = 0, accKey = '', sceneVersion = 0;
 
   let triTex = null, nodeTex = null, imgTex = null;
   let triW = 1, nodeW = 1, rootIndex = 0;
@@ -435,6 +598,37 @@ export function createRayTracer(canvas) {
   }
   let rtTarget = null, upTarget = null;
 
+  function deleteTarget(t) {
+    if (!t) return;
+    gl.deleteFramebuffer(t.fbo);
+    if (t.textures) for (const tex of t.textures) gl.deleteTexture(tex);
+    else if (t.tex) gl.deleteTexture(t.tex);
+  }
+
+  function makeMultiFloatTarget(w, h, count) {
+    const textures = [];
+    const attachments = [];
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    for (let i = 0; i < count; i++) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, tex, 0);
+      textures.push(tex);
+      attachments.push(gl.COLOR_ATTACHMENT0 + i);
+    }
+    gl.drawBuffers(attachments);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) throw new Error('multi float framebuffer incomplete');
+    return { fbo, tex: textures[0], tex2: textures[count > 1 ? 1 : 0], textures, w, h };
+  }
+
   function makeFloatTarget(w, h) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -454,9 +648,12 @@ export function createRayTracer(canvas) {
   }
 
   async function initPrograms() {
+    const traceUniforms = ['uTri', 'uNodes', 'uImg', 'uTriW', 'uNodeW', 'uRoot', 'uInternalW', 'uInternalH',
+      'uSamples', 'uMaxBounces', 'uShadows', 'uCamPos', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMatA', 'uMatB', 'uMatCount', 'uSeed'];
     rayProg = program(gl, RAY_FS, 'ray');
-    rayU = uniforms(gl, rayProg, ['uTri', 'uNodes', 'uImg', 'uTriW', 'uNodeW', 'uRoot', 'uInternalW', 'uInternalH',
-      'uSamples', 'uMaxBounces', 'uShadows', 'uCamPos', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMatA', 'uMatB', 'uMatCount', 'uSeed']);
+    rayU = uniforms(gl, rayProg, traceUniforms);
+    gbufProg = program(gl, GBUFFER_FS, 'gbuffer');
+    gbufU = uniforms(gl, gbufProg, traceUniforms);
     const shaders = await Promise.all([
       fetch('/vendor/fsr/easu.frag').then(r => r.text()),
       fetch('/vendor/fsr/rcas.frag').then(r => r.text()),
@@ -467,8 +664,12 @@ export function createRayTracer(canvas) {
     rcasU = uniforms(gl, rcasProg, ['colorTexture', 'sharpness', 'inputViewport', 'inputResolution', 'outputResolution']);
     linearProg = program(gl, LINEAR_FS, 'linear');
     linearU = uniforms(gl, linearProg, ['colorTexture', 'uOutputIsCanvas']);
-    resolveProg = program(gl, RESOLVE_FS, 'resolve');
-    resolveU = uniforms(gl, resolveProg, ['uAcc', 'uInvCount']);
+    demodProg = program(gl, DEMOD_FS, 'demod');
+    demodU = uniforms(gl, demodProg, ['uAcc', 'uAccSq', 'uAlbedo', 'uCount']);
+    atrousProg = program(gl, ATROUS_FS, 'atrous');
+    atrousU = uniforms(gl, atrousProg, ['uIrr', 'uNormalDepth', 'uAlbedo', 'uTexel', 'uStep']);
+    ldrProg = program(gl, LDR_FS, 'ldr');
+    ldrU = uniforms(gl, ldrProg, ['uIrr', 'uAlbedo']);
     vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
   }
@@ -661,7 +862,26 @@ export function createRayTracer(canvas) {
     const layers = Math.max(1, images.length);
     const maxLayers = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) || 256;
     if (layers > maxLayers) throw new Error('texture incident: too many layers ' + layers);
-    const size = 1024;
+    // Full-size textures can be 4096x2048 (denim atlas 4096x1024): 1024 halved their detail. Use a
+    // 2048 texture array (still bounded VRAM, ~0.6 GB for a character) when the source needs it.
+    const buf8 = buf;
+    let maxDim = 0;
+    for (const img of images) {
+      if (!img || img.bufferView === undefined) continue;
+      const bv = gltf.bufferViews[img.bufferView];
+      const bytes = new Uint8Array(buf8, bin.byteOffset + (bv.byteOffset || 0), bv.byteLength);
+      let bmpSize = null;
+      if (typeof Image !== 'undefined') {
+        // PNG IHDR is at bytes 16..24; quick dimension probe avoids decoding twice.
+        if (bytes.length > 24 && bytes[0] === 0x89 && bytes[1] === 0x50) {
+          bmpSize = [(bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19],
+                     (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23]];
+        }
+      }
+      if (bmpSize) maxDim = Math.max(maxDim, bmpSize[0], bmpSize[1]);
+    }
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
+    const size = Math.min(maxDim > 1024 ? 2048 : 1024, maxTex);
     imgSize = size;
     const levels = Math.floor(Math.log2(size)) + 1;
     imgTex = gl.createTexture();
@@ -669,7 +889,6 @@ export function createRayTracer(canvas) {
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, gl.RGBA8, size, size, layers);
     const cv = document.createElement('canvas'); cv.width = size; cv.height = size;
     const ctx = cv.getContext('2d');
-    const buf8 = buf;
     for (let li = 0; li < layers; li++) {
       const img = images[li];
       let bmp = null;
@@ -688,6 +907,8 @@ export function createRayTracer(canvas) {
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    sceneVersion += 1;
+    accKey = '';
     ready = true;
     return true;
   }
@@ -712,6 +933,30 @@ export function createRayTracer(canvas) {
     settings.upscaler = (s.upscaler || settings.upscaler) === 'linear' ? 'linear' : 'fsr';
   }
 
+  function setTraceUniforms(u, iw, ih, c, outW, outH, seed) {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, triTex); gl.uniform1i(u.uTri, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nodeTex); gl.uniform1i(u.uNodes, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, imgTex); gl.uniform1i(u.uImg, 2);
+    gl.uniform1i(u.uTriW, triW);
+    gl.uniform1i(u.uNodeW, nodeW);
+    gl.uniform1i(u.uRoot, rootIndex);
+    gl.uniform1i(u.uInternalW, iw);
+    gl.uniform1i(u.uInternalH, ih);
+    gl.uniform1i(u.uSamples, settings.spp);
+    gl.uniform1i(u.uMaxBounces, settings.bounces);
+    gl.uniform1i(u.uShadows, settings.shadows ? 1 : 0);
+    gl.uniform1i(u.uSeed, seed);
+    gl.uniform3fv(u.uCamPos, c.eye);
+    gl.uniform3fv(u.uCamFwd, c.fwd);
+    gl.uniform3fv(u.uCamRight, c.right);
+    gl.uniform3fv(u.uCamUp, c.up);
+    gl.uniform1f(u.uTanHalfFov, Math.tan(c.fov * 0.5));
+    gl.uniform1f(u.uAspect, outW / outH);
+    gl.uniform4fv(u.uMatA, matA);
+    gl.uniform4fv(u.uMatB, matB);
+    gl.uniform1i(u.uMatCount, matCount);
+  }
+
   function render(camera, outW, outH) {
     if (!ready || !rayProg) return false;
     outW = Math.max(2, Math.min(2048, Math.round(outW)));
@@ -723,70 +968,81 @@ export function createRayTracer(canvas) {
       if (rtTarget) { gl.deleteFramebuffer(rtTarget.fbo); gl.deleteTexture(rtTarget.tex); }
       rtTarget = makeTarget(iw, ih);
     }
-    if (!accTarget || accTarget.w !== iw || accTarget.h !== ih) {
-      if (accTarget) { gl.deleteFramebuffer(accTarget.fbo); gl.deleteTexture(accTarget.tex); }
-      accTarget = makeFloatTarget(iw, ih);
+    if (!gbufTarget || gbufTarget.w !== iw || gbufTarget.h !== ih) {
+      deleteTarget(gbufTarget); deleteTarget(accTarget); deleteTarget(irrA); deleteTarget(irrB);
+      gbufTarget = makeMultiFloatTarget(iw, ih, 2);
+      accTarget = makeMultiFloatTarget(iw, ih, 2);
+      irrA = makeFloatTarget(iw, ih);
+      irrB = makeFloatTarget(iw, ih);
       accCount = 0; accSeed = 0; accKey = '';
     }
     const c = camera;
-    const key = [c.eye.join(','), c.fwd.join(','), c.right.join(','), c.up.join(','), c.fov, outW, outH,
+    const key = [sceneVersion, c.eye.join(','), c.fwd.join(','), c.right.join(','), c.up.join(','), c.fov, outW, outH,
                  settings.bounces, settings.spp, settings.shadows ? 1 : 0, settings.scale].join('|');
+    gl.disable(gl.DEPTH_TEST);
     if (key !== accKey) {
       accKey = key; accCount = 0; accSeed = 0;
       gl.bindFramebuffer(gl.FRAMEBUFFER, accTarget.fbo);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, accTarget.fbo);
-    gl.viewport(0, 0, iw, ih);
-    gl.disable(gl.DEPTH_TEST);
-    if (canAccumulate) {
-      gl.enable(gl.BLEND);
-      gl.blendEquation(gl.FUNC_ADD);
-      gl.blendFunc(gl.ONE, gl.ONE);
-    } else {
+      // Primary G-buffer: smooth geometric normal + linear hit distance + linear albedo.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gbufTarget.fbo);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.viewport(0, 0, iw, ih);
       gl.disable(gl.BLEND);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(gbufProg);
+      setTraceUniforms(gbufU, iw, ih, c, outW, outH, 0);
+      drawFullscreen();
     }
+    // Ray pass: additive accumulation of linear radiance and radiance^2 for SVGF moments.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, accTarget.fbo);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.viewport(0, 0, iw, ih);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE);
     gl.useProgram(rayProg);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, triTex); gl.uniform1i(rayU.uTri, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nodeTex); gl.uniform1i(rayU.uNodes, 1);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, imgTex); gl.uniform1i(rayU.uImg, 2);
-    gl.uniform1i(rayU.uTriW, triW);
-    gl.uniform1i(rayU.uNodeW, nodeW);
-    gl.uniform1i(rayU.uRoot, rootIndex);
-    gl.uniform1i(rayU.uInternalW, iw);
-    gl.uniform1i(rayU.uInternalH, ih);
-    gl.uniform1i(rayU.uSamples, settings.spp);
-    gl.uniform1i(rayU.uMaxBounces, settings.bounces);
-    gl.uniform1i(rayU.uShadows, settings.shadows ? 1 : 0);
-    gl.uniform1i(rayU.uSeed, accSeed);
-    gl.uniform3fv(rayU.uCamPos, c.eye);
-    gl.uniform3fv(rayU.uCamFwd, c.fwd);
-    gl.uniform3fv(rayU.uCamRight, c.right);
-    gl.uniform3fv(rayU.uCamUp, c.up);
-    gl.uniform1f(rayU.uTanHalfFov, Math.tan(c.fov * 0.5));
-    gl.uniform1f(rayU.uAspect, outW / outH);
-    gl.uniform4fv(rayU.uMatA, matA);
-    gl.uniform4fv(rayU.uMatB, matB);
-    gl.uniform1i(rayU.uMatCount, matCount);
+    setTraceUniforms(rayU, iw, ih, c, outW, outH, accSeed);
     drawFullscreen();
     gl.disable(gl.BLEND);
-    if (canAccumulate) {
-      accCount += settings.spp * settings.spp;
-      accSeed += 1;
-    } else {
-      accCount = settings.spp * settings.spp;
+    accCount += settings.spp * settings.spp;
+    accSeed += 1;
+
+    // Demodulate accumulated radiance by primary albedo into irradiance + luminance variance.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, irrA.fbo);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.viewport(0, 0, iw, ih);
+    gl.useProgram(demodProg);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, accTarget.textures[0]); gl.uniform1i(demodU.uAcc, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, accTarget.textures[1]); gl.uniform1i(demodU.uAccSq, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, gbufTarget.textures[1]); gl.uniform1i(demodU.uAlbedo, 2);
+    gl.uniform1f(demodU.uCount, Math.max(1, accCount));
+    drawFullscreen();
+
+    // Three a-trous wavelet passes (steps 1, 2, 4) with normal/depth/variance edge stopping.
+    let src = irrA, dst = irrB;
+    gl.useProgram(atrousProg);
+    gl.uniform2f(atrousU.uTexel, 1.0 / iw, 1.0 / ih);
+    for (let step = 1; step <= 4; step *= 2) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      gl.viewport(0, 0, iw, ih);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex); gl.uniform1i(atrousU.uIrr, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gbufTarget.textures[0]); gl.uniform1i(atrousU.uNormalDepth, 1);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, gbufTarget.textures[1]); gl.uniform1i(atrousU.uAlbedo, 2);
+      gl.uniform1i(atrousU.uStep, step);
+      drawFullscreen();
+      const tmp = src; src = dst; dst = tmp;
     }
 
-    // Resolve accumulated linear radiance into the LDR internal target (ACES + gamma).
+    // Resolve: reapply albedo and ACES/gamma into the LDR internal target.
     gl.bindFramebuffer(gl.FRAMEBUFFER, rtTarget.fbo);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.viewport(0, 0, iw, ih);
-    gl.disable(gl.DEPTH_TEST);
-    gl.useProgram(resolveProg);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, accTarget.tex); gl.uniform1i(resolveU.uAcc, 0);
-    gl.uniform1f(resolveU.uInvCount, 1.0 / Math.max(1, accCount));
+    gl.useProgram(ldrProg);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex); gl.uniform1i(ldrU.uIrr, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gbufTarget.textures[1]); gl.uniform1i(ldrU.uAlbedo, 1);
     drawFullscreen();
 
     // Upscale to the visible canvas: linear or FSR EASU + RCAS from the internal target.

@@ -659,3 +659,28 @@ the layer is where a mod is verified. Its checks stay in the journal for whoever
       panel has a `look` select and stage tag `ORIGINAL STORY DEFAULT`.
 - [x] Gate: `workbench_rt_test.py 8770` all checks true incl. `opens_on_original_story_default`,
       convergence 16/16; default story look screenshot `handoff/ui/workbench-rt.png`; tests 66 checks.
+
+
+## RT sampling fix — ray differentials/ray cones, R2 QMC, SVGF-style denoise (closed 2026-12-16)
+
+- [x] Searched the established solutions first: Igehy ray differentials (1999); Akenine-Möller
+      et al. Ray Tracing Gems 2019 / JCGT 2021 ray cones; Schied et al. SVGF (HPG 2017); Roberts R2
+      (2018) and Heitz et al. blue-noise sampler (2019); NVIDIA self-intersection offset (2023).
+      All credited in `CREDITS.md` and cited in `rtviewer.js`.
+- [x] Texture sampling: primary-hit analytic UV differentials from neighbouring pixel rays +
+      `textureGrad` (albedo + normal maps, anisotropic mip filtering); secondary ray-cone
+      footprint through triangle frame; texture array 2048² when source >1024 (denim atlas
+      4096×1024); shader shared into `RT_UNIFORMS`/`RT_COMMON`.
+- [x] Pixel/hemisphere sampling: R2 low-discrepancy sequence with per-pixel Cranley-Patterson
+      rotation for subpixel jitter and cosine-hemisphere directions; 16 samples default
+      (`?rt_samples=64` debug path).
+- [x] SVGF-style temporal/spatial reconstruction: MRT G-buffer (normal/depth/albedo), MRT moments
+      (radiance, radiance²), demodulated irradiance + luminance variance, three 5×5 à-trous passes
+      (steps 1/2/4) with depth × normal^128 × variance-scaled luminance edge stopping, LDR
+      resolve; NaN guards; float targets required (raster fallback). Secondary rays offset along
+      triangle face normal; `sceneVersion` resets G-buffer + accumulation when a new GLB loads.
+- [x] Gate: 383%-zoom close-up before/after compared; after (`handoff/ui/workbench-rt-closeup.png`)
+      has smooth skin and texture-preserved denim; `workbench_rt_test.py 8770` all checks true
+      (load 4.9 s, RT ready 8.4 s, 16/16 convergence, 184.6 ms default export, no console errors);
+      headed Firefox 162 loaded 16/16 clean with no errors; `workbench_3d_test.py` passes;
+      `tests/test_mod_tools.py` 69 checks; docs rebuilt.

@@ -194,8 +194,15 @@ def main():
     rt_src = (ROOT / 'tools/rtviewer.js').read_text()
     check("rtviewer packs BVH-reordered triangle materials", "w(6, mat[t], tx, ty, tz)" in rt_src)
     check("rtviewer accumulates linear radiance and shades hair strands",
-          'RESOLVE_FS' in rt_src and 'MAX_SAMPLES = 16' in rt_src and 'hair > 0.5' in rt_src)
+          'LDR_FS' in rt_src and 'MAX_SAMPLES' in rt_src and 'hair > 0.5' in rt_src)
     check("rtviewer marks hair material from glTF name", "/^hair$/i.test(m.name" in rt_src)
+    check("rtviewer uses ray differentials/ray cones + textureGrad",
+          'textureGrad' in rt_src and 'uvGrad' in rt_src and 'dDdx' in rt_src and 'ray-cone' in rt_src.lower())
+    check("rtviewer uses R2 QMC sampling and SVGF-style denoise",
+          'r2seq' in rt_src and 'hash22' in rt_src and 'ATROUS_FS' in rt_src
+          and 'DEMOD_FS' in rt_src and 'uStep' in rt_src)
+    check("rtviewer keys G-buffer/accumulation on scene version",
+          'sceneVersion' in rt_src and 'const key = [sceneVersion' in rt_src)
     check("FSR shaders vendored and credited",
           all((ROOT / 'tools/vendor/fsr' / f).is_file() for f in ('easu.frag', 'rcas.frag', 'LICENSE.txt'))
           and 'easu-rcas-shader' in (ROOT / 'CREDITS.md').read_text())

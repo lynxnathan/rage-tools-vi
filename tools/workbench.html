@@ -538,7 +538,7 @@ async function refresh(){
 }
 async function initViewer(){
   try {
-    const mod = await import('/viewer.js?v=20261216e');
+    const mod = await import('/viewer.js?v=20261216f');
     viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; } });
     window.__viewer = viewer;
     const s0 = state.settings || {};
