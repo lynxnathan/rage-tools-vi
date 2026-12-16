@@ -14922,3 +14922,12 @@ rest while the body moves. The next skeleton choice step is the character's own 
 SixNG outfit has 746 joints for the jacket) rather than the ambient body fragment; `rage bind`'s
 current rule is measured as insufficient for garments. No sheet-style global explosion at rest
 (0 of 342–431 vertices past the box), so the failure is isolated to cloth-bone weights.
+
+### Hoodie palette skelscan: 37/124 in 69-bone cloth candidates (2026-12-16)
+
+`RAGE_SCENE_PALETTE=/tmp/hood-palette.txt rage-formats scene` writes the hoodie palette (1,338 hash
+rows across all parts); `rage skelscan packs.rpf ... /tmp/hood-palette.txt 20` reports many 69-bone
+skeletons matching **37/124** palette bones (streams `0x7a8ca010`, `0x7a91e010`, …), while the ambient
+596-bone body binds 49/106 on the drawable. These 69-bone streams are the cloth-rig candidate class;
+finding the single composed character rig (SixNG's 746 joints) needs the character's own fragment
+join, not another per-garment palette scan.
