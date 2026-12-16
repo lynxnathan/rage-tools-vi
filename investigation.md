@@ -14995,3 +14995,12 @@ Added `--remove-kit <hex>` alongside `--add-kit`: it removes matching worn-recor
 `--remove-kit 0x2aa94b1d` → `removed kit 0x2aa94b1d (1 row(s))`, wrote `v1625/0` 430,576 B and
 active back to `080c9f97 7ed8f429 dc09f658 6539db49 4f4a1246`; save restored from
 `/tmp/saves-rmtest`.
+
+### Workbench body-slider slot (2026-12-16)
+
+`workbench.py` loads `bodysliders.json` as a **body** slot (438 option kits across 35 sliders); applying
+an option removes the active kit of the same slider (`save_dial --remove-kit`) and adds the chosen kit
+(`--add-kit`). Playwright went to `?slot=body`, searched `Butt: shape = 1`, clicked `0x2aa94b1d` and
+`Wear in game`: toast `Wrote Butt: shape = 1 to save v1625`, button `Currently worn`, worn list gained
+the `BODY` row, preview re-rendered; screenshot `handoff/ui/workbench-body-live.png` read back (15 slots;
+body 438 items; selected card first). Save restored from `/tmp/saves-bodyui`.

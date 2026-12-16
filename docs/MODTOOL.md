@@ -63,7 +63,7 @@ palette/rows back into the scene TSV.
 ## Web workbench (`tools/workbench.py`)
 
 `python3 tools/workbench.py --port 8770` serves the illustrated workbench at
-`http://127.0.0.1:8770/`: slot rail and searchable item cards with colour swatches, the live worn-look
+`http://127.0.0.1:8770/`: slot rail (15 slots incl. `body` with 438 body-slider options, one per value; selecting replaces the same slider's active kit) and searchable item cards with colour swatches, the live worn-look
 preview stage (`save_view.py`, re-rendered after edits), inspector with tint palette presets and
 custom colour, `Wear in game` (`save_dial.py`), and the worn-kit list, hair/hair-colour/brows/lashes slots from the barber offer (`hair.py`), preview
 auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{item,rgb}`,

@@ -16,7 +16,7 @@ PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
 SLOTS = ('top', 'outer', 'bottom', 'feet', 'glasses', 'hat', 'bag', 'bracelet', 'watch', 'necklace',
-         'hair', 'hair colour', 'brows', 'lashes')
+         'body', 'hair', 'hair colour', 'brows', 'lashes')
 BARBER_SLOTS = {'style': 'hair', 'colour': 'hair colour', 'brows': 'brows', 'lashes': 'lashes'}
 BARBER_FLAGS = {'hair': '--style', 'hair colour': '--colour', 'brows': '--brows', 'lashes': '--lashes'}
 BARBER_CACHE = None
@@ -99,6 +99,19 @@ def load_catalogue():
                     pe['rgb'] = [r, g, b]
                 except Exception:
                     pass
+    # Body-shape slider options: one kit option per slider value, grouped as slot `body`.
+    slider_path = os.path.join(ROOT, 'cache/save-tools/save-garage/engine/bodysliders.json')
+    if os.path.exists(slider_path):
+        try:
+            for sl in json.load(open(slider_path)).get('sliders', []):
+                for value, kit in sl.get('opts', []):
+                    out.setdefault('body', {}).setdefault(kit, {
+                        'item': kit, 'drawable': f"{sl['name']} = {value:g}", 'slot': 'body',
+                        'colour_tag': '', 'palette': '', 'rows': [], 'rgb': [92, 104, 122],
+                        'slider': sl['id'],
+                    })
+        except Exception as e:
+            print('[workbench] body sliders unavailable:', e, flush=True)
     return out
 
 
@@ -267,7 +280,29 @@ class Handler(BaseHTTPRequestHandler):
                     if pe['item'] in active:
                         current = pe['item']
                         break
-                if not current:
+                if slot == 'body':
+                    # Replace the active option of the same slider, then add the clicked option.
+                    cat_body = load_catalogue().get('body', {})
+                    chosen = cat_body.get(item, {})
+                    sid = chosen.get('slider')
+                    same = {k for k, pe in cat_body.items() if pe.get('slider') == sid}
+                    old = [k for k in active if k in same]
+                    if old == [item]:
+                        ok = True
+                        out = f'body slider already set to {chosen.get("drawable", item)}'
+                    else:
+                        log = []
+                        for k in old:
+                            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'save_dial.py'),
+                                                '--remove-kit', k], capture_output=True, text=True)
+                            log.append(((r.stdout or '') + (r.stderr or '')).strip())
+                        if item not in old:
+                            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'save_dial.py'),
+                                                '--add-kit', item], capture_output=True, text=True)
+                            log.append(((r.stdout or '') + (r.stderr or '')).strip())
+                        out = '\n'.join(log).strip()
+                        ok = 'wrote' in out
+                elif not current:
                     args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--add-kit', item]
                     r = subprocess.run(args, capture_output=True, text=True)
                     out = (r.stdout + '\n' + r.stderr).strip()
