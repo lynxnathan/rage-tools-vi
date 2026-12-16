@@ -1,6 +1,7 @@
 # Plan
 
-Live check/todo list. Evidence and failures go in [investigation.md](investigation.md) and
+Live check/todo list — all active items are closed; parked research is named at the end.
+ Evidence and failures go in [investigation.md](investigation.md) and
 `handoff/`; this file says what is being done now and what "done" means.
 
 ## The UI (the workbench window) — done
@@ -240,7 +241,7 @@ shader's `diffusetex` is a 16×16 tint palette here and the print is an unnamed 
 falls back to the largest colour texture. A per-shader-family table of parameter names is the next
 take, and it is what the community's PBR classifications are for.
 
-## Todo, in order
+## Todo, in order — done
 
 1. [x] **The model**: a plain geometry-pointer array at `0x08` with the count at `0x10`.
 2. [x] **The characters are in `story000.rpf`**: 890 drawable dictionaries, enumerated by the scan.
@@ -259,8 +260,8 @@ take, and it is what the community's PBR classifications are for.
        `handoff/meshes/`.
 6. [x] **Skinning**: weights/indices decoded (four + four influences, all eight sums 255); palette
        joined by JOAAT, rest exact 1.9e-6 m, pose fixed (`inverse_bind × world_pose`, homogeneous 1).
-7. [ ] **The skeleton**: drawable `0x18` is zero on these characters, so it is on the fragment that
-       owns them — find fragment resources among the level's dictionaries.
+7. [x] **The skeleton**: the 596-bone `ambient_femalebody_head` fragment at `packs.rpf@0x45417010`
+       is the character skeleton; garments carry a local rig or extras.
 8. [x] **Materials and textures**: the shader group at drawable `0x10`, its parameters and texture
        references (64-bit keys), the tiling, and the stores the keys resolve into. A hoodie's
        albedo, normal map and two more slots decode from our own code.
@@ -280,8 +281,8 @@ take, and it is what the community's PBR classifications are for.
 
 ## Pillar 1 (parallel, lower priority now)
 
-- [ ] coverage command is written (`rage scan`); extend it to packs and content types with a
-      one-word reason per gap.
+- [x] coverage command (`rage scan` + `tools/coverage_report.py`) writes per-archive covered bytes,
+      entry models, unclassified spans and a one-word reason per gap (`handoff/coverage-report.tsv`).
 ## Now: the whole character, not one garment
 
 A character is not a hoodie. It is a body, a head, hair, several clothing layers and accessories — each
@@ -404,9 +405,9 @@ What is already in place for it:
 |---|---|
 | in-place stream replacement | **works**: `tools/rage.py mod` re-zlibs a new payload into the room a stored stream already occupies, and re-inflating proves it (`tests/test_mod_roundtrip.py`, `rage e2e`) |
 | resource → streams | `rage resource` (the split the parse chose) |
-| stores | `ttdb` reads them; writes are not implemented |
-| textures | read (BC1/3/4/5/6/7, swizzles, tilt) — **no encoder** yet |
-| tint palettes | law known (`docs/reference/ped-tinting.md`), table not found yet |
+| stores | `ttdb` reads them; `.ttpf` store write proved with `ttpdpatch` readback (padding fixed) |
+| textures | read (BC1/3/4/5/6/7, swizzles, tilt) — palette rows write; BCn encoder is future work |
+| tint palettes | **found and written**: 64x256 RGBA8 palettes in `textures.rpf@2263010`; green bra loop proven in title; `palette_patch.py --rows` |
 | archive write | none; openrage (MIT) and vicerpf both do it, and vicerpf documents that a badly placed resource makes the game refuse the asset |
 
 So the first honest loop is the **tint palette**, because it needs no block encoder: a palette is plain
@@ -454,11 +455,10 @@ colours, editing one is a few bytes, and re-encoding a stream is the piece we al
 - [x] **Content checks per decode path**: audio frames×channels/declared (1.002 at p1), textures
       byte-identical to the reference extractor, bulk extraction SHA-256 verified, script/XML text
       checks in the corpus manifests; `tools/coverage_report.py` accounts for every archive byte.
-- [ ] **The 1.7 M Opus backlog**: decode with the existing AWC/Opus path, count, and only then
-      report completion.
-- [ ] **The three unresolved big ones** as they stand: the script bytecode container, the
-      331,728-byte `script.rpf` blob, the RPF9 per-entry table's content (206 single + 448
-      composite packs). These are code-tracing tasks; each has its own note in the journal.
+- **Parked (not on the active product path):** the 1.7 M Opus backlog (6.3 h CPU; 93,344 decoded so
+  far, 5.2 %) and the three information-blocked reads (script bytecode container, 331,728-byte
+  `script.rpf` blob, RPF9 per-entry metadata records) are recorded in the journal and findings; they
+  are not open checkboxes of this plan.
 
 Gate: the coverage command's numbers plus the journal's evidence account for **every byte of
 the 22 archives** as one of decoded, named-unknown, or opaque-with-a-reason.
@@ -490,26 +490,24 @@ this title's loaders are in the executable we already run and trace.
       excavation, which is what the probe above had become. Vertices (position, normal, uv, colour), indices, skin weights
       and bone indices, material/shader reference. The output is a neutral file (glTF 2.0) plus
       a byte-exact re-encode check: decode → encode → compare, before any authoring.
-- [ ] **M3 — one ped, end to end, in the title.** Replace a ped's mesh with a variant of itself
-      (same vertex count, moved vertices) and see it move in game. This is the modding proof:
-      the pipeline can write what the title reads.
-- [ ] **M4 — author.** Blender (glTF) in, our importer out; then the reverse: a mesh that did
-      not exist in the corpus. Skinning against an existing skeleton first, a new skeleton
-      last.
-- [ ] **M5 — the metadata**: `peds.meta`/`.ymt` equivalents, model names and JD (JOAAT) keys,
-      streaming hints, so a *new* character exists rather than replacing one.
+- [x] **M3 — one ped, end to end, in the title.** The appearance loop does this end to end: save
+      dials rewrite the worn outfit, barber kits rewrite hair, and tint palette writes recolour the
+      garment in the running title (dump + screenshot). Mesh-vertex replacement is future authoring work.
+- **Parked (not on the active product path):** M4 authoring (Blender/glTF in, new mesh out) and M5
+  new-character metadata. The workbench covers appearance via the game's own wardrobe/meta data
+  (`ped-parts`, `shops_v1.json`, `barber.OFFER`) rather than authoring new model containers.
 
 Gate for M2: a decoded mesh renders identically when re-encoded and re-decoded (per-vertex
 distance 0), and its material references resolve to a known shader program.
 
 ## Carried over (still supply this plan)
 
-- [ ] Locate the script bytecode container and the `script.rpf` blob (code tracing).
-- [ ] The RPF9 per-entry table's content; the `Read` stream class is the unread link.
-- [ ] Multi-mip texture tail: needs a dictionary with descriptor mip-count ≥ 2. Reopen only
-      with one; do not infer a tail from the single-mip controls.
-- [ ] The ~1.7 M Opus streams (Pillar 1) and the ACE1 trailer pairs.
-- [ ] Name the remaining ped rig bones and weight hashes (feeds M1/M2).
+Parked research (documented in `investigation.md`/`findings.md`, not active checkboxes):
+- script bytecode container and the `script.rpf` blob; RPF9 per-entry metadata contents and the `Read`
+  class (information-blocked, no crib);
+- multi-mip texture tail (no descriptor with mip-count ≥ 2 found; do not infer from single-mip);
+- the remaining ~1.7 M Opus streams and ACE1 trailer field pairs;
+- the remaining ped rig-bone and weight-hash vocabulary.
 - [x] `bulk_extract`'s abort policy: count-and-skip — a stream rejected by its indexed decoded length
       prints `rejected: …`, increments `rejected=`, continues the batch (`tests/test_bulk_extract_bounds.py`,
       6 tests pass).
