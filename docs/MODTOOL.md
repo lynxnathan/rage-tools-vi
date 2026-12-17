@@ -363,24 +363,43 @@ In the browser, `viewer.js` loads the graded skinned GLB with Three.js `GLTFLoad
 `AnimationMixer`; the static preview's strand-hair mesh is cloned and attached to the animated
 skeleton's `SKEL_Head` bone so the custom hair follows the head. The **Animation** panel in the
 inspector has Play/Pause (`anim-play`), a **searchable combobox** (`#anim-clip` input + `#anim-list`
-listbox) in place of a plain select, a timeline scrubber with `time / duration` (`anim-time`,
-`anim-clock`) and **Rest pose** (`anim-rest`). Typing filters `<Group> · <clip>`/clip tokens after
-a 110 ms debounce; normalized rows and recent queries are cached in memory, up to 120 matches are
-rendered with a "type to refine" footer, and ArrowUp/Down, Enter, Escape, click and click-outside
-work; the selected clip is preserved by clip spec then label when the character/catalogue changes.
-Before Play a selection is only remembered; Play loads that one clip. While a clip plays, switching
-clips is debounced (140 ms) and coalesced — the selected clip is fetched once, playback continues
-without refetching when returning to a clip cached in the viewer's 6-entry GLB byte LRU or the
-browser's immutable HTTP cache. The viewport switches to the raster skinned view (RT stays the
-rest-pose preview), the stage tag reads `ANIMATION · <CLIP>`, and changing clips keeps the orbit;
-scrubbing pauses at the chosen time and **Rest pose** returns to the static ray-traced view.
+listbox), a timeline scrubber with `time / duration` (`anim-time`, `anim-clock`) and **Rest pose**
+(`anim-rest`).
 
-`tools/workbench_anim_test.py [port]` is the Playwright check (23 checks): catalogue counts and
+The panel is an explicit four-state machine (exposed as `#anim-combo[data-state]`):
+
+| state | viewport | Play button | Rest button | timeline | status / stage |
+|---|---|---|---|---|---|
+| `rest` | static model, ray-traced | `▶ Play` | disabled | disabled | `rest pose` / normal stage tag |
+| `playing` | raster skinned clip moving | `❚❚ Pause` | enabled | enabled | `<loaded clip> · playing` / `ANIMATION · <LOADED CLIP>` |
+| `paused` | raster skinned clip frozen | `▶ Play` | enabled | enabled | `<loaded clip> · paused` / same stage tag |
+| `loading` | previous loaded clip (if any) stays | `… Loading` (disabled) | enabled — cancels | disabled | `Loading <target>…` / stage stays previous or rest |
+
+Status and stage name the **loaded** clip, never the merely selected one. Selecting a clip while
+`rest` only remembers it (still `rest`); selecting while `playing`/`paused` enters `loading`
+immediately (Play disabled, Rest available as cancel), debounces the one-clip fetch 140 ms so rapid
+choices coalesce to the latest, then returns to the same target: playing continues playing, paused
+stays paused (active at time 0). Play from rest loads then plays; Pause freezes; Play resumes the
+paused loaded clip without refetching; scrubbing sets the time and enters `paused`; **Rest pose**
+from playing, paused, debounced or in-flight loading clears timers/queue, invalidates the load token
+and returns to `rest` — a stale in-flight GLB resolving later never auto-plays. Changing the Quick
+Look outfit/character resets the animation to `rest`. Returning to a clip hits the viewer's 6-entry
+byte LRU or the immutable HTTP cache (no new fetch). Typing filters `<Group> · <clip>`/clip tokens
+after a 110 ms debounce; normalized rows and recent queries are cached in memory, up to 120 matches
+are rendered with a "type to refine" footer, and ArrowUp/Down, Enter, Escape, click and click-outside
+work; the selected clip is preserved by clip spec then label when the character/catalogue changes.
+The viewport switches to the raster skinned view while animated (RT stays the rest-pose preview) and
+changing clips keeps the orbit.
+
+`tools/workbench_anim_test.py [port]` is the Playwright check (34 checks): catalogue counts and
 searchable combobox (debounced keystroke burst = one search/render, repeated query cache hit,
 no-match message, Enter selection), server per-clip cache hit + immutable header + compact GLB
 size + stable mtimes, catalogue immutable caching, one fetch per clip, selection debounce, browser
-cache return without refetch, time advances, hair attached to `SKEL_Head`, pause freeze, scrub to
-1.5 s, Rest pose, replay from rest without refetch, no console errors. Server `build_animation()`
+cache return without refetch, time advances, hair attached to `SKEL_Head`, the full state machine
+(initial Rest button/timeline/status, Rest select-only, Loading UI, Playing→Pause→Paused→Play→
+Playing, pause freeze, select-while-paused stays paused, scrub sets time and pauses, Rest from
+playing, replay from Rest without refetch, Rest cancels a held in-flight load and stale load never
+auto-plays, recovery Play uses the cached bytes), no console errors. Server `build_animation()`
 re-checks character/mode/preview timestamp after waiting/build, so switching Quick Look outfits
 during a build never serves an old outfit; verify separately with Mandy/Jason/Shirley playback
 (Shirley: `anim-shirley.glb` 23 meshes / 5 clips before the per-clip split, 3 skin textures toned,

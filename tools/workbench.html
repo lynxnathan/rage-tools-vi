@@ -552,6 +552,7 @@ let animLoaded = false, animLoading = false, animLastActive = false;
 let qlMemory = {}, qlOpen = null, qlBuiltKey = '', qlFilters = {}, qlSeq = 0, qlQueued = null, qlInFlight = false, qlRefreshTimer = null;
 let animChar = '';
 let animSelected = 0, animSelectedSpec = '', animSelectedLabel = '';
+let animIntent = 'rest', animLoadedLabel = '', animLoadToken = 0;
 let animCatalogCache = new Map(), animCatalogPending = new Map(), animCatalogSeq = 0;
 let animSearchRows = [], animSearchCache = new Map(), animSearchTimer = null;
 let animMenuOpen = false, animMenuMatches = [], animMenuActive = 0, animMenuQuery = '';
@@ -923,39 +924,51 @@ function updateAnimUI(st){
   const curChar = (state && state.character_id) || 'lucia';
   if (curChar !== animChar) {
     animChar = curChar; animLoaded = false; animLastActive = false; animLoading = false;
-    animClipSpec = ''; animClipUrl = ''; animWanted = null; clearTimeout(animSelectTimer);
+    animClipSpec = ''; animClipUrl = ''; animLoadedLabel = '';
+    animIntent = 'rest'; animWanted = null; animLoadToken++;
+    clearTimeout(animSelectTimer); animSelectTimer = null;
   }
   st = st || { ready: false, active: false, playing: false, time: 0, duration: 0 };
   if (!st.ready && !st.active && !animLoading) animLoaded = false;
   const active = !!st.active;
   const d = Number(st.duration) || 0;
   const t = Number(st.time) || 0;
-  const label = animLabelForSelected() || ((st.clip || '').split('/').pop() || 'clip');
+  const selectedLabel = animSelectedLabel || animLabelForSelected() || ((st.clip || '').split('/').pop() || 'clip');
+  const loadedLabel = animLoadedLabel || selectedLabel;
   const animAvail = !!(state && state.anim_available);
   const inp = $('anim-clip');
   const combo = $('anim-combo');
   if (combo) combo.dataset.count = String(animCatalog().length);
   if (inp) {
-    if (!animMenuOpen) inp.value = label;
+    if (!animMenuOpen) inp.value = animSelectedLabel || selectedLabel;
     inp.disabled = !animAvail;
   }
   $('anim-time').max = String(d || 1);
   if (active) $('anim-time').value = String(t);
   $('anim-clock').textContent = active ? `${t.toFixed(2)} / ${d.toFixed(2)} s` : '0.00 s';
-  $('anim-play').disabled = animLoading || !animAvail;
-  $('anim-play').textContent = active && st.playing ? '❚❚ Pause' : '▶ Play';
-  $('anim-time').disabled = !(animLoaded && active && animAvail);
-  $('anim-rest').disabled = !(animLoaded && active && animAvail);
-  if (!animAvail) {
-    $('anim-status').textContent = 'animation unavailable';
-  } else if (active) {
-    $('anim-status').textContent = `${label} · ${st.playing ? 'playing' : 'paused'}`;
-    $('stage-mode').textContent = `ANIMATION · ${label.toUpperCase()}`;
-    $('render-summary').textContent = `animation · ${label}`;
-  } else if (animAvail) {
-    $('anim-status').textContent = animLoading ? 'preparing animation…' : 'rest pose';
-    if (animLastActive) drawSettings();
+  const canRest = animAvail && (animLoading || (animLoaded && active));
+  $('anim-time').disabled = !(animLoaded && active && animAvail && !animLoading);
+  $('anim-rest').disabled = !canRest;
+  if (animLoading) {
+    $('anim-play').disabled = true;
+    $('anim-play').textContent = '… Loading';
+    $('anim-status').textContent = `Loading ${selectedLabel}…`;
+  } else {
+    $('anim-play').disabled = !animAvail;
+    $('anim-play').textContent = active && st.playing ? '❚❚ Pause' : '▶ Play';
+    if (!animAvail) {
+      $('anim-status').textContent = 'animation unavailable';
+    } else if (active) {
+      $('anim-status').textContent = `${loadedLabel} · ${st.playing ? 'playing' : 'paused'}`;
+      $('stage-mode').textContent = `ANIMATION · ${loadedLabel.toUpperCase()}`;
+      $('render-summary').textContent = `animation · ${loadedLabel}`;
+    } else {
+      $('anim-status').textContent = 'rest pose';
+      if (animLastActive) drawSettings();
+    }
   }
+  if (combo) combo.dataset.state = !animAvail ? 'unavailable'
+    : animLoading ? 'loading' : active ? (st.playing ? 'playing' : 'paused') : 'rest';
   animLastActive = active;
   updateWorkIndicator();
 }
@@ -968,6 +981,22 @@ function animClipUrlFor(spec){
 function NumPreviewTs(){
   return Number((state && state.preview_ts) || previewTs || 0);
 }
+function animLabelForSpec(spec){
+  const hit = animCatalog().find(a => a.clip === spec);
+  return hit ? hit.label : '';
+}
+function cancelAnimLoad(){
+  const wasLoading = animLoading;
+  clearTimeout(animSelectTimer); animSelectTimer = null;
+  animWanted = null;
+  animLoadToken++;
+  animLoading = false;
+  if (wasLoading) {
+    // An in-flight viewer.loadAnimation may still replace the animated model; forget metadata so
+    // the next Play reloads the selected clip instead of trusting a half-replaced model.
+    animLoaded = false; animClipSpec = ''; animClipUrl = ''; animLoadedLabel = '';
+  }
+}
 async function pumpAnimLoad(){
   if (animLoadRunning) return;
   animLoadRunning = true;
@@ -976,42 +1005,69 @@ async function pumpAnimLoad(){
       const want = animWanted; animWanted = null;
       if (!viewer || !want || !want.spec) continue;
       const url = animClipUrlFor(want.spec);
+      let ok = true;
       if (!(animLoaded && animClipSpec === want.spec && animClipUrl === url)) {
+        const token = ++animLoadToken;
         animLoading = true;
         updateAnimUI(viewer.animationState());
         updateWorkIndicator();
         try {
           await viewer.loadAnimation(url);
-          animLoaded = true;
-          animClipSpec = want.spec;
-          animClipUrl = url;
-          window.__animMetrics.loads++;
+          if (token !== animLoadToken) {
+            ok = false;
+          } else {
+            animLoaded = true;
+            animClipSpec = want.spec;
+            animClipUrl = url;
+            animLoadedLabel = animLabelForSpec(want.spec) || want.label || animSelectedLabel;
+            window.__animMetrics.loads++;
+          }
         } catch (e) {
-          console.error('animation load failed', e);
-          animLoaded = false; animClipSpec = ''; animClipUrl = '';
-          $('anim-status').textContent = 'animation unavailable';
-          toast('Animation failed: ' + (e.message || e), true);
+          if (token === animLoadToken) {
+            console.error('animation load failed', e);
+            toast('Animation failed: ' + (e.message || e), true);
+            ok = false;
+          }
         } finally {
+          if (token === animLoadToken) updateWorkIndicator();
+        }
+        if (token !== animLoadToken) continue;
+        if (!ok) {
           animLoading = false;
+          if (animLoaded && animClipSpec && viewer.animationState().active) {
+            const ai = animCatalog().findIndex(a => a.clip === animClipSpec);
+            if (ai >= 0) { animSelected = ai; animSelectedSpec = animClipSpec; animSelectedLabel = animLoadedLabel; }
+          }
           updateAnimUI(viewer.animationState());
-          updateWorkIndicator();
+          continue;
         }
       }
-      if (animWanted) continue;
+      // A newer selection is queued or its debounce timer is still running: never activate this
+      // intermediate clip; the newer request will load and activate.
+      if (animWanted || animSelectTimer) continue;
       if (want.activate && animLoaded && animClipSpec === want.spec) {
         viewer.setAnimationIndex(0);
         if (want.play) {
           viewer.playAnimation();
+          if (animIntent === 'rest') animIntent = 'playing';
         } else {
           viewer.playAnimation();
           viewer.pauseAnimation();
+          if (animIntent === 'rest') animIntent = 'paused';
         }
-        updateAnimUI(viewer.animationState());
       }
+      animLoading = false;
+      updateAnimUI(viewer.animationState());
+      updateWorkIndicator();
     }
   } finally {
     animLoadRunning = false;
     if (animWanted) pumpAnimLoad();
+    else if (animLoading && !animSelectTimer) {
+      animLoading = false;
+      updateAnimUI(viewer ? viewer.animationState() : null);
+      updateWorkIndicator();
+    }
   }
 }
 function chooseAnimIndex(idx){
@@ -1023,38 +1079,60 @@ function chooseAnimIndex(idx){
   animSelected = i; animSelectedSpec = entry.clip; animSelectedLabel = entry.label;
   closeAnimMenu(false);
   const inp = $('anim-clip'); if (inp) inp.value = entry.label;
-  if (viewer) updateAnimUI(viewer.animationState());
-  if (!changed) return;
-  const st = viewer ? viewer.animationState() : null;
-  if (!st || !st.active || !animLoaded) return;   // before Play only remember the selection
+  if (!changed || animIntent === 'rest') {
+    if (viewer) updateAnimUI(viewer.animationState());
+    return;
+  }
+  // Active intent (playing or paused): enter Loading immediately so Play is never ambiguous;
+  // the actual one-clip fetch is debounced/coalesced to the latest selection.
   clearTimeout(animSelectTimer);
+  animLoading = true;
+  if (viewer) updateAnimUI(viewer.animationState());
+  updateWorkIndicator();
   animSelectTimer = setTimeout(() => {
     animSelectTimer = null;
-    const cur = viewer ? viewer.animationState() : null;
-    if (!cur || !cur.active) return;
-    animWanted = { spec: entry.clip, play: !!cur.playing, activate: true };
+    if (animIntent === 'rest' || !viewer) {
+      animLoading = false;
+      updateAnimUI(viewer ? viewer.animationState() : null);
+      updateWorkIndicator();
+      return;
+    }
+    animWanted = { spec: animSelectedSpec, label: animSelectedLabel,
+                   play: animIntent === 'playing', activate: true };
     pumpAnimLoad();
   }, 140);
 }
 function toggleAnimPlay(){
-  if (!viewer || !(state && state.anim_available)) return;
+  if (!viewer || !(state && state.anim_available) || animLoading) return;
   clearTimeout(animSelectTimer); animSelectTimer = null;
   const st = viewer.animationState();
   const clip = animSelectedSpec;
   if (!clip) return;
   const targetUrl = animClipUrlFor(clip);
-  if (animLoaded && st.active && animClipSpec === clip && animClipUrl === targetUrl) {
-    if (st.playing) viewer.pauseAnimation(); else viewer.playAnimation();
+  const same = animLoaded && animClipSpec === clip && animClipUrl === targetUrl;
+  if (same && st.active) {
+    if (st.playing) {
+      viewer.pauseAnimation();
+      animIntent = 'paused';
+    } else {
+      viewer.playAnimation();
+      animIntent = 'playing';
+    }
     updateAnimUI(viewer.animationState());
     return;
   }
-  if (animLoaded && st.ready && animClipSpec === clip && animClipUrl === targetUrl) {
+  if (same && st.ready) {
     viewer.setAnimationIndex(0);
     viewer.playAnimation();
+    animIntent = 'playing';
     updateAnimUI(viewer.animationState());
     return;
   }
-  animWanted = { spec: clip, play: true, activate: true };
+  animIntent = 'playing';
+  animLoading = true;
+  animWanted = { spec: clip, label: animSelectedLabel, play: true, activate: true };
+  updateAnimUI(viewer.animationState());
+  updateWorkIndicator();
   pumpAnimLoad();
 }
 async function requestAnimCatalog(character, version){
@@ -1220,6 +1298,7 @@ function chooseQuickLook(character, outfit){
   const o = outfits[outfit];
   if (!o) return;
   const prevChar = state.character_id || ql.character;
+  const prevOutfit = ql.outfit;
   qlMemory[character] = outfit;
   qlOpen = character;
   qlSeq++;
@@ -1231,9 +1310,11 @@ function chooseQuickLook(character, outfit){
   state.anim_available = true;
   if (info) requestAnimCatalog(character, info.anim_version || '');
   else requestAnimCatalog(character, '');
-  if (prevChar !== character && viewer) {
+  if ((prevChar !== character || prevOutfit !== outfit) && viewer) {
+    cancelAnimLoad();
+    animIntent = 'rest'; animLastActive = false;
     try { viewer.leaveAnimation(); } catch (e) {}
-    animLoaded = false; animLastActive = false;
+    animLoaded = false; animClipSpec = ''; animClipUrl = ''; animLoadedLabel = '';
   }
   $('crumb-name').textContent = state.character;
   $('crumb-model').textContent = state.model;
@@ -1452,7 +1533,7 @@ async function refresh(guardSeq){
 }
 async function initViewer(){
   try {
-    const mod = await import('/viewer.js?v=20261217a');
+    const mod = await import('/viewer.js?v=20261217b');
     viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; }, onStage: handleViewerStage, onAnimation: updateAnimUI });
     window.__viewer = viewer;
     const s0 = state.settings || {};
@@ -1665,10 +1746,13 @@ function boot(){
     $('anim-time').oninput = ()=>{
       if (!viewer || !animLoaded) return;
       viewer.setAnimationTime(Number($('anim-time').value) || 0);
+      if (viewer.animationState().active) animIntent = 'paused';
       updateAnimUI(viewer.animationState());
     };
     $('anim-rest').onclick = ()=>{
-      if (!viewer || !animLoaded) return;
+      if (!viewer) return;
+      cancelAnimLoad();
+      animIntent = 'rest';
       viewer.leaveAnimation();
       drawSettings();
       updateAnimUI(viewer.animationState());

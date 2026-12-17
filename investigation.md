@@ -15794,3 +15794,36 @@ replay from rest no fetch, export nonempty, no console errors). `workbench_look_
 updating animation counts/labels for the 4-character accordion. `tests/test_mod_tools.py` updated
 (110 checks) PASS. Screenshot `handoff/ui/workbench-animation-search.png` shows the filtered
 Dance menu over the workbench; `handoff/ui/workbench-animation.png` remains the playback shot.
+
+### Play / Pause / Rest pose state machine cleanup (2026-12-17)
+
+Owner: the play / pause / rest pose state machine did not make sense. The old panel derived labels
+from the *selected* clip instead of the clip actually on screen, entered/exited loading implicitly,
+allowed Play for intermediate states, left Rest enabled/disabled inconsistently and let a pending
+load win after Rest. The panel is now an explicit state machine exposed as
+`#anim-combo[data-state]`:
+
+- **rest**: static/ray-traced; Play `▶ Play`, Rest disabled, timeline disabled, status `rest pose`,
+  normal stage tag. **playing**: animated moving; button `❚❚ Pause`, Rest/timeline enabled, status
+  `<loaded clip> · playing`, stage `ANIMATION · <loaded clip>`. **paused**: frozen frame; button
+  `▶ Play`, Rest/timeline enabled, status `<loaded clip> · paused`, same stage. **loading**:
+  Play `… Loading` disabled, Rest enabled as cancel, timeline disabled, status `Loading <target>…`;
+  the stage/status clip stays the previous **loaded** clip until the new GLB is ready.
+- Selecting a clip while Rest only remembers it. Selecting while playing/paused enters Loading
+  immediately and debounces the one-clip fetch 140 ms; the target is the same playing/paused state
+  (paused stays paused, active at time 0). Play from rest loads then plays; Pause freezes; Play on a
+  paused loaded clip resumes without fetching; scrubbing sets time and pauses.
+- `cancelAnimLoad()` clears the debounce timer, queued want, increments the load token and (when a
+  load was in flight) forgets loaded metadata because viewer.loadAnimation may still replace the
+  model. Rest from playing/paused/debounced/loading calls it, `viewer.leaveAnimation()` and returns
+  to rest; stale in-flight loads are ignored and never auto-play. Quick Look look/character changes
+  reset to rest. The selected clip is still preserved by spec then label across catalogue changes.
+
+Checks: `workbench_anim_test.py 8771` expanded to **34/34 PASS** — initial rest state
+(button/timeline/status), select-in-rest only remembers, Play→Loading→Playing with Loading UI
+("… Loading", Play disabled, Rest enabled, timeline disabled, `Loading Dance…`), Pause→Paused→Play
+resume, select-while-paused enters Loading and stays paused (no fetch for cached Sprint), scrub
+pauses at 1.5 s, Rest from playing restores stage tag and disables Rest/timeline, replay from rest
+no fetch, and a held in-flight Idle fetch cancelled by Rest: UI returns to rest immediately, releasing
+the stale fetch never auto-plays, next Play recovers using the cached bytes. `tests/test_mod_tools.py`
+adds the state-machine guard → **111 PASS**; `workbench_look_test.py` still PASS.

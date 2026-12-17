@@ -454,6 +454,11 @@ def main():
           and 'animByteCache' in (ROOT / 'tools/viewer.js').read_text()
           and "cache: 'force-cache'" in (ROOT / 'tools/viewer.js').read_text()
           and 'window.__animMetrics' in wb_html)
+    check("animation state machine exposes rest/loading/playing/paused and cancels stale loads",
+          all(k in wb_html for k in ["animIntent = 'rest'", "animLoadedLabel", "cancelAnimLoad",
+                                     "dataset.state", "Loading ${selectedLabel}…", "… Loading",
+                                     "rest pose", 'st.playing ? "❚❚ Pause" : "▶ Play"'.replace('"', "'")])
+          and 'animWanted || animSelectTimer' in wb_html)
     check("save_view hair fallback maps ped-parts hair drawables and prefers barber map",
           "if part.get('slot') == 'hair':" in sv_src
           and "hair_style_by_kit[it['id']] = it['drawable']" in sv_src)

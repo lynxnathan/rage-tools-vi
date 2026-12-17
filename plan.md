@@ -853,3 +853,30 @@ proper caching and debouncing.
       render/search, repeated query cache hit, clip loads and time advances, cursor/labels correct,
       console clean. Falsifier: typing triggers a search per keystroke, stale menu closes
       selection, options overflow/block, or switching clips drops playback.
+
+## Now (2026-12-17) — coherent Play / Pause / Rest pose animation state machine
+
+Owner: play / pause / rest pose state machine isn't making much sense.
+
+- [x] **Define explicit states:** Rest (static + ray trace, button `▶ Play`, Rest disabled, timeline
+      disabled, status `rest pose`), Playing (`❚❚ Pause`, Rest enabled, timeline enabled, status
+      `<loaded clip> · playing`, stage `ANIMATION · <loaded clip>`), Paused (`▶ Play`, Rest enabled,
+      timeline enabled, status `<loaded clip> · paused`), Loading (`… Loading` disabled, Rest enabled
+      as cancel, timeline disabled, status `Loading <target>…`, stage keeps previous loaded clip or
+      rest stage). Display/stage names come from the **loaded** clip, never the merely selected clip
+      while an old clip is still on screen.
+- [x] **Transitions:** Play from rest/resume from pause/load from rest; pause freezes; selecting a
+      clip while rest only remembers it; selecting while playing/paused enters Loading immediately
+      (140 ms debounce coalescing) and returns to playing/paused target; Rest from playing, paused,
+      debounced or in-flight load cancels tokens/timers/wants and returns to rest; stale in-flight
+      loads never activate; load failure keeps prior state or rest and reports; scrub pauses.
+- [x] **Cancel/stale safety:** cancel during loading invalidates the load token, clears queued
+      wants/debounce, resets loaded metadata if the model may be halfway replaced; character/look
+      reset does the same; Rest during Loading makes rest button/status/disabled states coherent.
+- [x] Gate: Playwright `workbench_anim_test.py` expanded checks for initial rest state, Play→
+      Playing→Pause→Paused→Play→Playing, label/stage stability during selection debounce, select
+      while paused stays paused, Rest from paused/playing/loading cancels load (delayed fetch,
+      no auto-play), Rest disabled at rest, timeline disabled outside active, no console errors;
+      existing 23 animation checks + look/mod/rt checks still PASS. Falsifier: a pending load
+      auto-plays after Rest, button/status label disagrees with the visible clip, Play becomes
+      enabled while loading, or Rest stays enabled at rest.
