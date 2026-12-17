@@ -428,6 +428,15 @@ def main():
           'keep_extra = {k for g in CL.GROUPS for k, _ in p.get(g) or []}' in ql_src
           and 'if CL.group_of(who, k) is not None or k in keep_extra:' in ql_src)
 
+    wb_src = (ROOT / 'tools/workbench.py').read_text()
+    check("animation build re-checks context/preview key after wait/build",
+          'def current_key():' in wb_src and 'if key2 == key:' in wb_src
+          and 'while render_state.get(\'busy\') and time.time() - t0 < 45' in wb_src)
+    check("viewer hair material keeps its name so animation can clone static hair",
+          'pm.name = m.name' in vw_src and 'hair: !!animHair' in vw_src
+          and 'staticVisible: model ? !!model.visible : null' in vw_src
+          and 'same_character_hair_attached' in (ROOT / 'tools/workbench_anim_test.py').read_text())
+
     if FAILED:
         print(f"FAIL: {len(FAILED)} check(s)")
         sys.exit(1)

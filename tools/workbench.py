@@ -415,33 +415,42 @@ def start_render():
 
 
 def build_animation():
-    # Wait for an active static look render, then build/cache the animated skinned GLB for this look.
-    c = context()
-    glb_path, key_path = anim_paths(c['character'])
-    t0 = time.time()
-    while render_state.get('busy') and time.time() - t0 < 45:
-        time.sleep(0.3)
-    key = {'mode': preview_mode, 'character': c['character'], 'preview_ts': render_state.get('preview_ts')}
-    with anim_lock:
-        try:
-            old = json.load(open(key_path))
-        except Exception:
-            old = None
-        if old == key and os.path.exists(glb_path):
+    # Build/cache the skinned animated GLB for the current look. Wait out an in-flight render
+    # (which also changes the save/outfit), then re-check context and preview_ts after building so
+    # a Quick Look change during the build is never served as the old outfit.
+    def current_key():
+        c = context()
+        return c, {'mode': preview_mode, 'character': c['character'],
+                   'preview_ts': render_state.get('preview_ts')}
+    glb_path = None
+    for _ in range(4):
+        t0 = time.time()
+        while render_state.get('busy') and time.time() - t0 < 45:
+            time.sleep(0.25)
+        c, key = current_key()
+        glb_path, key_path = anim_paths(c['character'])
+        with anim_lock:
+            try:
+                old = json.load(open(key_path))
+            except Exception:
+                old = None
+            if not (old == key and os.path.exists(glb_path)):
+                os.makedirs(ANIM_DIR, exist_ok=True)
+                args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--anim-only', '--anim-glb', glb_path,
+                        '--who', c['who'], '--model', c['model'], '--parts', c['parts'],
+                        '--anim-clips', ANIM_CLIPS_PATH_BY_CHAR[c['character']]]
+                if preview_mode == 'story':
+                    args.append('--story-default')
+                r = subprocess.run(args, capture_output=True, text=True)
+                if r.returncode != 0:
+                    raise RuntimeError((r.stderr or r.stdout).strip()[-400:])
+                try:
+                    json.dump(key, open(key_path, 'w'))
+                except Exception:
+                    pass
+        c2, key2 = current_key()
+        if key2 == key:
             return glb_path
-        os.makedirs(ANIM_DIR, exist_ok=True)
-        args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--anim-only', '--anim-glb', glb_path,
-                '--who', c['who'], '--model', c['model'], '--parts', c['parts'],
-                '--anim-clips', ANIM_CLIPS_PATH_BY_CHAR[c['character']]]
-        if preview_mode == 'story':
-            args.append('--story-default')
-        r = subprocess.run(args, capture_output=True, text=True)
-        if r.returncode != 0:
-            raise RuntimeError((r.stderr or r.stdout).strip()[-400:])
-        try:
-            json.dump(key, open(key_path, 'w'))
-        except Exception:
-            pass
     return glb_path
 
 

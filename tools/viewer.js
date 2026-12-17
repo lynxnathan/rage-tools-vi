@@ -266,7 +266,9 @@ export function createViewer(canvas, opts = {}) {
     return { ready: !!animModel, active: animActive, playing: animPlaying, index: animIndex,
              clip: animClips[animIndex] ? animClips[animIndex].name : '',
              time: animAction ? animAction.time : 0,
-             duration: animAction ? animAction.getClip().duration : 0 };
+             duration: animAction ? animAction.getClip().duration : 0,
+             hair: !!animHair, staticVisible: model ? !!model.visible : null,
+             animVisible: animModel ? !!animModel.visible : null };
   }
   function emitAnimation() { if (opts.onAnimation) opts.onAnimation(animationState()); }
 
@@ -281,6 +283,7 @@ export function createViewer(canvas, opts = {}) {
       roughness: 0.58, metalness: 0.0, side: THREE.DoubleSide,
       sheen: 1.0, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.55, 0.42, 0.30),
     });
+    pm.name = m.name;   // keep `hair` so findStaticHair() can clone it onto the animated head
     if (pm.map) pm.map.colorSpace = THREE.SRGBColorSpace;
     return pm;
   }

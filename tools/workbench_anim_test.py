@@ -65,6 +65,8 @@ with sync_playwright() as p:
             and st2.get('duration', 0) > 10 and st2.get('time', 0) > st1.get('time', 0),
         'ui_playing': 'playing' in status_playing.lower() and 'ANIMATION' in stage_mode.upper()
             and 'Pause' in play_label,
+        'same_character_hair_attached': st2.get('hair') is True and st2.get('staticVisible') is False
+            and st2.get('animVisible') is True,
         'canvas_export_nonempty': export_len1 > 5000 and export_len2 > 5000 and export_len1 != export_len2,
         'clip_switch_walk': st3.get('index') == 1 and 'walk' in st3.get('clip', '') and st3.get('playing') is True,
         'pause_freezes': st4.get('playing') is False and abs(st4b.get('time', -1) - paused_time) < 0.02,

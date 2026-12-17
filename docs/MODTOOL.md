@@ -335,7 +335,14 @@ export takes ~10–15 s, and regenerates after a look/save change).
 
 `tools/workbench_anim_test.py [port]` is the Playwright check: opens the workbench, clicks Play,
 verifies Idle plays and time advances, exports canvas frames, switches to Walk, pauses (time frozen),
-scrubs to 1.5 s, clicks Rest pose, and reports console errors. Verified on the story default and
+scrubs to 1.5 s, clicks Rest pose, and reports console errors. It also asserts the animated model is
+the same character/look: the animated GLB is built from the same save outfits/tints/body shape as
+the static preview, the static model is hidden (`staticVisible: false`), the skinned model visible,
+and the static strand hair is cloned onto the animated `SKEL_Head` (`hair: true`; the raster hair
+material keeps its `hair` name so `findStaticHair()` finds it). `build_animation()` re-checks the
+context/mode/preview timestamp after waiting for a render and after building, so switching Quick
+Look outfits during a build never serves an old outfit; when playing, the animated view is the
+raster renderer while the static character window remains the ray-traced view. Verified on the story default and
 saved outfit; Mandy and Jason playback verified separately (Mandy: Idle plays, time 0.02→0.27 s,
 `ANIMATION · IDLE`; Jason: Idle plays, time 0.02→0.36 s, `ANIMATION · IDLE`, male clips); screenshot:
 `handoff/ui/workbench-animation.png`.
