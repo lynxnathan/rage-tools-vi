@@ -254,6 +254,34 @@ higher-contrast select/number fields. Loading screenshot: `handoff/ui/workbench-
 
 ![Loading stages](assets/ui/workbench-loading.png)
 
+### Animation playback
+
+The workbench can play the game's clips on the current look. Server-side, the workbench lazily
+exports a skinned animated GLB (`/look-anim.glb`) with SixNG from the same look parts as the static
+preview — `--look 0` for the original story look, or `--parts` + per-drawable `--tint` specs +
+`--body-shape`/`--rig helpers` for the save look — with five clips from `tools/anim_clips.json`:
+**Idle** (16.3 s), **Walk** (5.4 s), **Run** (2.5 s), **Sprint** (2.4 s) and **Ready idle** (8.7 s).
+The build is cached in `/tmp/workbench-anim/` keyed by preview mode and preview timestamp; textures
+referenced by the GLB are served under `/textures/…` from `/tmp/workbench-anim/textures/`.
+
+In the browser, `viewer.js` loads the graded skinned GLB with Three.js `GLTFLoader` and drives its
+`AnimationMixer`; the static preview's strand-hair mesh is cloned and attached to the animated
+skeleton's `SKEL_Head` bone so the custom hair follows the head. The **Animation** panel in the
+inspector has Play/Pause (`anim-play`), clip selector (`anim-clip`), a timeline scrubber with
+`time / duration` (`anim-time`, `anim-clock`) and **Rest pose** (`anim-rest`). While a clip plays,
+the viewport switches to the raster skinned view (RT stays the rest-pose preview), the stage tag
+reads `ANIMATION · <CLIP>` and the inspector status shows playing/paused; changing clips keeps the
+orbit, scrubbing pauses at the chosen time, and **Rest pose** returns to the static model and
+ray-traced view. Clicking Play the first time loads the animated GLB (cached after that; first
+export takes ~10–15 s, and regenerates after a look/save change).
+
+`tools/workbench_anim_test.py [port]` is the Playwright check: opens the workbench, clicks Play,
+verifies Idle plays and time advances, exports canvas frames, switches to Walk, pauses (time frozen),
+scrubs to 1.5 s, clicks Rest pose, and reports console errors. Verified on the story default and
+save look; screenshot: `handoff/ui/workbench-animation.png`.
+
+![Animation playback](assets/ui/workbench-animation.png)
+
 ## Viewer window keys
 
 `apps/rage-view` (PNG or `--window`): drag/middle-drag orbits, Shift+drag or right-drag pans, Ctrl+drag dollies, wheel zooms, Home resets, `1`-`3` pick a tint layer, `[` `]` step

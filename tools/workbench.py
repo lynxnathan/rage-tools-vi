@@ -15,6 +15,11 @@ PARTS = os.path.join(ROOT, 'handoff/tint/ped-parts-player_story000_00.json')
 PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
 LOOK_GLB = '/tmp/workbench-look.glb'
+ANIM_DIR = '/tmp/workbench-anim'
+ANIM_GLB = os.path.join(ANIM_DIR, 'anim.glb')
+ANIM_KEY = os.path.join(ANIM_DIR, 'key.json')
+ANIM_CLIPS = json.load(open(os.path.join(TOOLS, 'anim_clips.json')))
+anim_lock = threading.Lock()
 VENDOR_DIR = os.path.join(ROOT, 'tools/vendor')
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
 # Source ped-parts slots grouped into workbench slots. Existing groups preserve the nine shared
@@ -253,6 +258,7 @@ def state_payload():
         'rendering': render_state['busy'],
         'settings': render_settings,
         'preview_mode': preview_mode,
+        'animations': [{'label': c['label'], 'clip': c['clip']} for c in ANIM_CLIPS],
         'body_dials': body_dials,
     }
 
@@ -340,6 +346,31 @@ def start_render():
     return True
 
 
+def build_animation():
+    # Wait for an active static look render, then build/cache the animated skinned GLB for this look.
+    t0 = time.time()
+    while render_state.get('busy') and time.time() - t0 < 45:
+        time.sleep(0.3)
+    key = {'mode': preview_mode, 'preview_ts': render_state.get('preview_ts')}
+    with anim_lock:
+        try:
+            old = json.load(open(ANIM_KEY))
+        except Exception:
+            old = None
+        if old == key and os.path.exists(ANIM_GLB):
+            return
+        os.makedirs(ANIM_DIR, exist_ok=True)
+        args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--anim-only', '--anim-glb', ANIM_GLB]
+        if preview_mode == 'story':
+            args.append('--story-default')
+        r = subprocess.run(args, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout).strip()[-400:])
+        try:
+            json.dump(key, open(ANIM_KEY, 'w'))
+        except Exception:
+            pass
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print('[workbench] ' + fmt % args, flush=True)
@@ -401,8 +432,25 @@ class Handler(BaseHTTPRequestHandler):
             if not os.path.exists(LOOK_GLB):
                 return self.send_error(404)
             return self.send_file(LOOK_GLB, 'model/gltf-binary')
+        if path == '/look-anim.glb':
+            try:
+                build_animation()
+            except Exception as e:
+                return self.send_json({'ok': False, 'error': str(e)}, 500)
+            if not os.path.exists(ANIM_GLB):
+                return self.send_error(404)
+            return self.send_file(ANIM_GLB, 'model/gltf-binary')
         if path in ('/viewer.js', '/rtviewer.js'):
             return self.send_file(os.path.join(TOOLS, path.lstrip('/')), 'text/javascript; charset=utf-8')
+        if path.startswith('/textures/'):
+            rel = os.path.normpath(path[len('/textures/'):])
+            if rel.startswith('..') or os.path.isabs(rel):
+                return self.send_error(404)
+            target = os.path.join(ANIM_DIR, 'textures', rel)
+            if not os.path.isfile(target):
+                return self.send_error(404)
+            ctype = 'image/png' if target.endswith('.png') else 'application/octet-stream'
+            return self.send_file(target, ctype)
         if path.startswith('/vendor/'):
             rel = os.path.normpath(path[len('/vendor/'):])
             if rel.startswith('..') or os.path.isabs(rel):

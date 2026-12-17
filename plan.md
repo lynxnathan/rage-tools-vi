@@ -723,3 +723,27 @@ the layer is where a mod is verified. Its checks stay in the journal for whoever
       model / ray done trace, upload + downloaded details, loader clears); `tests/test_mod_tools.py`
       guards loader wiring and slider/button CSS; screenshots `handoff/ui/workbench-loading.png`,
       `handoff/ui/workbench-rt.png`; docs rebuilt.
+
+
+## Animation playback in the workbench viewport (closed 2026-12-16)
+
+- [x] Server: `save_view.py --anim-glb/--anim-only` exports a SixNG skinned animated GLB for the
+      active look — `--look 0` for original story, or `--parts` + per-drawable `--tint` specs +
+      `--body-shape/--rig helpers` for the save look — with 5 clips (`tools/anim_clips.json`: Idle
+      16.3 s, Walk 5.4 s, Run 2.5 s, Sprint 2.4 s, Ready idle 8.7 s). `workbench.py` caches it in
+      `/tmp/workbench-anim/anim.glb` keyed by `(preview_mode, preview_ts)`, exposes
+      `/look-anim.glb` + `/textures/…`, and lists clip labels in `/api/state`.
+- [x] Viewer: `loadAnimation`, `setAnimationIndex`, `playAnimation`, `pauseAnimation`,
+      `setAnimationTime`, `leaveAnimation`, `animationState`; Three.js `GLTFLoader` skinned meshes +
+      `AnimationMixer`; static strand-hair mesh cloned and attached to the animated skeleton's
+      `SKEL_Head` bone; animation uses the raster canvas while active, Rest pose restores the static
+      model + ray-traced viewport; `Export PNG` captures the active animated frame.
+- [x] UI: inspector **ANIMATION** panel — Play/Pause, clip select, timeline scrubber with
+      `time / duration`, Rest pose; status `Idle · playing`, stage tag `ANIMATION · IDLE`, render
+      summary `animation · Idle`; static look reload resets animation state.
+- [x] Gate: `tools/workbench_anim_test.py 8770` all checks true (options, Idle plays & time
+      advances, UI labels, animated canvas exports, Walk switch, pause freezes, scrub 1.5 s, Rest
+      pose, no console errors) on both story default and save look; `tests/test_mod_tools.py` adds
+      clip/wiring/export guards; docs rebuilt with `handoff/ui/workbench-animation.png`.
+- Note: animation currently plays on the Three.js raster path; RT path tracing stays the rest-pose
+  preview and returns on Rest pose. Skinned RT playback is a separate follow-up.

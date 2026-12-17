@@ -3,7 +3,7 @@
 // Shift+ drag or right-drag pans, wheel / Ctrl+drag zooms, double-click frames the character.
 import * as THREE from 'three';
 import { GLTFLoader } from '/vendor/three/loaders/GLTFLoader.js';
-import { createRayTracer } from '/rtviewer.js?v=20261216i';
+import { createRayTracer } from '/rtviewer.js?v=20261216j';
 
 export function createViewer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -35,6 +35,8 @@ export function createViewer(canvas, opts = {}) {
   let modelToken = 0;
   let loaded = false;
   let needsRender = true;
+  let animModel = null, animMixer = null, animClips = [], animAction = null, animIndex = 0;
+  let animActive = false, animPlaying = false, animHair = null, animSourceUrl = '';
   const rtCanvas = opts.rtCanvas || null;
   const rt = rtCanvas ? createRayTracer(rtCanvas, { onStage: (event, detail) => emit('rt:' + event, detail) }) : null;
   let rtReady = false;
@@ -260,9 +262,166 @@ export function createViewer(canvas, opts = {}) {
     });
   }
 
+  function animationState() {
+    return { ready: !!animModel, active: animActive, playing: animPlaying, index: animIndex,
+             clip: animClips[animIndex] ? animClips[animIndex].name : '',
+             time: animAction ? animAction.time : 0,
+             duration: animAction ? animAction.getClip().duration : 0 };
+  }
+  function emitAnimation() { if (opts.onAnimation) opts.onAnimation(animationState()); }
+
+  function prepareMaterials(root) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        m.side = THREE.DoubleSide;
+        if (m.map) { m.map.colorSpace = THREE.SRGBColorSpace; m.map.needsUpdate = true; }
+        if (m.normalMap) { m.normalScale = new THREE.Vector2(1, 1); }
+        if ('metalness' in m) m.metalness = 0;
+        if ('roughness' in m) m.roughness = 0.95;
+        m.needsUpdate = true;
+      }
+    });
+  }
+
+  function resetAnimation() {
+    if (animHair) { scene.remove(animHair); animHair = null; }
+    if (animModel) { scene.remove(animModel); disposeModel(animModel); }
+    animModel = null; animMixer = null; animClips = []; animAction = null; animIndex = 0;
+    animActive = false; animPlaying = false; animSourceUrl = '';
+    if (model) model.visible = true;
+    updateCanvasVisibility();
+    emitAnimation();
+  }
+
+  function findStaticHair() {
+    let found = null;
+    if (!model) return null;
+    model.traverse((o) => {
+      if (found || !o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      if (mats.some((m) => m && /^hair$/i.test(m.name || ''))) found = o;
+    });
+    return found;
+  }
+
+  function attachStaticHair(animRoot) {
+    const hairMesh = findStaticHair();
+    if (!hairMesh) return null;
+    const headBone = animRoot.getObjectByName('SKEL_Head');
+    if (!headBone) return null;
+    scene.updateMatrixWorld(true);
+    const hair = hairMesh.clone(true);
+    hair.frustumCulled = false;
+    hair.matrixAutoUpdate = false;
+    hair.matrix.copy(hairMesh.matrixWorld);
+    hair.matrix.decompose(hair.position, hair.quaternion, hair.scale);
+    hair.matrixAutoUpdate = true;
+    scene.add(hair);
+    scene.updateMatrixWorld(true);
+    headBone.attach(hair);
+    return hair;
+  }
+
+  async function loadAnimation(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('look-anim.glb HTTP ' + response.status);
+    const buffer = await response.arrayBuffer();
+    const gltf = await new Promise((resolve, reject) => loader.parse(buffer, '', resolve, reject));
+    const next = gltf.scene;
+    prepareMaterials(next);
+    const clips = gltf.animations || [];
+    if (!clips.length) throw new Error('animation GLB has no clips');
+    if (animHair) { scene.remove(animHair); animHair = null; }
+    if (animModel) { scene.remove(animModel); disposeModel(animModel); }
+    if (animMixer) animMixer.stopAllAction();
+    scene.add(next);
+    next.visible = false;
+    scene.updateMatrixWorld(true);
+    animModel = next;
+    animMixer = new THREE.AnimationMixer(next);
+    animClips = clips;
+    animIndex = 0; animAction = null; animActive = false; animPlaying = false; animSourceUrl = url;
+    animHair = attachStaticHair(next);
+    emitAnimation();
+    return { clips: clips.map((c, i) => ({ index: i, name: c.name, duration: c.duration })) };
+  }
+
+  function selectAnimation(index) {
+    if (!animModel || !animMixer || !animClips.length) return;
+    animIndex = ((Number(index) || 0) % animClips.length + animClips.length) % animClips.length;
+    animMixer.stopAllAction();
+    animAction = animMixer.clipAction(animClips[animIndex]);
+    animAction.reset();
+    animAction.setLoop(THREE.LoopRepeat, Infinity);
+    animAction.clampWhenFinished = false;
+    animAction.play();
+    animAction.paused = !animPlaying;
+  }
+
+  function setAnimationIndex(index) {
+    if (!animModel) return;
+    selectAnimation(index);
+    if (animActive) {
+      if (model) model.visible = false;
+      animModel.visible = true;
+      if (animAction) animAction.paused = !animPlaying;
+    }
+    mark();
+    emitAnimation();
+  }
+
+  function playAnimation() {
+    if (!animModel) return;
+    if (!animAction) selectAnimation(animIndex);
+    if (!animActive) {
+      animActive = true;
+      if (model) model.visible = false;
+      animModel.visible = true;
+      updateCanvasVisibility();
+    }
+    animPlaying = true;
+    if (animAction) animAction.paused = false;
+    mark();
+    emitAnimation();
+  }
+
+  function pauseAnimation() {
+    if (!animModel) return;
+    animPlaying = false;
+    if (animAction) animAction.paused = true;
+    emitAnimation();
+  }
+
+  function leaveAnimation() {
+    animActive = false;
+    animPlaying = false;
+    if (animAction) animAction.paused = true;
+    if (animModel) animModel.visible = false;
+    if (model) model.visible = true;
+    updateCanvasVisibility();
+    mark();
+    emitAnimation();
+  }
+
+  function setAnimationTime(seconds) {
+    if (!animAction) return;
+    const d = animAction.getClip().duration || 0;
+    animPlaying = false;
+    animAction.paused = true;
+    animAction.time = Math.max(0, Math.min(d, Number(seconds) || 0));
+    if (animMixer) animMixer.update(0);
+    mark();
+    emitAnimation();
+  }
+
   async function load(url) {
     const my = ++modelToken;
     lastRtSamples = -1;
+    if (animModel) resetAnimation();
     emit('glb:start', { url });
     let response;
     try { response = await fetch(url); } catch (err) { emit('model:failed', { message: String(err.message || err) }); throw err; }
@@ -296,20 +455,7 @@ export function createViewer(canvas, opts = {}) {
     const gltf = await new Promise((resolve, reject) => loader.parse(buffer, '', resolve, reject));
     if (my !== modelToken) { disposeModel(gltf.scene); return false; }
     const next = gltf.scene;
-    next.traverse((o) => {
-      if (!o.isMesh) return;
-      o.frustumCulled = false;
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) {
-        if (!m) continue;
-        m.side = THREE.DoubleSide;
-        if (m.map) { m.map.colorSpace = THREE.SRGBColorSpace; m.map.needsUpdate = true; }
-        if (m.normalMap) { m.normalScale = new THREE.Vector2(1, 1); }
-        if ('metalness' in m) m.metalness = 0;
-        if ('roughness' in m) m.roughness = 0.95;
-        m.needsUpdate = true;
-      }
-    });
+    prepareMaterials(next);
     const wasLoaded = loaded;
     if (model) { scene.remove(model); disposeModel(model); }
     model = next;
@@ -342,7 +488,8 @@ export function createViewer(canvas, opts = {}) {
   }
 
   function exportPNG() {
-    const useRay = renderMode === 'ray' && rt && rtReady && !rtFailed;
+    const animMode = animActive && !!animModel;
+    const useRay = !animMode && renderMode === 'ray' && rt && rtReady && !rtFailed;
     let source = canvas;
     if (useRay) {
       renderRayFrame();
@@ -398,7 +545,8 @@ export function createViewer(canvas, opts = {}) {
   }
 
   function updateCanvasVisibility() {
-    const raymode = renderMode === 'ray' && rt && rtReady && !rtFailed;
+    const animMode = animActive && !!animModel;
+    const raymode = !animMode && renderMode === 'ray' && rt && rtReady && !rtFailed;
     canvas.style.opacity = raymode ? '0' : '1';
     if (rtCanvas) rtCanvas.style.opacity = raymode ? '1' : '0';
     if (opts.onMode) opts.onMode(raymode ? 'ray' : 'raster');
@@ -425,7 +573,20 @@ export function createViewer(canvas, opts = {}) {
     mark();
   }
 
-  function frame() {
+  let lastFrameTime = null;
+  function frame(now) {
+    const dt = lastFrameTime === null ? 0 : Math.min(0.12, Math.max(0, ((now || 0) - lastFrameTime) / 1000));
+    if (animActive && animModel) {
+      applyCamera();
+      if (animPlaying && animMixer) animMixer.update(dt);
+      renderer.render(scene, camera);
+      needsRender = false;
+      emitAnimation();
+      lastFrameTime = now;
+      requestAnimationFrame(frame);
+      return;
+    }
+    lastFrameTime = now;
     if (needsRender) {
       applyCamera();
       const useRay = renderMode === 'ray' && rt && rtReady && !rtFailed;
@@ -459,5 +620,7 @@ export function createViewer(canvas, opts = {}) {
   setCursor(null);
   requestAnimationFrame(frame);
 
-  return { load, resetView, zoomBy, exportPNG, state, resize, setMode, setRaySettings };
+  return { load, resetView, zoomBy, exportPNG, state, resize, setMode, setRaySettings,
+           loadAnimation, setAnimationIndex, playAnimation, pauseAnimation, leaveAnimation,
+           setAnimationTime, animationState };
 }

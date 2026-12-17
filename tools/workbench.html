@@ -94,6 +94,22 @@ button,input{font:inherit;color:inherit}
   -webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .card .id{font-size:9px;color:var(--dim);font-family:ui-monospace,monospace;margin-top:4px}
 
+.anim-row{display:flex;align-items:center;gap:8px}
+.anim-row + .anim-row{margin-top:8px}
+#anim-play{width:88px;flex:none}
+.anim-row select{flex:1;min-width:0;height:30px;border-radius:8px;border:1px solid #343c4c;background:#11141a;color:#f1ede6;padding:0 8px;font-size:11.5px;font-weight:500}
+.anim-row select:hover{border-color:#4b566b}
+.anim-row select:focus{outline:none;border-color:rgba(255,93,122,.65);box-shadow:0 0 0 2px rgba(255,93,122,.14)}
+.anim-timeline input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:24px;margin:0;background:transparent;accent-color:var(--pink);cursor:pointer}
+.anim-timeline input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:linear-gradient(90deg,#3b4352,#2a303b);border:1px solid #454f61;box-shadow:inset 0 1px 2px rgba(0,0,0,.55)}
+.anim-timeline input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ffd8df 38%,var(--pink) 74%);border:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 3px rgba(255,93,122,.22),0 2px 6px rgba(0,0,0,.6)}
+.anim-timeline input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:linear-gradient(90deg,#3b4352,#2a303b);border:1px solid #454f61}
+.anim-timeline input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ffd8df 38%,var(--pink) 74%);border:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 3px rgba(255,93,122,.22),0 2px 6px rgba(0,0,0,.6)}
+.anim-timeline input[type=range]:disabled{opacity:.4;cursor:default}
+.anim-clock{font:10px ui-monospace,monospace;color:#cfd3db;min-width:96px;text-align:right;white-space:nowrap}
+.anim-foot{justify-content:flex-end}
+.anim-foot .btn{height:28px;font-size:10.5px;padding:0 10px}
+
 /* stage */
 .stage{position:relative;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;
   background:
@@ -407,6 +423,21 @@ button,input{font:inherit;color:inherit}
         <button class="btn" id="btn-own" title="Add this item to the wardrobe inventory">Own</button>
       </div>
       <div class="divider"></div>
+      <div class="panel" id="anim-panel">
+        <div class="lbl"><span style="flex:none;letter-spacing:.15em">ANIMATION</span><span class="pal" id="anim-status">rest pose</span></div>
+        <div class="anim-row">
+          <button class="btn primary" id="anim-play" title="Play or pause the selected clip">▶ Play</button>
+          <select id="anim-clip" aria-label="Animation clip"></select>
+        </div>
+        <div class="anim-row anim-timeline">
+          <input type="range" id="anim-time" min="0" max="1" step="0.001" value="0" aria-label="Animation time" disabled>
+          <span class="anim-clock" id="anim-clock">0.00 s</span>
+        </div>
+        <div class="anim-row anim-foot">
+          <button class="btn" id="anim-rest" title="Return to rest pose / ray-traced preview" disabled>Rest pose</button>
+        </div>
+      </div>
+      <div class="divider"></div>
       <div class="panel" id="render-panel">
         <div class="lbl"><span style="flex:none;letter-spacing:.15em">RENDERER</span><span class="pal" id="render-summary"></span></div>
         <div class="settings">
@@ -445,6 +476,7 @@ let verifySeen = 0, verifyBusy = false;
 let slotName = 'top', itemId = null, filter = '', previewTs = 0;
 let viewer = null, viewerReady = false, glbLoading = false, glbTs = 0, desiredGlbTs = null, autoRenderTried = false;
 let loadHideTimer = null, loadSamples = { samples: 0, max: 16 };
+let animLoaded = false, animLoading = false, animLastActive = false;
 const loadStatus = { preview: 'pending', model: 'pending', ray: 'pending' };
 window.__loadTrace = [];
 const $ = id => document.getElementById(id);
@@ -582,6 +614,76 @@ function handleViewerStage(ev, detail){
       setLoadStep('ray', 'skip', 'Raster fallback active', 'fallback');
     }
   }
+}
+function animLabels(){
+  return ((state && state.animations) || []).map(a => a.label || (a.clip || '').split('/').pop() || 'Clip');
+}
+function drawAnimOptions(){
+  const sel = $('anim-clip');
+  if (!sel) return;
+  const labels = animLabels();
+  const keep = sel.value;
+  sel.innerHTML = labels.map((l, i) => `<option value="${i}">${l}</option>`).join('');
+  if (keep && Number(keep) < labels.length) sel.value = keep;
+}
+function updateAnimUI(st){
+  st = st || { ready: false, active: false, playing: false, index: Number($('anim-clip').value) || 0, time: 0, duration: 0 };
+  if (!st.ready && !st.active && !animLoading) animLoaded = false;
+  const active = !!st.active;
+  const d = Number(st.duration) || 0;
+  const t = Number(st.time) || 0;
+  const labels = animLabels();
+  const label = labels[st.index] || ((st.clip || '').split('/').pop() || 'clip');
+  $('anim-time').max = String(d || 1);
+  if (active) $('anim-time').value = String(t);
+  $('anim-clock').textContent = active ? `${t.toFixed(2)} / ${d.toFixed(2)} s` : '0.00 s';
+  $('anim-play').disabled = animLoading;
+  $('anim-play').textContent = active && st.playing ? '❚❚ Pause' : '▶ Play';
+  $('anim-time').disabled = !(animLoaded && active);
+  $('anim-rest').disabled = !(animLoaded && active);
+  if (active) {
+    $('anim-status').textContent = `${label} · ${st.playing ? 'playing' : 'paused'}`;
+    $('stage-mode').textContent = `ANIMATION · ${label.toUpperCase()}`;
+    $('render-summary').textContent = `animation · ${label}`;
+  } else {
+    $('anim-status').textContent = animLoading ? 'preparing animation…' : 'rest pose';
+    if (animLastActive) drawSettings();
+  }
+  animLastActive = active;
+}
+async function ensureAnimationLoaded(){
+  if (animLoaded && viewer) return true;
+  if (!viewer || animLoading) return false;
+  animLoading = true;
+  updateAnimUI(viewer.animationState());
+  try {
+    await viewer.loadAnimation('/look-anim.glb');
+    animLoaded = true;
+    viewer.setAnimationIndex(Number($('anim-clip').value) || 0);
+    return true;
+  } catch (e) {
+    console.error('animation load failed', e);
+    $('anim-status').textContent = 'animation unavailable';
+    toast('Animation failed: ' + (e.message || e), true);
+    return false;
+  } finally {
+    animLoading = false;
+    updateAnimUI(viewer ? viewer.animationState() : null);
+  }
+}
+async function toggleAnimPlay(){
+  if (!viewer) return;
+  if (!animLoaded) {
+    const ok = await ensureAnimationLoaded();
+    if (!ok) return;
+    viewer.playAnimation();
+    updateAnimUI(viewer.animationState());
+    return;
+  }
+  const st = viewer.animationState();
+  if (st.active && st.playing) viewer.pauseAnimation();
+  else viewer.playAnimation();
+  updateAnimUI(viewer.animationState());
 }
 function currentSlot(){ return state.slots.find(s=>s.name===slotName) || state.slots[0]; }
 function currentItem(){
@@ -748,12 +850,12 @@ async function refresh(){
   $('crumb-name').textContent = state.character;
   $('crumb-model').textContent = state.model;
   $('footer-model').textContent = `rage-view · ${state.worn_kits || (state.worn||[]).length} kits · ${state.slots.length} slots`;
-  drawSlots(); drawItems(); drawInspector(); drawSettings(); updatePreview();
+  drawSlots(); drawItems(); drawInspector(); drawSettings(); drawAnimOptions(); updatePreview();
 }
 async function initViewer(){
   try {
-    const mod = await import('/viewer.js?v=20261216i');
-    viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; }, onStage: handleViewerStage });
+    const mod = await import('/viewer.js?v=20261216j');
+    viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; }, onStage: handleViewerStage, onAnimation: updateAnimUI });
     window.__viewer = viewer;
     const s0 = state.settings || {};
     viewer.setMode(s0.renderer || 'ray');
@@ -951,8 +1053,28 @@ function boot(){
     previewTs = state.preview_ts || 0;
     $('frame').classList.remove('loading');
     drawSlots(); drawItems(); drawInspector(); drawSettings();
+    drawAnimOptions(); updateAnimUI();
     for (const id of ['set-renderer','set-bounces','set-shadows','set-spp','set-fps','set-scale','set-upscaler']) $(id).onchange = pushSettings;
     $('set-look').onchange = pushPreviewMode;
+    $('anim-play').onclick = toggleAnimPlay;
+    $('anim-clip').onchange = ()=>{
+      if (!viewer || !animLoaded) { updateAnimUI(viewer ? viewer.animationState() : null); return; }
+      const st = viewer.animationState();
+      viewer.setAnimationIndex(Number($('anim-clip').value) || 0);
+      if (st.active && st.playing) viewer.playAnimation();
+      updateAnimUI(viewer.animationState());
+    };
+    $('anim-time').oninput = ()=>{
+      if (!viewer || !animLoaded) return;
+      viewer.setAnimationTime(Number($('anim-time').value) || 0);
+      updateAnimUI(viewer.animationState());
+    };
+    $('anim-rest').onclick = ()=>{
+      if (!viewer || !animLoaded) return;
+      viewer.leaveAnimation();
+      drawSettings();
+      updateAnimUI(viewer.animationState());
+    };
     initViewer();
     poll();
   } else refresh().then(()=>{ selectSlot(currentSlot()?.name || state.slots[0].name); initViewer(); poll(); });

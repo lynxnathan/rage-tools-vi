@@ -251,6 +251,10 @@ def main():
     ap.add_argument('--no-hair', dest='no_hair', action='store_true', help='skip strand hair (audit base look)')
     ap.add_argument('--story-default', dest='story_default', action='store_true',
                     help='render SixNG\'s default original-story look for the model instead of the save')
+    ap.add_argument('--anim-glb', dest='anim_glb', default='',
+                    help='also export a skinned animated GLB for the look with the clips in tools/anim_clips.json')
+    ap.add_argument('--anim-only', dest='anim_only', action='store_true',
+                    help='export only the animated GLB (with --anim-glb) and skip the static render')
     ap.add_argument('--saves', default=SAVES, help='save root (default the VIctory saves)')
     ap.add_argument('--web-glb', dest='web_glb', default='', help='also write a self-contained GLB for the web 3D viewer')
     a = ap.parse_args()
@@ -291,6 +295,7 @@ def main():
             pass
     drawables = []
     kit_tint = {}
+    kit_tint_spec = {}
     excluded_slots = {x.strip() for x in a.exclude_slots.split(',') if x.strip()}
     for k in ([] if a.story_default else kits):
         if item_slot.get(k) in excluded_slots:
@@ -309,6 +314,8 @@ def main():
                         t = v.get('tint') or {}
                         if t.get('palette_name') and t.get('rows'):
                             kit_tint[d] = (t['palette_name'], t['rows'])
+                        if t.get('palette') and t.get('rows'):
+                            kit_tint_spec[d] = t.get('spec') or f"{t['palette']}:{'.'.join(str(x) for x in t['rows'])}"
         elif not d:
             print(f'kit {k}: not in ped-parts')
     for k in ([] if a.story_default else kits):
@@ -318,6 +325,30 @@ def main():
     if a.story_default:
         hair_style = 'story_default'
     print(f'v{ver}: {len(kits)} kits -> {len(drawables)} drawables')
+    if a.anim_glb:
+        anim_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK]
+        if a.story_default:
+            anim_cmd += ['--look', '0']
+        else:
+            anim_cmd += ['--parts', ','.join(drawables)]
+            tint_args = [f'{d}={kit_tint_spec[d]}' for d in drawables if d in kit_tint_spec]
+            if tint_args:
+                anim_cmd += ['--tint', ','.join(tint_args)]
+            if body_shape:
+                anim_cmd += ['--body-shape', body_shape, '--rig', 'helpers']
+        clips = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anim_clips.json')))
+        for c in clips:
+            anim_cmd += ['--clip', c['clip']]
+        anim_cmd += ['--tex', 'png', '--quiet', '-o', a.anim_glb]
+        anim_dir = os.path.dirname(os.path.abspath(a.anim_glb))
+        if anim_dir:
+            os.makedirs(anim_dir, exist_ok=True)
+        r = subprocess.run(anim_cmd, capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit('sixng animated outfit failed: ' + (r.stderr or r.stdout)[-500:])
+        print(f'animated glb: {a.anim_glb} ({len(clips)} clips)')
+        if a.anim_only:
+            return
     if a.work_dir:
         work = a.work_dir
         os.makedirs(work, exist_ok=True)

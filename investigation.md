@@ -15613,3 +15613,38 @@ Control visibility pass: custom `::-webkit-slider-runnable-track` / `::-moz-rang
 changed state, full-width tinted **Reset dials**, `.btn` border/text/hover/focus contrast, and
 select/number field borders; default screenshot updated `handoff/ui/workbench-rt.png`.
 Tests: mod tools 74 checks; `workbench_rt_test.py` all checks true incl. `loading_ui_three_stages`.
+
+
+### Animation playback in the workbench (2026-12-16)
+
+Clips live in `anim.rpf`; `tools/anim_clips.json` picks five Lucia clips:
+`mega_female_character@lucia@normal@standing@idle/idle` (16.33 s),
+`…pa@walk@neutral/move` (5.43 s), `…pa@run@neutral/move` (2.47 s),
+`…pa@sprint@neutral/move` (2.43 s), `…ready@standing@idle/idle` (8.67 s).
+`save_view.py --anim-glb <path> [--anim-only]` calls
+`sixng outfit … --clip <dict>/<clip>` (5 clips) for `--look 0` (story default) or `--parts` +
+`--tint <drawable>=<palette>:<rows>` (per-drawable spec from `ped-parts` variants, e.g. shorts
+`fcef23e3:0.0.0`, brabalcony `05317603:19.19.19`) + `--body-shape/--rig helpers` (save look).
+Export: 28 MB GLB, 41 external PNGs under `textures/ttpf/` (SixNG writes them beside the GLB;
+initially 404 because the server did not serve `/textures/…`). `workbench.py` now builds lazily to
+`/tmp/workbench-anim/anim.glb` keyed by `(preview_mode, preview_ts)`, writes `key.json`, serves
+`/look-anim.glb` and `/textures/…`, and includes clip labels in `/api/state`. Build times ~13 s on
+the first click (story) / ~15 s (save) then cached.
+
+Three.js integration (`tools/viewer.js`): load GLB via `GLTFLoader`, prepare materials like the
+static look, add under a separate model group, build `AnimationMixer` with 5 actions; clone the
+static GLB's `hair` material mesh and `headBone.attach()` it (`SKEL_Head`) so our swatch-gradient
+strand hair follows the animated head. Animation plays on the raster canvas (continuous rAF branch
+`renderer.render` with `mixer.update(dt)`, continuous `onAnimation` callback); Rest pose hides the
+animated group, restores the static model, and returns to the ray-traced viewport. Timeline scrub
+sets `animAction.time`, `mixer.update(0)`, paused; clip switch stops all actions and starts the new
+clip preserving play/pause. `Export PNG` uses the raster canvas while animating.
+
+UI (`tools/workbench.html`): ANIMATION panel with Play/Pause (`#anim-play`), clip select
+(`#anim-clip`), timeline (`#anim-time`) + `time / duration` (`#anim-clock`), Rest pose
+(`#anim-rest`), status (`Idle · playing` / `rest pose`), stage tag `ANIMATION · IDLE`, render
+summary `animation · Idle`. Test: `tools/workbench_anim_test.py 8770` — all checks true for story
+and save look (Idle time advances 0.5→1.4 s, Walk switch, pause freezes, scrub 1.5 s, Rest pose,
+no console errors; load ~5 s cached). Headless Chromium screenshots show a SwiftShader compositor
+gray band artifact when a WebGL canvas animates; canvas export and Firefox (xvfb) screenshots are
+clean (`handoff/ui/workbench-animation.png`). Tests/test_mod_tools adds animation guards.

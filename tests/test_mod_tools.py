@@ -208,6 +208,19 @@ def main():
     check("workbench sliders/buttons are high-contrast controls",
           '::-webkit-slider-thumb' in wb_html and '::-moz-range-thumb' in wb_html
           and 'width:100%;height:32px' in wb_html and 'border-color:#55627a' in wb_html)
+    clips = json.load(open(ROOT / 'tools/anim_clips.json'))
+    check("animation clips: Idle, Walk, Run, Sprint, Ready idle",
+          [c['label'] for c in clips] == ['Idle', 'Walk', 'Run', 'Sprint', 'Ready idle']
+          and all(c['clip'].startswith('mega_female_character@lucia@') for c in clips))
+    viewer_src = (ROOT / 'tools/viewer.js').read_text()
+    check("workbench animation wiring (lazy skinned GLB + clips + hair attach)",
+          'loadAnimation' in viewer_src and 'AnimationMixer' in viewer_src and 'SKEL_Head' in viewer_src
+          and '/look-anim.glb' in wb_src and "'animations'" in wb_src
+          and all(k in wb_html for k in ['id="anim-play"', 'id="anim-clip"', 'id="anim-time"', 'id="anim-rest"'])
+          and 'onAnimation: updateAnimUI' in wb_html)
+    sav_src = (ROOT / 'tools/save_view.py').read_text()
+    check("save_view exports skinned animated GLB for story and save look",
+          '--anim-glb' in sav_src and '--anim-only' in sav_src and '--clip' in sav_src and '--tint' in sav_src)
     check("variable path hops wired 0..16",
           'Math.min(16' in (ROOT / 'tools/viewer.js').read_text()
           and 'min="0" max="16"' in (ROOT / 'tools/workbench.html').read_text()

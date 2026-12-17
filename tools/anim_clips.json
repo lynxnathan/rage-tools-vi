@@ -1,0 +1,7 @@
+[
+  {"label": "Idle", "clip": "mega_female_character@lucia@normal@standing@idle/idle"},
+  {"label": "Walk", "clip": "mega_female_character@lucia@normal@standing@pa@walk@neutral/move"},
+  {"label": "Run", "clip": "mega_female_character@lucia@normal@standing@pa@run@neutral/move"},
+  {"label": "Sprint", "clip": "mega_female_character@lucia@normal@standing@pa@sprint@neutral/move"},
+  {"label": "Ready idle", "clip": "mega_female_character@lucia@ready@standing@idle/idle"}
+]
