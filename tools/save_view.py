@@ -83,6 +83,34 @@ def body_shape_arg(kits):
             picked[ctrl] = value
     return ','.join(f'{k}={v:g}' for k, v in picked.items())
 
+# Linear RGB skin tones from the game's ped_decorations skin_tones table, keyed by the complexion
+# kit in the character's look records (`ped-variations` tag 0d6de047).  The exporter writes raw
+# skin textures without the game's complexion tone; multiplying skin diffuse by the tone restores
+# the character's warm/healthy skin instead of the pale default (Mandy c9575610, Jason/Bailey
+# 93a4f0ef, Vicki efa5445e, Valentina 35076946, Lucia own 6f55c0b9 / b061ee76).
+COMPLEXION_TONES = {
+    '14e0819e': (0.786317, 0.498730, 0.339061),   # c9575610 Mandy / Shirley / Kat
+    '55a08b23': (0.794482, 0.508963, 0.351623),   # 93a4f0ef Jason / Bailey
+    '3f39c350': (0.499009, 0.288770, 0.187584),   # efa5445e Vicki
+    '69967828': (0.732871, 0.437807, 0.274869),   # 35076946 Valentina
+    '10db4714': (0.590000, 0.350000, 0.230000),   # 6f55c0b9 Lucia own
+    '6e06857a': (0.620000, 0.380000, 0.250000),   # b061ee76 Lucia alt
+}
+SKIN_TONE_GAIN = 1.35
+
+def skin_factor_for_kits(kits):
+    for k in kits:
+        if k in COMPLEXION_TONES:
+            return [c * SKIN_TONE_GAIN for c in COMPLEXION_TONES[k]]
+    return None
+
+def is_skin_material(mtl):
+    base = mtl.split('_shader')[0]
+    if 'eyes' in base or 'teeth' in base:
+        return False
+    return (base.startswith(('head_fr1_', 'head_mr1_', 'hand_fr1_', 'hand_mr1_', 'feet_fr1_', 'feet_mr1_'))
+            or '_head_fr1_' in base or '_head_mr1_' in base)
+
 HAIR_COLOURS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hair_colours.json')
 _HAIR_COLOURS = None
 
@@ -267,9 +295,79 @@ def gradient_raw(stops, out, height=64, width=4):
         f.write(bytes(rows))
     return out
 
-def png_to_raw(path, out):
+
+def apply_skin_tone_png(path, factor):
+    """Multiply an exported PNG's skin albedo by the look's complexion tone (linear RGB)."""
+    import os
+    from PIL import Image
+    st = os.stat(path)
+    key = os.path.abspath(path)
+    marker = os.path.join(os.path.dirname(key), '.skin_tone.json')
+    try:
+        done = json.load(open(marker))
+    except Exception:
+        done = {}
+    prev = done.get(key) or {}
+    if prev.get('mtime_ns') == st.st_mtime_ns and prev.get('size') == st.st_size and prev.get('factor') == list(factor):
+        return
+    im = Image.open(path).convert('RGBA')
+    r, g, b, a = im.split()
+    chans = []
+    for band, f in zip((r, g, b), factor):
+        lut = [max(0, min(255, round((((v / 255.0) ** 2.2) * f) ** (1.0 / 2.2) * 255))) for v in range(256)]
+        chans.append(band.point(lut))
+    im = Image.merge('RGBA', (chans[0], chans[1], chans[2], a))
+    im.save(path)
+    st2 = os.stat(key)
+    done[key] = {'mtime_ns': st2.st_mtime_ns, 'size': st2.st_size, 'factor': list(factor)}
+    try:
+        open(marker, 'w').write(json.dumps(done, separators=(',', ':')))
+    except Exception:
+        pass
+
+def tone_anim_skin_textures(anim_glb, factor):
+    """Apply the look's skin tone to the external PNGs of skin materials in an animated GLB."""
+    import struct
+    try:
+        b = open(anim_glb, 'rb').read()
+        if b[:4] != b'glTF':
+            return 0
+        jlen, jtype = struct.unpack_from('<II', b, 12)
+        j = json.loads(b[20:20 + jlen])
+        base = os.path.dirname(os.path.abspath(anim_glb))
+        uris = set()
+        for m in j.get('materials', []):
+            if not is_skin_material(m.get('name', '')):
+                continue
+            pbr = m.get('pbrMetallicRoughness') or {}
+            bt = pbr.get('baseColorTexture')
+            if not bt:
+                continue
+            tex = j.get('textures', [])[bt.get('index', 0)]
+            src = tex.get('source')
+            if src is None:
+                continue
+            uri = j.get('images', [])[src].get('uri', '')
+            if uri and not uri.startswith(('data:', 'http:', '/')):
+                uris.add(os.path.join(base, uri))
+        for path in sorted(uris):
+            if os.path.exists(path):
+                apply_skin_tone_png(path, factor)
+        return len(uris)
+    except Exception as e:
+        print('skin tone animation textures failed:', e)
+        return 0
+
+def png_to_raw(path, out, factor=None):
     import struct
     im = Image.open(path).convert('RGBA')
+    if factor:
+        r, g, b, a = im.split()
+        chans = []
+        for band, f in zip((r, g, b), factor):
+            lut = [max(0, min(255, round((((v / 255.0) ** 2.2) * f) ** (1.0 / 2.2) * 255))) for v in range(256)]
+            chans.append(band.point(lut))
+        im = Image.merge('RGBA', (chans[0], chans[1], chans[2], a))
     with open(out, 'wb') as f:
         f.write(struct.pack('<II', im.width, im.height))
         f.write(im.tobytes())
@@ -342,6 +440,15 @@ def main():
                     hair_style_by_kit[it['id']] = it['drawable']
         except Exception:
             pass
+    skin_factor = skin_factor_for_kits(kits)
+    if skin_factor is None and a.story_default:
+        # Story-default path has no save kits: use the model's default complexion tone.
+        if a.model in ('cs_mandy', 'cs_shirley_baker'):
+            skin_factor = [c * SKIN_TONE_GAIN for c in COMPLEXION_TONES['14e0819e']]
+        elif a.model == 'player_story000_01':
+            skin_factor = [c * SKIN_TONE_GAIN for c in COMPLEXION_TONES['55a08b23']]
+        elif a.model == 'player_story000_00':
+            skin_factor = [c * SKIN_TONE_GAIN for c in COMPLEXION_TONES['10db4714']]
     drawables = []
     kit_tint = {}
     kit_tint_spec = {}
@@ -378,6 +485,8 @@ def main():
     if a.story_default:
         hair_style = 'story_default'
     print(f'v{ver}: {len(kits)} kits -> {len(drawables)} drawables')
+    if skin_factor:
+        print('skin tone:', ','.join(f'{c:.3f}' for c in skin_factor))
     if a.anim_glb:
         anim_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK, '--no-hair-under']
         if a.story_default:
@@ -400,6 +509,10 @@ def main():
         if r.returncode != 0:
             sys.exit('sixng animated outfit failed: ' + (r.stderr or r.stdout)[-500:])
         print(f'animated glb: {a.anim_glb} ({len(clips)} clips)')
+        if skin_factor:
+            n_toned = tone_anim_skin_textures(a.anim_glb, skin_factor)
+            if n_toned:
+                print(f'animation skin tone: {n_toned} texture(s)')
         if a.anim_only:
             return
     if a.work_dir:
@@ -468,7 +581,8 @@ def main():
         if kd:
             png = os.path.join(os.path.dirname(obj_path), kd) if not os.path.isabs(kd) else kd
             if os.path.exists(png):
-                albedo = png_to_raw(png, os.path.join(work, f'part{i}-albedo.raw'))
+                factor = skin_factor if is_skin_material(mtl) else None
+                albedo = png_to_raw(png, os.path.join(work, f'part{i}-albedo.raw'), factor)
                 if is_mask and drawable_here in kit_tint:
                     palette, rws = kit_tint[drawable_here]
                     rows = f'{rws[0]},{rws[1]},{rws[2]}'

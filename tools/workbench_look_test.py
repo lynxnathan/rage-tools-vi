@@ -124,8 +124,8 @@ def main():
                 return snap()
             s0 = snap()
             check('character accordions with clickable outfit rows; no range slider',
-                  [x['id'] for x in s0['sections']] == ['lucia', 'mandy', 'jason']
-                  and [x['rows'] for x in s0['sections']] == [272, 9, 232]
+                  [x['id'] for x in s0['sections']] == ['lucia', 'mandy', 'jason', 'shirley']
+                  and [x['rows'] for x in s0['sections']] == [272, 9, 232, 10]
                   and not s0['hasRange'] and all(x['open'] == x['active'] for x in s0['sections']),
                   str(s0['sections']))
             check('first visit shows the orbit hint and idle hides the loading indicator',
@@ -234,6 +234,19 @@ def main():
                   and stjs['character_id'] == 'jason' and stjs['anim_available']
                   and stjs['quick_look']['outfit'] == 0,
                   str((sj['animOptions'], stjs['quick_look'])))
+            # Shirley: 10 outfits, generated base look, female clips, default swimsuit plunge
+            page.click('.ql-sec-head[data-char="shirley"]')
+            ssh = wait_for(lambda s: s['crumb'] == 'Shirley' and s['model'] == 'cs_shirley_baker', 8)
+            stsh = wait_status(lambda d: d['character_id'] == 'shirley' and d['quick_look']['outfit'] == 0, 20)
+            check('Shirley switches model, uses her 10 outfits and plays female clips',
+                  ssh['crumb'] == 'Shirley' and ssh['model'] == 'cs_shirley_baker'
+                  and any(x['id'] == 'shirley' and x['open'] and x['rows'] == 10 for x in ssh['sections'])
+                  and 'swimsuit plunge' in ssh['activeLabel'].lower()
+                  and ssh['animOptions'] == ['Idle', 'Walk', 'Run', 'Sprint', 'Ready idle']
+                  and not ssh['animDisabled']
+                  and stsh['character_id'] == 'shirley' and stsh['anim_available']
+                  and stsh['quick_look']['outfit'] == 0 and stsh['quick_look']['outfit_id'] == '84d56da4',
+                  str((ssh['crumb'], ssh['model'], ssh['activeLabel'], stsh['quick_look'])))
             check('no console errors', not errors, str(errors[:5]))
             # Third open: the orbit hint has retired after the first couple of visits
             page.evaluate("localStorage.setItem('rage-workbench-visits', '2')")

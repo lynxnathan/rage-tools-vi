@@ -5,7 +5,8 @@
     python3 tools/quick_look.py --list
 
 Characters: Lucia (player_story000_00, 272 outfits), Mandy (cs_mandy, 9 outfits; default is
-her bikini, outfit 1) and Jason (player_story000_01, 232 outfits).  The outfit's kit ids come
+her bikini, outfit 1), Jason (player_story000_01, 232 outfits) and Shirley (cs_shirley_baker,
+10 outfits; default swimsuit plunge).  The outfit's kit ids come
 from SixNG `ped-look` (`tools/look_outfits.json`, built by `build_look_outfits.py`; SixNG credited in CREDITS.md); the base
 look is Lucia's/Jason's own look or save-garage's confirmed Mandy look.  Clothes are written
 through charlooks.apply using an outfit-only custom preset, so the look records and body
@@ -124,7 +125,7 @@ def newest_save(saves):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--character', default='lucia', choices=('lucia', 'mandy', 'jason'))
+    ap.add_argument('--character', default='lucia', choices=tuple(load_looks().keys()))
     ap.add_argument('--outfit', default=None, help='outfit index or id from tools/look_outfits.json')
     ap.add_argument('--list', action='store_true', help='list characters/outfits')
     ap.add_argument('--saves', default=DEFAULT_SAVES)

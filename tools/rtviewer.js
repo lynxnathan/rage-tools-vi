@@ -296,7 +296,7 @@ void main() {
         int tri;
         if (!traceScene(ro, rd, t, u, v, tri)) {
           if (depth == 0) rad = background();
-          else rad += tp * vec3(0.42, 0.48, 0.60);
+          else rad += tp * uAmbient * 1.15;
           break;
         }
         vec3 pos = ro + rd * t;
@@ -343,7 +343,8 @@ void main() {
           vec3 H = normalize(sunDir - rd);
           float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.05;
           rad += tp * (albedo * sunCol * ndl * vis + sunCol * spec * vis);
-          if (depth == 0) rad += tp * albedo * ambCol * (0.55 + 0.45 * N.y);
+          if (depth == 0) rad += tp * albedo * ambCol * (0.82 + 0.18 * N.y);
+          else rad += tp * albedo * ambCol * 0.35;
         }
         if (depth >= uMaxBounces) break;
         vec3 up = abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -597,7 +598,7 @@ export function createRayTracer(canvas, opts = {}) {
   const sceneLight = {
     sunDir: [0.38, 0.86, -0.34],
     sunColor: [1.45, 1.34, 1.16],
-    ambient: [0.085, 0.092, 0.11],
+    ambient: [0.26, 0.28, 0.32],
     background: [0.0065, 0.0077, 0.0095],
   };
 

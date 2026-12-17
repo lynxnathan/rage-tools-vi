@@ -35,7 +35,8 @@ impl Image {
             return [1.0, 1.0, 1.0];
         }
         let u = u - u.floor();
-        let v = v - v.floor();
+        // SixNG writes OBJ UVs bottom-left (v up); PNG/raw pixels are stored top-left first.
+        let v = 1.0 - (v - v.floor());
         let x = ((u * self.width as f32) as u32).min(self.width - 1);
         let y = ((v * self.height as f32) as u32).min(self.height - 1);
         let at = ((y * self.width + x) * 4) as usize;
@@ -411,5 +412,23 @@ fn normalize(v: [f32; 3]) -> [f32; 3] {
 impl Default for Projected {
     fn default() -> Self {
         Projected { x: 0.0, y: 0.0, depth: 0.0, inverse_depth: 0.0, corner: Corner::default() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_reads_obj_bottom_left_uvs_from_top_down_rows() {
+        // Two rows: top red, bottom blue. OBJ/glTF UVs are bottom-left: v=0 is the bottom
+        // row, v=0.99 the top row.
+        let img = Image {
+            width: 1,
+            height: 2,
+            rgba: vec![255, 0, 0, 255, 0, 0, 255, 255],
+        };
+        assert_eq!(img.sample(0.5, 0.0), [0.0, 0.0, 1.0]);
+        assert_eq!(img.sample(0.5, 0.99), [1.0, 0.0, 0.0]);
     }
 }

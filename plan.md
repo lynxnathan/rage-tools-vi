@@ -794,3 +794,29 @@ Owner: accessories/outfits now match, but animation play was not the same as the
 - [x] **Hair material identity:** `viewer.js` `hairMaterial()` copies `m.name` (`hair`) onto the `MeshPhysicalMaterial`; `findStaticHair()` finds the static strand hair again and `attachStaticHair()` re-parents it to the animated `SKEL_Head`. `animationState()` exposes `hair`, `staticVisible`, `animVisible` for verification.
 - [x] **Animation cache revalidation:** `build_animation()` waits out renders, snapshots context/mode/preview_ts, builds, then compares against the current key and rebuilds (up to 4 passes) if the outfit/context changed during the build.
 - [x] Gate: controlled save-look 8771 compare (Mandy hoodie outfit 5) static vs animation screenshots `/tmp/dbg-static.png` / `/tmp/dbg-anim.png`: same blue hoodie + white shorts + hair, static hidden (`staticVisible:false`), anim visible, `hair:true`, single figure (no ghost/duplicate), console clean, animation time advancing. `tools/workbench_anim_test.py` adds `same_character_hair_attached` and passes all 10 checks; `tests/test_mod_tools.py` 100 checks PASS.
+
+## Now (2026-12-17) — complexion + texture-V face fix; RT cloth fill; Shirley preset
+
+Owner: the character's face still reads worn/tired, clothes still glitch in the RT viewport, and add a
+**Shirley** preset beside Lucia/Mandy/Jason.
+
+- [x] **Face:** Rust rasterizer read SixNG's bottom-left OBJ V as top-down (brows/eye-shadow sampled
+      the neck; browless/tired look) → flip V in `apps/rage-view/src/render.rs` with unit test; apply
+      the game's complexion tone (`ped_decorations.json` skin_tones for look tag `0d6de047`) to
+      head/hand/feet albedos in linear space (and to animated GLB external skin PNGs, idempotent via
+      marker; bump animation cache rev). Gate: Rust tests; preview face brows/eye-shadow + warm skin
+      (`handoff/ui/workbench-face-ray.png`); static/animated skin tone matches. Falsifier: missing
+      brows/eye shadow, pale/untinted head, or animation keeping default pale skin.
+- [x] **Clothes glitch:** RT shorts looked see-through/skin-toned only with shadows+bounce; root
+      cause = 0.085 ambient placeholder, so shadowed white denim was lit almost entirely by the
+      one-bounce skin return. Replace with hemisphere fill ambient [0.26,0.28,0.32], ambient on
+      primary/secondary hits and environment misses. Gate: `/tmp/wb-zoomin3.png` →
+      `handoff/ui/workbench-clothes-rt.png` shows clean opaque white shorts; shadows off / bounces 0
+      controls isolate the bounce; `workbench_rt_test.py` 14 checks PASS. Falsifier: skin-toned
+      patches persist on shadowed shorts or RT unlit/flat/overexposed.
+- [x] **Shirley preset:** `cs_shirley_baker` ped-look 10 outfits, default 0 `swimsuit plunge`
+      (`84d56da4`), base generated look `shirley_baker`; parts map
+      `handoff/tint/ped-parts-cs_shirley_baker.json`; regenerate `tools/look_outfits.json`; wire into
+      workbench animation maps (female clips) and quick_look choices; Playwright accordion test
+      checks 10 rows/default/apply; Shirley animation GLB built (24.96 MB, 23 meshes, 5 clips, 3
+      skin textures toned). Falsifier: Shirley missing, wrong default, or animation/apply errors.

@@ -22,7 +22,8 @@ python3 tools/body_dial.py --set "Weight: back=0.5" --dry
 python3 tools/body_dial.py --reset                      # remove every body-shape slider kit
 python3 tools/modtool.py look mandy                      # save-garage character look (see limits below)
 python3 tools/quick_look.py --character mandy             # canonical game outfit (default Mandy = her bikini, outfit 1)
-python3 tools/quick_look.py --character lucia --outfit 10 # any of Lucia's 272 / Mandy's 9 / Jason's 232 game outfits
+python3 tools/quick_look.py --character lucia --outfit 10 # any of Lucia's 272 / Mandy's 9 / Jason's 232 / Shirley's 10 outfits
+python3 tools/quick_look.py --character shirley          # cs_shirley_baker, default swimsuit plunge (outfit 0)
 python3 tools/build_look_outfits.py                      # rebuild tools/look_outfits.json from SixNG ped-look
 python3 tools/look_view.py --model cs_mandy --parts /tmp/mandy-parts/cs_mandy/parts.json  # preview the current outfit in apps/rage-view
 python3 tools/save_view.py --out /tmp/save-look.png [--window]   # the save's outfit + look records, textured, composed
@@ -77,9 +78,10 @@ auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{
 `POST /api/render`, `POST /api/colour-reset` (removes overlay + preview palettes, re-renders), `POST /api/verify` (runs the title via `run_dump.py` and reports `In game: count=… · N kits · active P/A` (missing active kit ids named)); `GET /api/state`, `/api/status`, `/preview.png`.
 
 **Quick Look accordion (character + outfit list).** The top of the left rail replaces combination
-browsing with clickable accordion sections — **Lucia (272 outfits)**, **Mandy (9)** and **Jason (232)**
-— backed by SixNG `ped-look` (`tools/look_outfits.json`, built by `tools/build_look_outfits.py`; parts
-maps for `player_story000_00`, `cs_mandy` and `player_story000_01` under `handoff/tint/`). Clicking a
+browsing with clickable accordion sections — **Lucia (272 outfits)**, **Mandy (9)**, **Jason (232)**
+and **Shirley (10)** — backed by SixNG `ped-look` (`tools/look_outfits.json`, built by
+`tools/build_look_outfits.py`; parts maps for `player_story000_00`, `cs_mandy`,
+`player_story000_01` and `cs_shirley_baker` under `handoff/tint/`). Clicking a
 character header opens its outfit list and selects that character's remembered/default outfit;
 Mandy defaults to outfit 1 **`undies gstring, bra bikini`** (`181b1544`, kits `662d9bf7` bra bikini +
 `191c995c` g-string + `9690a6d0` flip-flops/necklace/nails), so one click on **Mandy** lands on her
@@ -88,7 +90,8 @@ bikini. Each outfit is a clickable row (number + label, active ✓); lists over 
 collapses/reopens it. Selecting a row updates the Quick Look UI and stage immediately (optimistic,
 measured 0.58 s incl. Playwright round-trip) and queues `POST /api/quick-look {character,outfit}` →
 `tools/quick_look.py`: save-garage `charlooks.apply` writes the character base (`own` look for
-Lucia/Jason, confirmed `mandy` look for Mandy) to the look records, then an outfit-only custom preset
+Lucia/Jason, confirmed `mandy` look for Mandy, generated `shirley_baker` look for Shirley) to the
+look records, then an outfit-only custom preset
 writes the outfit's kits to the worn record (pointers/cache where known). After the apply,
 `clean_look_records()` purges stale kits from every look record that have no face/hair/body group
 (old clothes, body hair, accessory leftovers — the reason outfits used to render over a grey bra,
@@ -98,13 +101,16 @@ queue sends at most one request in flight and coalesces rapid clicks to the late
 refreshes debounce (280 ms) and are guard-checked against the selection sequence, so clicks never
 block on the ~2.6 s `/api/state` or on rendering; `render:false` is accepted for tests. The workbench
 context switches `who` (`lucia`/`jason`), render model (`player_story000_00` / `cs_mandy` /
-`player_story000_01`) and ped-parts catalogue with the character. Animation playback works on every
+`player_story000_01` / `cs_shirley_baker`) and ped-parts catalogue with the character. Shirley's
+default swimsuit plunge (`84d56da4`) includes the playable ped's hat, jewellery and swimsuit. Animation playback works on every
 character (`tools/workbench_anim_test.py`, plus Mandy 27.7 s first build / Jason 20.2 s first build
-verified with time advancing, `Mandy` uses the female clips, `Jason` uses `mega_male_character@jason@`
-clips in `tools/anim_clips_jason.json`), cached per character under `/tmp/workbench-anim/`.
+verified with time advancing, `Mandy` and `Shirley` use the female clips, `Jason` uses
+`mega_male_character@jason@` clips in `tools/anim_clips_jason.json`), cached per character under
+`/tmp/workbench-anim/`; the generated Shirley GLB is 24.96 MB with 23 meshes, 47 images and 5 clips.
 `tools/workbench_look_test.py [port]` checks the accordion (no range slider), clickable rows,
 Mandy's bikini default, filter on Lucia's 272, instant optimistic selection, coalesced rapid clicks,
-Jason model/male clips, console cleanliness and restores the save. Screenshot:
+Jason model/male clips, Shirley model/10-outfit list/swimsuit default/female clips, console
+cleanliness and restores the save. Screenshot:
 `handoff/ui/workbench-quicklook.png`.
 
 **Persistent loading status + first-visit hint.** A compact status pill sits bottom-right over the
@@ -218,6 +224,25 @@ GLB UVs are converted to glTF's V convention by `webglb` (`v' = 1 - v`) so RT, t
 fallback and the Rust preview all sample textures upright; the RT shader flips V back only for the
 top-down hair swatch gradient. The earlier flipped sampling showed as dark contour lines on the
 face, a brown neck band, missing eyebrows and chest/denim atlas patches.
+
+The Rust rasterizer (`apps/rage-view/src/render.rs`) was still reading SixNG's bottom-left UVs as
+top-down rows, so its head render sampled Mandy's brows/eye-shadow from the neck and looked worn and
+browless; `Image::sample` now flips the V row (unit test `sample_reads_obj_bottom_left_uvs_from_top_down_rows`).
+Skin textures from SixNG carry the raw ped diffuse without the game's complexion tone: `save_view.py`
+reads the skin-tone tag (`ped-variations` `0d6de047` → `ped_decorations.json` `skin_tones`) for the
+active look's complexion kit (`14e0819e` Mandy/Shirley → `c9575610`, `55a08b23` Jason/Bailey,
+`10db4714`/`6e06857a` Lucia, Vicki/Valentina) and multiplies head/hand/feet albedos in linear space by
+`COMPLEXION_TONES × 1.35` (Mandy/Shirley factor `1.062, 0.673, 0.458`); eyes/teeth are excluded. The
+same LUT is applied to the external PNGs of skin materials in animated GLBs
+(`tone_anim_skin_textures`, idempotent via a `.skin_tone.json` marker) and `ANIM_REV = 2` invalidates
+the old cache. Face close-up: `handoff/ui/workbench-face-ray.png` (brows/eye shadow restored, warm skin).
+
+Ambient fill is now a hemisphere-style fill (`sceneLight.ambient = [0.26, 0.28, 0.32]`, applied on
+primary and secondary hits; secondary environment misses use `uAmbient * 1.15`) rather than the old
+0.085 placeholder. That stops white denim shadowed by the body from being lit almost solely by the
+one-bounce skin return (which read as transparent/skin-toned shorts in the RT viewport); compare
+`handoff/ui/workbench-clothes-rt.png` — the white shorts stay opaque and neutral, with only soft
+shadow. The full sky/ground environment is still the next ambiance step.
 
 Ray-traced **sampling** follows the established literature (credited in `CREDITS.md`): texture
 sampling uses analytic primary-ray UV differentials (**Igehy 1999**) and a propagated ray-cone
@@ -344,10 +369,16 @@ context/mode/preview timestamp after waiting for a render and after building, so
 Look outfits during a build never serves an old outfit; when playing, the animated view is the
 raster renderer while the static character window remains the ray-traced view. Verified on the story default and
 saved outfit; Mandy and Jason playback verified separately (Mandy: Idle plays, time 0.02→0.27 s,
-`ANIMATION · IDLE`; Jason: Idle plays, time 0.02→0.36 s, `ANIMATION · IDLE`, male clips); screenshot:
+`ANIMATION · IDLE`; Jason: Idle plays, time 0.02→0.36 s, `ANIMATION · IDLE`, male clips); Shirley
+playback verified (`anim-shirley.glb` 24.96 MB, 23 meshes, 5 clips, 3 skin textures toned, time
+advancing, hair attached; `handoff/ui/workbench-shirley-anim.png`); screenshot:
 `handoff/ui/workbench-animation.png`.
 
 ![Animation playback](assets/ui/workbench-animation.png)
+
+![Shirley canonical swimsuit look](assets/ui/shirley-look.png)
+
+![Ray-traced cloth after ambient fill](assets/ui/workbench-clothes-rt.png)
 
 ## Viewer window keys
 

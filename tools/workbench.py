@@ -22,6 +22,7 @@ PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
 LOOK_GLB = '/tmp/workbench-look.glb'
 ANIM_DIR = '/tmp/workbench-anim'
+ANIM_REV = 2  # bump when save_view's animation texture export changes
 ANIM_GLB = os.path.join(ANIM_DIR, 'anim.glb')
 ANIM_KEY = os.path.join(ANIM_DIR, 'key.json')
 def anim_paths(character):
@@ -31,10 +32,12 @@ def anim_paths(character):
             os.path.join(ANIM_DIR, f'key-{character}.json'))
 ANIM_CLIPS = json.load(open(os.path.join(TOOLS, 'anim_clips.json')))
 ANIM_CLIPS_JASON = json.load(open(os.path.join(TOOLS, 'anim_clips_jason.json')))
-ANIM_CLIPS_BY_CHAR = {'lucia': ANIM_CLIPS, 'mandy': ANIM_CLIPS, 'jason': ANIM_CLIPS_JASON}
+ANIM_CLIPS_BY_CHAR = {'lucia': ANIM_CLIPS, 'mandy': ANIM_CLIPS, 'jason': ANIM_CLIPS_JASON,
+                      'shirley': ANIM_CLIPS}
 ANIM_CLIPS_PATH_BY_CHAR = {'lucia': os.path.join(TOOLS, 'anim_clips.json'),
                            'mandy': os.path.join(TOOLS, 'anim_clips.json'),
-                           'jason': os.path.join(TOOLS, 'anim_clips_jason.json')}
+                           'jason': os.path.join(TOOLS, 'anim_clips_jason.json'),
+                           'shirley': os.path.join(TOOLS, 'anim_clips.json')}
 anim_lock = threading.Lock()
 VENDOR_DIR = os.path.join(ROOT, 'tools/vendor')
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
@@ -421,7 +424,7 @@ def build_animation():
     def current_key():
         c = context()
         return c, {'mode': preview_mode, 'character': c['character'],
-                   'preview_ts': render_state.get('preview_ts')}
+                   'preview_ts': render_state.get('preview_ts'), 'rev': ANIM_REV}
     glb_path = None
     for _ in range(4):
         t0 = time.time()

@@ -15689,3 +15689,47 @@ Fix: `tools/quick_look.py` adds `clean_look_records(jsav, who, base_id)` using s
 Owner: animation play was not the same as the character window. Two concrete bugs found:
 1. **Hair disappeared during animation.** Our raster hair pass converted the static hair material to a `MeshPhysicalMaterial` but left its `name` empty; `findStaticHair()` looks for a mesh with material name `hair`, so it returned null and `attachStaticHair()` never re-parented the strand hair to `SKEL_Head` -> the animated character was bald. `hairMaterial()` now copies `m.name`; `animationState()` reports `hair: true`, `staticVisible: false`, `animVisible: true`; controlled Mandy hoodie comparison (`/tmp/dbg-static.png` vs `/tmp/dbg-anim.png`) shows the same blue hoodie/white shorts/hair and single figure with no ghost, console clean.
 2. **Animation cache could serve a stale outfit.** `build_animation()` captured context/key before waiting for an in-flight render and did not re-check after the export, so a Quick Look selection during the wait/build could produce an animation GLB for the previous outfit while the static window showed the new one. It now waits for renders, snapshots `(mode, character, preview_ts)`, builds if stale, and compares the current key after the build (rebuilding up to 4 passes when the look changed). Note: animation still renders on the Three.js raster canvas (the ray-traced character window stays the static preview); with the hair material restored and the cache revalidated, the animated model is the same character/outfit/hair as the window.
+
+### Face texture V + complexion tone; RT cloth fill; Shirley preset (2026-12-17)
+
+**Face (worn/tired):** two independent causes found. (1) `apps/rage-view/src/render.rs` `Image::sample`
+used the OBJ/glTF V directly, but SixNG's OBJ header writes **bottom-left UVs** while PNG/raw rows are
+top-down. Sampling the head texture upside down moved brows/eye shadow onto the neck/chest and left
+the rendered face browless and tired-looking; `webglb` had already converted V for the web GLB, so
+the Rust preview/path picked it up. Fixed `sample` to `v = 1.0 - (v - v.floor())` and added Rust test
+`sample_reads_obj_bottom_left_uvs_from_top_down_rows` (cargo test 5 passed). (2) Manifest `skin_tones`
+(decoded from `sixng ped-variations`/`ped_decorations.json`, tag `0d6de047`): Mandy/Shirley look
+complexion kit `14e0819e` names `c9575610` (0.7863,0.4987,0.3391; linear), Jason/Bailey `55a08b23`→
+`93a4f0ef`, Lucia `10db4714`/`6e06857a`, Vicki/Valentina values in `save_view.COMPLEXION_TONES`.
+SixNG's exported skin albedo is the raw/pale ped diffuse; `save_view.py` now applies a linear-space
+RGB multiply of `COMPLEXION_TONES[kit] × 1.35` to head/hand/feet materials only (eyes/teeth excluded;
+story-default fallback per model; `skin tone: 1.062,0.673,0.458` logged for Mandy/Shirley). The same
+LUT is applied to external PNGs of skin materials in animated GLBs (`tone_anim_skin_textures`,
+marker-guarded so repeated builds do not compound; `ANIM_REV=2` invalidates old cache). Face test
+crop after fix `/tmp/fc3-front.png` → `handoff/ui/workbench-face-ray.png`: brows and eye shadow back
+on the brow/eye line, warm complexion. Tests: `tests/test_mod_tools.py` checks complexions/materials,
+`apply_skin_tone_png` warms once, V sample test, animation tone markers.
+
+**Clothes glitch in RT:** Mandy's white shorts read as skin/transparent patches only in the ray-traced
+viewport with shadows+bounces on. Controls isolated it: shadows off → clean white; bounces 0 + shadows
+on → clean white; material 13 baseColorFactor green without texture → clean green; texture index
+pointed to layer 0 → pink; so geometry/texture were fine and the patch was the **one-bounce indirect
+return from the body** when the shorts were in shadow, with the old scene placeholder ambient only
+0.085. With ambient raised to `[0.26,0.28,0.32]` (applied on primary and secondary hits; secondary
+misses use `uAmbient*1.15`), the shadowed denim stays white/neutral (`/tmp/wb-zoomin3.png` →
+`handoff/ui/workbench-clothes-rt.png`). This is the first ambiance step; real sky/ground environment
+remains next. `workbench_rt_test.py` 14/14 PASS.
+
+**Shirley preset:** SixNG `ped-look cs_shirley_baker` gives **10** canonical outfits, default 0
+`swimsuit plunge` (`84d56da4`) with hat/jewellery/swimsuit kits. `tools/build_look_outfits.py` now
+includes `shirley` with model `cs_shirley_baker`, who `lucia`, base generated look `shirley_baker`
+(from save-garage `charlooksnpc`), and parts map `handoff/tint/ped-parts-cs_shirley_baker.json` (31 KB
+from `sixng ped-parts cs_shirley_baker`); `tools/look_outfits.json` rebuilt (4 characters: 272/9/232/10).
+`quick_look.py` accepts dynamic choices and dry-applies Shirley outfit 0 (`worn: true`, cache ok).
+Workbench maps `shirley` → female clips/`anim_clips.json`; `workbench_look_test.py` (now 4 sections
+rows [272,9,232,10]) verifies Shirley click, `cs_shirley_baker`, 10 rows, `swimsuit plunge` default,
+female clips, and restores the save — all checks PASS (no console errors). Animation export for
+Shirley with the applied save: `/tmp/workbench-anim/anim-shirley.glb` 24,964,040 B, 23 meshes, 47
+images, 5 clips, 3 skin textures toned (`1.062,0.673,0.458`); Playwright playback verified time
+advances and hair attaches (`/tmp/wb-shirley-anim.png` → `handoff/ui/workbench-shirley-anim.png`).
+Shirley still screenshot `/tmp/shirley.png` → `handoff/ui/shirley-look.png`.

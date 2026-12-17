@@ -39,6 +39,25 @@ def main():
     check("save_view hair colour table covers Lucia's 53 colours",
           len(save_view.hair_colours()) == 53
           and all(len(v.get('stops', [])) == 16 for v in save_view.hair_colours().values()))
+    tone = save_view.skin_factor_for_kits(['14e0819e'])
+    check("save_view applies the game complexion tone to skin materials only",
+          tone and abs(tone[0] - 0.786317 * save_view.SKIN_TONE_GAIN) < 1e-4
+          and abs(tone[2] - 0.339061 * save_view.SKIN_TONE_GAIN) < 1e-4
+          and save_view.is_skin_material('head_fr1_cau_150_y_full_shader00_x')
+          and save_view.is_skin_material('hand_fr1_000_nude_cull_shader00_x')
+          and save_view.is_skin_material('feet_fr1_000_nude_cull_shader00_x')
+          and not save_view.is_skin_material('head_fr1_cau_150_y_eyes_full_shader00_x')
+          and not save_view.is_skin_material('teethmodular_fr1_000_regular_ws00_full_shader00_x'))
+    with tempfile.TemporaryDirectory() as tmp:
+        from PIL import Image
+        png = Path(tmp) / 'skin.png'
+        Image.new('RGBA', (2, 2), (255, 255, 255, 255)).save(png)
+        save_view.apply_skin_tone_png(str(png), tone)
+        first = Image.open(png).convert('RGB').getpixel((0, 0))
+        save_view.apply_skin_tone_png(str(png), tone)
+        second = Image.open(png).convert('RGB').getpixel((0, 0))
+        check("apply_skin_tone_png warms skin once without compounding",
+              first[0] > first[1] > first[2] and first == second, f"{first} {second}")
     with tempfile.TemporaryDirectory() as tmp:
         engine = Path(tmp) / 'save-garage' / 'engine'
         engine.mkdir(parents=True)
@@ -201,6 +220,10 @@ def main():
           and "vec2(uv.x, 1.0 - uv.y)" in rt_src and "textureGrad(uImg, vec3(texUV" in rt_src)
     check("rtviewer scene-light frame uniforms ready for ambiance",
           'uSunDir' in rt_src and 'uSunColor' in rt_src and 'uAmbient' in rt_src and 'uBackground' in rt_src)
+    check("rtviewer ambient fill keeps shadowed clothes from turning skin-toned",
+          'ambient: [0.26, 0.28, 0.32]' in rt_src
+          and 'else rad += tp * uAmbient * 1.15' in rt_src
+          and 'else rad += tp * albedo * ambCol * 0.35' in rt_src)
     wb_html = (ROOT / 'tools/workbench.html').read_text()
     check("workbench has three-stage loading UI wired to viewer/RT events",
           all(k in wb_html for k in ['load-steps', 'handleViewerStage', 'prepareLookLoad', 'rt:samples', 'rt:upload', 'glb:downloaded'])
@@ -311,14 +334,19 @@ def main():
           and save_view.BODY_SLIDER_CONTROLS.get('Other: control 7de8f05d') == 'gcbellyround'
           and save_view.BODY_SLIDER_CONTROLS.get('Other: control b0eae798') == 'gcplasticbreasts')
 
-    # quick-look accordion: canonical outfits from SixNG ped-look for Lucia/Mandy/Jason
+    # quick-look accordion: canonical outfits from SixNG ped-look for Lucia/Mandy/Jason/Shirley
     looks = json.load(open(ROOT / 'tools/look_outfits.json'))
-    check("look_outfits: Lucia, Mandy, Jason canonical outfits",
-          list(looks) == ['lucia', 'mandy', 'jason']
+    check("look_outfits: Lucia, Mandy, Jason, Shirley canonical outfits",
+          list(looks) == ['lucia', 'mandy', 'jason', 'shirley']
           and len(looks['lucia']['outfits']) == 272 and len(looks['mandy']['outfits']) == 9
-          and len(looks['jason']['outfits']) == 232
-          and all(c['model'] in ('player_story000_00', 'cs_mandy', 'player_story000_01') for c in looks.values()),
+          and len(looks['jason']['outfits']) == 232 and len(looks['shirley']['outfits']) == 10
+          and all(c['model'] in ('player_story000_00', 'cs_mandy', 'player_story000_01', 'cs_shirley_baker') for c in looks.values()),
           str([(k, len(v['outfits'])) for k, v in looks.items()]))
+    check("Shirley quick-look uses her generated base look and swimsuit outfit",
+          looks['shirley']['base'] == 'shirley_baker' and looks['shirley']['default_outfit'] == 0
+          and 'swimsuit' in looks['shirley']['outfits'][0]['label'].lower()
+          and (ROOT / looks['shirley']['parts']).is_file()
+          and (ROOT / 'handoff/tint/ped-parts-cs_shirley_baker.json').is_file())
     check("Mandy quick-look defaults to her bikini outfit (outfit 1)",
           looks['mandy']['default_outfit'] == 1
           and 'bikini' in looks['mandy']['outfits'][1]['label'].lower()
@@ -351,7 +379,7 @@ def main():
           ql_payload['character'] == 'mandy' and ql_payload['outfit'] == 1
           and 'bikini' in ql_payload['label'].lower() and len(ql_payload['outfits']) == 9
           and [(c['id'], c['count'], c['default_outfit']) for c in ql_payload['characters']]
-          == [('lucia', 272, 0), ('mandy', 9, 1), ('jason', 232, 0)]
+          == [('lucia', 272, 0), ('mandy', 9, 1), ('jason', 232, 0), ('shirley', 10, 0)]
           and all(len(c.get('outfits') or []) == c['count'] for c in ql_payload['characters'])
           and all(c.get('animations') for c in ql_payload['characters'])
           and len(ql_payload['characters'][2]['animations']) == 5)
@@ -372,10 +400,18 @@ def main():
           '>Default</option>' in wb_html and 'Saved outfit' in wb_html
           and 'ORIGINAL STORY DEFAULT' not in wb_html and 'WORN LOOK' not in wb_html
           and 'worn look' not in wb_html.lower())
+    sv_render = (ROOT / 'apps/rage-view/src/render.rs').read_text()
+    check("rage-view rasterizer samples OBJ bottom-left V from top-down rows",
+          'let v = 1.0 - (v - v.floor());' in sv_render
+          and 'sample_reads_obj_bottom_left_uvs_from_top_down_rows' in sv_render)
+    check("animated skin textures receive the same complexion tone as the static look",
+          'tone_anim_skin_textures' in sv_src and "ANIM_REV = 2" in wb_src
+          and 'tone_anim_skin_textures(a.anim_glb, skin_factor)' in sv_src)
     check("animation works for every character with male clips for Jason",
           all(x['clip'].startswith('mega_female_character@lucia@') for x in workbench.ANIM_CLIPS)
           and all(x['clip'].startswith('mega_male_character@jason@') for x in workbench.ANIM_CLIPS_JASON)
           and workbench.ANIM_CLIPS_BY_CHAR['mandy'] is workbench.ANIM_CLIPS
+          and workbench.ANIM_CLIPS_BY_CHAR['shirley'] is workbench.ANIM_CLIPS
           and workbench.ANIM_CLIPS_BY_CHAR['jason'] is workbench.ANIM_CLIPS_JASON
           and '--anim-clips' in (ROOT / 'tools/save_view.py').read_text()
           and "ANIM_CLIPS_PATH_BY_CHAR[c['character']]" in wb_src
@@ -383,9 +419,10 @@ def main():
     check("save_view hair fallback maps ped-parts hair drawables and prefers barber map",
           "if part.get('slot') == 'hair':" in sv_src
           and "hair_style_by_kit[it['id']] = it['drawable']" in sv_src)
-    check("workbench supports cs_mandy and Jason parts files",
+    check("workbench supports cs_mandy, Jason and Shirley parts files",
           (ROOT / 'handoff/tint/ped-parts-cs_mandy.json').is_file()
-          and (ROOT / 'handoff/tint/ped-parts-player_story000_01.json').is_file())
+          and (ROOT / 'handoff/tint/ped-parts-player_story000_01.json').is_file()
+          and (ROOT / 'handoff/tint/ped-parts-cs_shirley_baker.json').is_file())
 
     # hair quality pass + persistent loading indicator / first-visit hint
     sv_src = (ROOT / 'tools/save_view.py').read_text()

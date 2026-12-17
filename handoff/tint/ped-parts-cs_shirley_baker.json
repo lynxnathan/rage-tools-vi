@@ -1,0 +1,1577 @@
+{
+  "model": "cs_shirley_baker",
+  "resource": "packs.rpf@3b79010",
+  "fit": "fr1",
+  "outfits": [
+    {
+      "id": "84d56da4",
+      "label": "swimsuit plunge",
+      "listed": true,
+      "variations": [
+        "84d56da4",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "8c4cfc8f",
+      "label": "skirt pencil, undies thong, bra bikini",
+      "listed": true,
+      "variations": [
+        "8c4cfc8f",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "7a9d5930",
+      "label": "dress sun, undies thong",
+      "listed": true,
+      "variations": [
+        "7a9d5930",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "abe83bc5",
+      "label": "undies thong, jacket robe",
+      "listed": true,
+      "variations": [
+        "abe83bc5",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "96091007",
+      "label": "undies thong, dress sun",
+      "listed": true,
+      "variations": [
+        "96091007",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "c59e6f31",
+      "label": "dress sun, undies thong",
+      "listed": true,
+      "variations": [
+        "c59e6f31",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "b3e4cbbe",
+      "label": "dress sun, undies thong",
+      "listed": true,
+      "variations": [
+        "b3e4cbbe",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "e14f269a",
+      "label": "swimsuit plunge",
+      "listed": true,
+      "variations": [
+        "e14f269a",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "cf2a8251",
+      "label": "undies thong, skirt pencil, bra bikini",
+      "listed": true,
+      "variations": [
+        "cf2a8251",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    },
+    {
+      "id": "de7a20ec",
+      "label": "dress sun, undies swimming",
+      "listed": true,
+      "variations": [
+        "de7a20ec",
+        "af754c99",
+        "c15070f9",
+        "32ecd17f",
+        "8d569561"
+      ],
+      "body_shape": "79db097a"
+    }
+  ],
+  "parts": [
+    {
+      "kind": "body",
+      "slot": "body lower",
+      "drawable": "feet_fr1_000_nude_cull",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "d8d24eca",
+          "guid": "974fad244fbacad2",
+          "tex_remap": [
+            [
+              "a54d9f8b51ca6034",
+              "1081db81510dfef5"
+            ]
+          ],
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "body",
+      "slot": "body upper",
+      "drawable": "hand_fr1_000_nude_cull",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "cb047daf",
+          "guid": "78189d0486205147",
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "body",
+      "slot": "eyes",
+      "drawable": "head_fr1_cau_202_o_eyes_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "6bfab62b",
+          "guid": "79a62b339c9cb19c",
+          "tint": {
+            "spec": "fcef23e3:0.0.0",
+            "palette": "fcef23e3",
+            "rows": [
+              0,
+              0,
+              0
+            ],
+            "from_item": "6bfab62b",
+            "default_palette": false
+          },
+          "tex_remap": [
+            [
+              "429453b7a2eb9980",
+              "8328e89d3833a52b"
+            ]
+          ],
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "body",
+      "slot": "head",
+      "drawable": "head_fr1_cau_202_o_full",
+      "strands": false,
+      "found_by": "name",
+      "variants": [
+        {
+          "item": "9310635d",
+          "guid": "cabdb7bff241a3ec",
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "body",
+      "slot": "teeth",
+      "drawable": "teethmodular_fr1_000_regular_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "9a20772d",
+          "guid": "d4688e960ba957d6",
+          "tint": {
+            "spec": "fcef23e3:0.0.0",
+            "palette": "fcef23e3",
+            "rows": [
+              0,
+              0,
+              0
+            ],
+            "from_item": "9a20772d",
+            "default_palette": false
+          },
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "hair",
+      "slot": "brows",
+      "drawable": "browsflat_fr1_004_medium_n_full",
+      "strands": true,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "8e800746",
+          "guid": "ca21a392e536c298",
+          "hair_preset": "cbd47bdb",
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "hair",
+      "slot": "hair",
+      "drawable": "hairponytail_fr1_029_wavy_l08_non_sf_n_full",
+      "strands": true,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "53342544",
+          "guid": "e8478430434d6a8d",
+          "hair_preset": "2f94d443",
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "hair",
+      "slot": "lashes",
+      "drawable": "lashesopen_fr1_000_full",
+      "strands": true,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "51f08905",
+          "guid": "827e434460b97040",
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "bottom",
+      "drawable": "skirtpencil_fr1_016_slim_hw_high_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "8fc7e7a9",
+          "guid": "e428b376bed95f00",
+          "tint": {
+            "spec": "fcef23e3:0.0.0",
+            "palette": "fcef23e3",
+            "rows": [
+              0,
+              0,
+              0
+            ],
+            "from_item": "8fc7e7a9",
+            "default_palette": false
+          },
+          "colour": [
+            255,
+            165,
+            57,
+            117
+          ],
+          "outfits": [
+            1
+          ]
+        },
+        {
+          "item": "1a4e9134",
+          "guid": "e428b376bed95f00",
+          "colour_tag": "khaki",
+          "preset": "208b1f7c",
+          "preset_colours": [
+            [
+              206,
+              179,
+              160
+            ],
+            [
+              187,
+              139,
+              98
+            ],
+            [
+              187,
+              139,
+              98
+            ],
+            [
+              206,
+              179,
+              160
+            ],
+            [
+              187,
+              139,
+              98
+            ],
+            [
+              187,
+              139,
+              98
+            ],
+            [
+              187,
+              139,
+              98
+            ],
+            [
+              187,
+              139,
+              98
+            ]
+          ],
+          "outfits": [
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "bottom",
+      "drawable": "undiesswimming_fr1_005_compression_lw_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "e6756d72",
+          "guid": "b70bf5e554140ab5",
+          "tint": {
+            "spec": "a7c8d8e0:101.101.101",
+            "palette": "a7c8d8e0",
+            "palette_name": "ped_tint_generic_clean",
+            "rows": [
+              101,
+              101,
+              101
+            ],
+            "from_item": "e6756d72",
+            "default_palette": false
+          },
+          "colour_tag": "grey",
+          "preset": "49baf9ef",
+          "preset_colours": [
+            [
+              40,
+              47,
+              53
+            ],
+            [
+              40,
+              47,
+              53
+            ],
+            [
+              40,
+              47,
+              53
+            ],
+            [
+              40,
+              47,
+              53
+            ],
+            [
+              40,
+              47,
+              53
+            ],
+            [
+              40,
+              47,
+              53
+            ],
+            [
+              40,
+              47,
+              53
+            ],
+            [
+              40,
+              47,
+              53
+            ]
+          ],
+          "outfits": [
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "bottom",
+      "drawable": "undiesthong_fr1_000_compression_lw_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "c7718849",
+          "guid": "2b767e29e7bda451",
+          "tint": {
+            "spec": "05317603:19.19.19",
+            "palette": "05317603",
+            "palette_name": "ped_tint_vstation_generic",
+            "rows": [
+              19,
+              19,
+              19
+            ],
+            "from_item": "c7718849",
+            "default_palette": false
+          },
+          "colour_tag": "black",
+          "tex_remap": [
+            [
+              "72911d9b4389c960",
+              "b740d4b0419333fe"
+            ]
+          ],
+          "outfits": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "feet",
+      "drawable": "shoescourts_fr1_010_slider_hh_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "51908252",
+          "guid": "99757c688c35dead",
+          "tint": {
+            "spec": "05317603:39.42.39",
+            "palette": "05317603",
+            "palette_name": "ped_tint_vstation_generic",
+            "rows": [
+              39,
+              42,
+              39
+            ],
+            "from_item": "51908252",
+            "default_palette": true
+          },
+          "colour": [
+            255,
+            159,
+            141,
+            122
+          ],
+          "colour_tag": "khaki",
+          "preset": "cc92140c",
+          "preset_colours": [
+            [
+              146,
+              146,
+              146
+            ],
+            [
+              170,
+              150,
+              129
+            ],
+            [
+              147,
+              135,
+              125
+            ],
+            [
+              170,
+              150,
+              129
+            ],
+            [
+              43,
+              43,
+              43
+            ],
+            [
+              155,
+              140,
+              125
+            ],
+            [
+              72,
+              72,
+              72
+            ],
+            [
+              212,
+              212,
+              212
+            ]
+          ],
+          "outfits": [
+            1,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "feet",
+      "drawable": "shoesflipflops_fr1_002_slider_fh_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "2bef8f94",
+          "guid": "ba1656ee721b288e",
+          "tint": {
+            "spec": "05317603:21.21.2",
+            "palette": "05317603",
+            "palette_name": "ped_tint_vstation_generic",
+            "rows": [
+              21,
+              21,
+              2
+            ],
+            "from_item": "2bef8f94",
+            "default_palette": true
+          },
+          "colour_tag": "white",
+          "preset": "1ea2856f",
+          "preset_colours": [
+            [
+              158,
+              120,
+              59
+            ],
+            [
+              94,
+              73,
+              39
+            ],
+            [
+              27,
+              27,
+              27
+            ],
+            [
+              236,
+              236,
+              234
+            ],
+            [
+              132,
+              115,
+              93
+            ],
+            [
+              132,
+              115,
+              93
+            ],
+            [
+              132,
+              115,
+              93
+            ],
+            [
+              213,
+              184,
+              134
+            ]
+          ],
+          "outfits": [
+            0,
+            7,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "feet",
+      "drawable": "shoesflipflops_fr1_011_slider_fh_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "beccaf3a",
+          "guid": "0a3a2225bac5d5a9",
+          "tint": {
+            "spec": "05317603:21.20.20",
+            "palette": "05317603",
+            "palette_name": "ped_tint_vstation_generic",
+            "rows": [
+              21,
+              20,
+              20
+            ],
+            "from_item": "beccaf3a",
+            "default_palette": false
+          },
+          "colour_tag": "white",
+          "outfits": [
+            2,
+            3,
+            5,
+            6,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "full",
+      "drawable": "dresssun_fr1_003_regular_high_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "b08fad5b",
+          "guid": "41156ae1d3354350",
+          "colour": [
+            255,
+            50,
+            125,
+            103
+          ],
+          "colour_tag": "green",
+          "preset": "a1268652",
+          "preset_colours": [
+            [
+              57,
+              52,
+              52
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              57,
+              52,
+              52
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              71,
+              173,
+              144
+            ]
+          ],
+          "outfits": [
+            2
+          ]
+        },
+        {
+          "item": "3d6aaeb5",
+          "guid": "41156ae1d3354350",
+          "colour_tag": "pink",
+          "preset": "1fa1ff6b",
+          "preset_colours": [
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              222,
+              124,
+              175
+            ],
+            [
+              236,
+              55,
+              108
+            ]
+          ],
+          "outfits": [
+            4
+          ]
+        },
+        {
+          "item": "a91af083",
+          "guid": "41156ae1d3354350",
+          "colour_tag": "pink",
+          "preset": "5c0f6308",
+          "preset_colours": [
+            [
+              214,
+              39,
+              105
+            ],
+            [
+              214,
+              39,
+              105
+            ],
+            [
+              214,
+              39,
+              105
+            ],
+            [
+              214,
+              39,
+              105
+            ],
+            [
+              214,
+              39,
+              105
+            ],
+            [
+              214,
+              39,
+              105
+            ],
+            [
+              214,
+              39,
+              105
+            ],
+            [
+              214,
+              39,
+              105
+            ]
+          ],
+          "outfits": [
+            5,
+            6
+          ]
+        },
+        {
+          "item": "a01524a7",
+          "guid": "41156ae1d3354350",
+          "colour": [
+            255,
+            208,
+            196,
+            182
+          ],
+          "colour_tag": "white",
+          "preset": "e71b424d",
+          "preset_colours": [
+            [
+              231,
+              231,
+              223
+            ],
+            [
+              231,
+              231,
+              223
+            ],
+            [
+              231,
+              231,
+              223
+            ],
+            [
+              231,
+              231,
+              223
+            ],
+            [
+              231,
+              231,
+              223
+            ],
+            [
+              231,
+              231,
+              223
+            ],
+            [
+              231,
+              231,
+              223
+            ],
+            [
+              241,
+              241,
+              241
+            ]
+          ],
+          "outfits": [
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "full",
+      "drawable": "swimsuitplunge_fr1_002_compression_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "4c8c8e86",
+          "guid": "a120e9e2a2c98bc4",
+          "colour": [
+            255,
+            165,
+            117,
+            143
+          ],
+          "colour_tag": "blue",
+          "preset": "45244538",
+          "preset_colours": [
+            [
+              30,
+              30,
+              30
+            ],
+            [
+              30,
+              30,
+              30
+            ],
+            [
+              255,
+              144,
+              0
+            ],
+            [
+              30,
+              30,
+              30
+            ],
+            [
+              30,
+              30,
+              30
+            ],
+            [
+              30,
+              30,
+              30
+            ],
+            [
+              30,
+              30,
+              30
+            ],
+            [
+              255,
+              144,
+              0
+            ]
+          ],
+          "outfits": [
+            0,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "outer",
+      "drawable": "jacketrobe_fr1_001_regular_c_hl_long_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "b6bfe685",
+          "guid": "ce96368f1139f781",
+          "preset": "c637858e",
+          "preset_colours": [
+            [
+              198,
+              198,
+              198
+            ],
+            [
+              198,
+              198,
+              198
+            ],
+            [
+              198,
+              198,
+              198
+            ],
+            [
+              198,
+              198,
+              198
+            ],
+            [
+              198,
+              198,
+              198
+            ],
+            [
+              198,
+              198,
+              198
+            ],
+            [
+              198,
+              198,
+              198
+            ],
+            [
+              198,
+              198,
+              198
+            ]
+          ],
+          "outfits": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "clothing",
+      "slot": "top",
+      "drawable": "brabikini_fr1_012_regular_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "afcb6c96",
+          "guid": "19da708ad8608b63",
+          "tint": {
+            "spec": "05317603:80.80.80",
+            "palette": "05317603",
+            "palette_name": "ped_tint_vstation_generic",
+            "rows": [
+              80,
+              80,
+              80
+            ],
+            "from_item": "afcb6c96",
+            "default_palette": false
+          },
+          "colour_tag": "blue",
+          "tex_remap": [
+            [
+              "df3615adfb1f4787",
+              "d7b12fcebaeebd45"
+            ]
+          ],
+          "outfits": [
+            1
+          ]
+        },
+        {
+          "item": "f4ea31a8",
+          "guid": "19da708ad8608b63",
+          "tint": {
+            "spec": "05317603:145.145.145",
+            "palette": "05317603",
+            "palette_name": "ped_tint_vstation_generic",
+            "rows": [
+              145,
+              145,
+              145
+            ],
+            "from_item": "f4ea31a8",
+            "default_palette": false
+          },
+          "colour_tag": "pink",
+          "tex_remap": [
+            [
+              "df3615adfb1f4787",
+              "d7b12fcebaeebd45"
+            ]
+          ],
+          "outfits": [
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "accessory",
+      "slot": "bracelet",
+      "drawable": "braceletdiamond_fr1_001_regular_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "4fc249ff",
+          "guid": "b9963fc9090e3e14",
+          "tint": {
+            "spec": "2071bb12:59.59.59",
+            "palette": "2071bb12",
+            "palette_name": "ped_tint_vstation_special",
+            "rows": [
+              59,
+              59,
+              59
+            ],
+            "from_item": "4fc249ff",
+            "default_palette": false
+          },
+          "colour_tag": "gold",
+          "tex_remap": [
+            [
+              "006036eaba30fa08",
+              "da64e4ff93fd6e04"
+            ]
+          ],
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "accessory",
+      "slot": "hat",
+      "drawable": "hatsun_fr1_000_large_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "247814f4",
+          "guid": "8f711d1c1073f210",
+          "tint": {
+            "spec": "05317603:40.54.40",
+            "palette": "05317603",
+            "palette_name": "ped_tint_vstation_generic",
+            "rows": [
+              40,
+              54,
+              40
+            ],
+            "from_item": "247814f4",
+            "default_palette": true
+          },
+          "colour_tag": "khaki",
+          "preset": "de2d388f",
+          "preset_colours": [
+            [
+              140,
+              125,
+              80
+            ],
+            [
+              70,
+              75,
+              56
+            ],
+            [
+              85,
+              61,
+              37
+            ],
+            [
+              43,
+              43,
+              43
+            ],
+            [
+              70,
+              75,
+              56
+            ],
+            [
+              43,
+              43,
+              43
+            ],
+            [
+              43,
+              43,
+              43
+            ],
+            [
+              43,
+              43,
+              43
+            ]
+          ],
+          "outfits": [
+            0,
+            1,
+            4,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "accessory",
+      "slot": "neck",
+      "drawable": "necklacebead_fr1_007_regular_ws04_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "019945b3",
+          "guid": "f291b94ae3e49d51",
+          "tint": {
+            "spec": "2071bb12:59.41.20",
+            "palette": "2071bb12",
+            "palette_name": "ped_tint_vstation_special",
+            "rows": [
+              59,
+              41,
+              20
+            ],
+            "from_item": "019945b3",
+            "default_palette": false
+          },
+          "colour_tag": "gold",
+          "preset": "36a498ee",
+          "preset_colours": [
+            [
+              54,
+              54,
+              54
+            ],
+            [
+              38,
+              34,
+              31
+            ],
+            [
+              38,
+              34,
+              31
+            ],
+            [
+              54,
+              54,
+              54
+            ],
+            [
+              225,
+              200,
+              170
+            ],
+            [
+              68,
+              52,
+              39
+            ],
+            [
+              54,
+              54,
+              54
+            ],
+            [
+              190,
+              190,
+              190
+            ]
+          ],
+          "outfits": [
+            0,
+            1,
+            2,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "accessory",
+      "slot": "piercing",
+      "drawable": "piercingsdangle_fr1_000_ear_c_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "33f88d15",
+          "guid": "71edceea00509407",
+          "tint": {
+            "spec": "fcef23e3:0.0.0",
+            "palette": "fcef23e3",
+            "rows": [
+              0,
+              0,
+              0
+            ],
+            "from_item": "33f88d15",
+            "default_palette": false
+          },
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "accessory",
+      "slot": "ringsassort",
+      "drawable": "ringsassort_fr1_018_small_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "ffde71a8",
+          "guid": "a17f9ec69b95709e",
+          "tint": {
+            "spec": "2071bb12:63.63.43",
+            "palette": "2071bb12",
+            "palette_name": "ped_tint_vstation_special",
+            "rows": [
+              63,
+              63,
+              43
+            ],
+            "from_item": "ffde71a8",
+            "default_palette": false
+          },
+          "colour_tag": "silver",
+          "outfits": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "accessory",
+      "slot": "shadesrectangle",
+      "drawable": "shadesrectangle_fr1_000_regular_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "501d5b63",
+          "guid": "a8a9cb0c7ccd2ec3",
+          "colour_tag": "red",
+          "preset": "e195f93f",
+          "preset_colours": [
+            [
+              237,
+              107,
+              98
+            ],
+            [
+              237,
+              107,
+              98
+            ],
+            [
+              237,
+              107,
+              98
+            ],
+            [
+              134,
+              134,
+              134
+            ],
+            [
+              237,
+              107,
+              98
+            ],
+            [
+              134,
+              134,
+              134
+            ],
+            [
+              134,
+              134,
+              134
+            ],
+            [
+              237,
+              107,
+              98
+            ]
+          ],
+          "outfits": [
+            4,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "accessory",
+      "slot": "shadessquare",
+      "drawable": "shadessquare_fr1_001_large_ws00_full",
+      "strands": false,
+      "found_by": "asset id (name)",
+      "variants": [
+        {
+          "item": "76066af0",
+          "guid": "6aa21265bb6167c2",
+          "tint": {
+            "spec": "fcef23e3:0.0.0",
+            "palette": "fcef23e3",
+            "rows": [
+              0,
+              0,
+              0
+            ],
+            "from_item": "76066af0",
+            "default_palette": false
+          },
+          "preset": "b3dcd43e",
+          "preset_colours": [
+            [
+              114,
+              83,
+              68
+            ],
+            [
+              226,
+              190,
+              140
+            ],
+            [
+              226,
+              190,
+              140
+            ],
+            [
+              154,
+              105,
+              84
+            ],
+            [
+              255,
+              217,
+              145
+            ],
+            [
+              154,
+              105,
+              84
+            ],
+            [
+              93,
+              21,
+              4
+            ],
+            [
+              134,
+              122,
+              117
+            ]
+          ],
+          "outfits": [
+            1,
+            9
+          ]
+        }
+      ]
+    }
+  ],
+  "complete": true,
+  "unresolved": 0
+}

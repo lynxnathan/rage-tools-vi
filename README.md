@@ -107,8 +107,10 @@ Idle/Walk/Run/Sprint/Ready idle, Play/Pause, clip selector, timeline scrub, Rest
 attached to the animated head); drag orbit, Shift/right-drag pan, wheel zoom, double-click reset,
 from `rage-view --web-glb`), **Quick Look character accordion**
 (clickable filtered outfit lists — Lucia 272 canonical game outfits, Mandy 9 with her **bikini** as
-the default on click, Jason 232; optimistic selection + coalesced queue; `tools/quick_look.py` +
-`tools/look_outfits.json`), tint presets/custom colour,
+the default on click, Jason 232, **Shirley 10** with her swimsuit plunge as the default; optimistic
+selection + coalesced queue; `tools/quick_look.py` + `tools/look_outfits.json`), **skin complexion
+tone**, **ambient fill** keeping cloth opaque in shadows, and `Shirley` playback on the shared female
+clips; tint presets/custom colour,
 persistent bottom-right loading status (plus a first-two-visits orbit hint), hair/barber slots, **35 body dials** (master Body weight + Weight/Muscle/Shape/Other sliders written into the look
 records by `tools/body_dial.py` and baked into the preview with SixNG `--rig helpers`), and `Wear in
 game`. Command reference and rules: [docs/MODTOOL.md](docs/MODTOOL.md).
