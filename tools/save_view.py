@@ -253,6 +253,9 @@ def main():
                     help='render SixNG\'s default original-story look for the model instead of the save')
     ap.add_argument('--anim-glb', dest='anim_glb', default='',
                     help='also export a skinned animated GLB for the look with the clips in tools/anim_clips.json')
+    ap.add_argument('--anim-clips', dest='anim_clips',
+                    default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anim_clips.json'),
+                    help='clip table JSON (default female/Lucia clips; Jason uses anim_clips_jason.json)')
     ap.add_argument('--anim-only', dest='anim_only', action='store_true',
                     help='export only the animated GLB (with --anim-glb) and skip the static render')
     ap.add_argument('--saves', default=SAVES, help='save root (default the VIctory saves)')
@@ -338,7 +341,7 @@ def main():
                 anim_cmd += ['--tint', ','.join(tint_args)]
             if body_shape:
                 anim_cmd += ['--body-shape', body_shape, '--rig', 'helpers']
-        clips = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anim_clips.json')))
+        clips = json.load(open(a.anim_clips))
         for c in clips:
             anim_cmd += ['--clip', c['clip']]
         anim_cmd += ['--tex', 'png', '--quiet', '-o', a.anim_glb]

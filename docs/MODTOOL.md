@@ -24,8 +24,8 @@ python3 tools/modtool.py look mandy                      # save-garage character
 python3 tools/quick_look.py --character mandy             # canonical game outfit (default Mandy = her bikini, outfit 1)
 python3 tools/quick_look.py --character lucia --outfit 10 # any of Lucia's 272 / Mandy's 9 / Jason's 232 game outfits
 python3 tools/build_look_outfits.py                      # rebuild tools/look_outfits.json from SixNG ped-look
-python3 tools/look_view.py --model cs_mandy --parts /tmp/mandy-parts/cs_mandy/parts.json  # preview the worn look in apps/rage-view
-python3 tools/save_view.py --out /tmp/save-look.png [--window]   # the save's worn look + look records, textured, composed
+python3 tools/look_view.py --model cs_mandy --parts /tmp/mandy-parts/cs_mandy/parts.json  # preview the current outfit in apps/rage-view
+python3 tools/save_view.py --out /tmp/save-look.png [--window]   # the save's outfit + look records, textured, composed
 ```
 
 `wear` / `add` alone edit the newest save; with `--run` they call `tools/dial_run.py`, which mounts the
@@ -51,16 +51,16 @@ verifies by re-reading. Only items whose `preset` is empty take their colour fro
 
 `python3 tools/modtool_ui.py` opens the terminal workbench: ↑↓ pick a slot (top, outer, bottom, feet, bag,
 bracelet, watch, necklace, glasses, hat), ←→ step the slot's catalogue items with their drawable and
-palette swatch, ⏎ writes the choice to the newest save (`save_dial.py`), `p` renders the worn look to
+palette swatch, ⏎ writes the choice to the newest save (`save_dial.py`), `p` renders the current outfit to
 `/tmp/modtool-ui-preview.png` (`save_view.py`), `v` opens the viewer window on it, `c` cycles the
 selected item's tint colour (`palette_patch.py --rows` on its three rows, writes
 `/tmp/gtav-upper/textures.rpf` when the overlay is present and a preview palette into
 `/tmp/modtool-palettes/`), `q` quits. `--dump`
 prints the slots and counts without a terminal.
 
-## Save look preview (`tools/save_view.py`)
+## Saved outfit preview (`tools/save_view.py`)
 
-`save_view.py --out pic.png [--window]` renders the save's worn look + look records in `apps/rage-view`:
+`save_view.py --out pic.png [--window]` renders the save's outfit + look records in `apps/rage-view`:
 SixNG `outfit --parts ... --obj --tex png` exports the parts; materials whose `map_Kd` is a
 `*_g_tint_<palette>_<row>.png` mask are passed to the viewer as mask + palette name + rows (from the
 worn item's `tint` in `ped-parts`), so the viewer bakes them and the window's `1`-`3`, `[` `]`, `P`/`p`
@@ -70,36 +70,45 @@ palette/rows back into the scene TSV.
 ## Web workbench (`tools/workbench.py`)
 
 `python3 tools/workbench.py --port 8770` serves the illustrated workbench at
-`http://127.0.0.1:8770/`: slot rail (**33 slots**: core clothes + six accessory slots + 18 accessory groups — `piercing`, `mask`, `wraps`, `gloves`, `socks`, `belt`, `rings`, `neckwear`, `headphones`, `armor`, `fingernails`, `toenails`, `anklets`, `camera helmet`, `sports light`, `name tag`, `bodice`, `gilets` — plus `body`, which opens the **35 body dials** — a master **Body weight** slider (all 12 Weight regions) and grouped Weight/Muscle/Shape/Other sliders with Reset; the legacy 438-option catalogue stays in state data) and searchable item cards with colour swatches, the live worn-look
+`http://127.0.0.1:8770/`: slot rail (**33 slots**: core clothes + six accessory slots + 18 accessory groups — `piercing`, `mask`, `wraps`, `gloves`, `socks`, `belt`, `rings`, `neckwear`, `headphones`, `armor`, `fingernails`, `toenails`, `anklets`, `camera helmet`, `sports light`, `name tag`, `bodice`, `gilets` — plus `body`, which opens the **35 body dials** — a master **Body weight** slider (all 12 Weight regions) and grouped Weight/Muscle/Shape/Other sliders with Reset; the legacy 438-option catalogue stays in state data) and searchable item cards with colour swatches, the live outfit
 preview stage (`save_view.py`, re-rendered after edits), inspector with tint palette presets and
 custom colour, `Wear in game` / `Remove` / `Own` (`save_dial.py`, including empty-slot `--add-kit` and `--remove-kit`; `own_item.py` for wardrobe), and the worn-kit list, hair/hair-colour/brows/lashes slots from the barber offer (`hair.py`), preview
 auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{item,rgb}`,
 `POST /api/render`, `POST /api/colour-reset` (removes overlay + preview palettes, re-renders), `POST /api/verify` (runs the title via `run_dump.py` and reports `In game: count=… · N kits · active P/A` (missing active kit ids named)); `GET /api/state`, `/api/status`, `/preview.png`.
 
-**Quick Look slider (character + outfit).** The top of the left rail replaces combination browsing with a
-one-gesture preset selector: character tabs **Lucia · Mandy · Jason** and a native range slider over that
-character's canonical game outfits from SixNG `ped-look` (`tools/look_outfits.json`, built by
-`tools/build_look_outfits.py`; parts maps for `player_story000_00`, `cs_mandy` and `player_story000_01`
-under `handoff/tint/`). Lucia has **272** outfits, Mandy **9**, Jason **232**; Mandy defaults to outfit 1
-`undies gstring, bra bikini` (`181b1544`, kits `662d9bf7` bra bikini + `191c995c` g-string + `9690a6d0`
-flip-flops/necklace/nails), so clicking **Mandy** in her tab lands on her bikini in one click. Prev/next
-arrows, ticks by dragging and character clicks queue and apply via `POST /api/quick-look
-{character,outfit}` → `tools/quick_look.py`: save-garage `charlooks.apply` writes the character base
-(`own` look for Lucia/Jason, confirmed `mandy` look for Mandy) to the look records, then an outfit-only
-custom preset writes the outfit's kits to the worn record (and pointers/cache where known); `render:false`
-is accepted for tests. The workbench context switches `who` (`lucia`/`jason`), render model (`player_story000_00`
-/ `cs_mandy` / `player_story000_01`) and ped-parts catalogue with the character; animation playback stays
-Lucia-only (panel shows `Lucia story look only` and disables outside Lucia). Preview saves hot-swap through
-the same `/look.glb`/`/preview.png` URLs with the render queue coalescing bursts; `tools/workbench_look_test.py
-[port]` checks all three characters, Mandy's bikini default, slider outfit changes, Jason model/animation
-disable and console cleanliness (backup/restores the save). Preview screenshot: `handoff/ui/workbench-quicklook.png`.
+**Quick Look accordion (character + outfit list).** The top of the left rail replaces combination
+browsing with clickable accordion sections — **Lucia (272 outfits)**, **Mandy (9)** and **Jason (232)**
+— backed by SixNG `ped-look` (`tools/look_outfits.json`, built by `tools/build_look_outfits.py`; parts
+maps for `player_story000_00`, `cs_mandy` and `player_story000_01` under `handoff/tint/`). Clicking a
+character header opens its outfit list and selects that character's remembered/default outfit;
+Mandy defaults to outfit 1 **`undies gstring, bra bikini`** (`181b1544`, kits `662d9bf7` bra bikini +
+`191c995c` g-string + `9690a6d0` flip-flops/necklace/nails), so one click on **Mandy** lands on her
+bikini. Each outfit is a clickable row (number + label, active ✓); lists over 12 rows get an inline
+`Filter N outfits…` box so 272/232 entries stay scannable, and clicking the active character header
+collapses/reopens it. Selecting a row updates the Quick Look UI and stage immediately (optimistic,
+measured 0.58 s incl. Playwright round-trip) and queues `POST /api/quick-look {character,outfit}` →
+`tools/quick_look.py`: save-garage `charlooks.apply` writes the character base (`own` look for
+Lucia/Jason, confirmed `mandy` look for Mandy) to the look records, then an outfit-only custom preset
+writes the outfit's kits to the worn record (pointers/cache where known). The browser queue sends at
+most one request in flight and coalesces rapid clicks to the latest selection (`qlQueued`); state
+refreshes debounce (280 ms) and are guard-checked against the selection sequence, so clicks never
+block on the ~2.6 s `/api/state` or on rendering; `render:false` is accepted for tests. The workbench
+context switches `who` (`lucia`/`jason`), render model (`player_story000_00` / `cs_mandy` /
+`player_story000_01`) and ped-parts catalogue with the character. Animation playback works on every
+character (`tools/workbench_anim_test.py`, plus Mandy 27.7 s first build / Jason 20.2 s first build
+verified with time advancing, `Mandy` uses the female clips, `Jason` uses `mega_male_character@jason@`
+clips in `tools/anim_clips_jason.json`), cached per character under `/tmp/workbench-anim/`.
+`tools/workbench_look_test.py [port]` checks the accordion (no range slider), clickable rows,
+Mandy's bikini default, filter on Lucia's 272, instant optimistic selection, coalesced rapid clicks,
+Jason model/male clips, console cleanliness and restores the save. Screenshot:
+`handoff/ui/workbench-quicklook.png`.
 
 Preview image for the current save is `handoff/ui/workbench.png` (copied into the docs
 site as `docs/assets/ui/workbench.png`).
 
 ![Workbench](assets/ui/workbench.png)
 
-![Quick Look slider — Mandy bikini](assets/ui/workbench-quicklook.png)
+![Quick Look accordion — Mandy bikini](assets/ui/workbench-quicklook.png)
 
 ![Tint inspector](assets/ui/workbench-tint.png)
 
@@ -219,14 +228,14 @@ sheen. The workbench and native viewer open on a **front 3/4 view** (theta π/2 
 viewer, yaw −0.6 in `rage-view`), and the scene's 7th column labels the hair material so the web
 loader can mark it for that shading.
 
-Renderer panel controls: **Look** (`Original story (default)` / `Save look`), **Renderer** (`Ray
+Renderer panel controls: **Look** (`Default` / `Saved outfit`), **Renderer** (`Ray
 traced` / `Raster`), **Bounces** (numeric 0–16 hops), **Samples** (1, 2×2), **Shadows**, **Render scale** (50%, 67%
 default, 75%, 100%) and **Upscaler** (FSR 1 EASU+RCAS default / linear); the summary chip reads e.g.
-`ray · b1 · sh · g1 · 67% FSR`. The default preview is the clean **original story look** (SixNG outfit
-0 for `player_story000_00`: cropped top, denim shorts, high-tops, dark story ponytail; save worn kits,
-body sliders and barber edits are ignored) — the stage tag reads `ORIGINAL STORY DEFAULT`. Selecting
-`Save look` or making any edit (Wear/Remove/colour/body dial) switches the preview to the save look
-and re-renders. Settings
+`ray · b1 · sh · g1 · 67% FSR`. **Default** is the clean canonical outfit (SixNG outfit 0 for the
+active character; save kit edits, body sliders and barber edits are ignored) — the stage tag reads
+`DEFAULT`. Selecting **Saved outfit** or making any edit (Wear/Remove/colour/body dial/Quick Look row)
+switches the preview to the saved outfit and re-renders; when a Quick Look outfit is active the
+stage tag shows `OUTFIT · <CHARACTER> · n/N`. Settings
 go through `POST /api/settings` and `GET /api/state`; `viewer.setMode()` toggles the raster canvas and
 `viewer.setRaySettings()` applies scale/bounces/samples/shadows/upscaler without a server render.
 `Export PNG` runs the active mode at the current orbit. The server-rendered `/preview.png` remains the
@@ -235,7 +244,7 @@ camera is re-read for each traced frame.
 
 `tools/workbench_rt_test.py [port]` is the Playwright check (headless Chromium SwiftShader on this
 machine): it waits for RT readiness and temporal convergence (`rtSamples == rtMaxSamples == 16`),
-verifies the renderer panel options and that the default is the original-story look, exports a 552²
+verifies the renderer panel options and that the look selector defaults to `Default`, exports a 552²
 PNG, toggles raster/ray, orbits and confirms the traced image changes, switches scale/upscaler and
 confirms linear and FSR outputs differ, and reports console errors. Checked separately in headed
 Chromium on the RX 9070 XT (ANGLE AMD GPU) and headed Firefox 162: all reached 16/16 accumulation
@@ -283,11 +292,14 @@ higher-contrast select/number fields. Loading screenshot: `handoff/ui/workbench-
 
 The workbench can play the game's clips on the current look. Server-side, the workbench lazily
 exports a skinned animated GLB (`/look-anim.glb`) with SixNG from the same look parts as the static
-preview — `--look 0` for the original story look, or `--parts` + per-drawable `--tint` specs +
-`--body-shape`/`--rig helpers` for the save look — with five clips from `tools/anim_clips.json`:
-**Idle** (16.3 s), **Walk** (5.4 s), **Run** (2.5 s), **Sprint** (2.4 s) and **Ready idle** (8.7 s).
-The build is cached in `/tmp/workbench-anim/` keyed by preview mode and preview timestamp; textures
-referenced by the GLB are served under `/textures/…` from `/tmp/workbench-anim/textures/`.
+preview — `--look 0` for the default look, or `--parts` + per-drawable `--tint` specs +
+`--body-shape`/`--rig helpers` for the saved outfit. Lucia and Mandy use the five female clips in
+`tools/anim_clips.json`: **Idle** (16.3 s), **Walk** (5.4 s), **Run** (2.5 s), **Sprint** (2.4 s)
+and **Ready idle** (8.7 s); Jason uses `tools/anim_clips_jason.json`: **Idle**, **Walk**, **Run**,
+**Sprint** and **Dance** (`mega_male_character@jason@…`). The clip table is passed with
+`--anim-clips`; builds are cached per character in `/tmp/workbench-anim/` keyed by preview mode and
+preview timestamp (Lucia `anim.glb`, Mandy/Jason `anim-<character>.glb`); textures referenced by
+the GLB are served under `/textures/…` from `/tmp/workbench-anim/textures/`.
 
 In the browser, `viewer.js` loads the graded skinned GLB with Three.js `GLTFLoader` and drives its
 `AnimationMixer`; the static preview's strand-hair mesh is cloned and attached to the animated
@@ -303,7 +315,9 @@ export takes ~10–15 s, and regenerates after a look/save change).
 `tools/workbench_anim_test.py [port]` is the Playwright check: opens the workbench, clicks Play,
 verifies Idle plays and time advances, exports canvas frames, switches to Walk, pauses (time frozen),
 scrubs to 1.5 s, clicks Rest pose, and reports console errors. Verified on the story default and
-save look; screenshot: `handoff/ui/workbench-animation.png`.
+saved outfit; Mandy and Jason playback verified separately (Mandy: Idle plays, time 0.02→0.27 s,
+`ANIMATION · IDLE`; Jason: Idle plays, time 0.02→0.36 s, `ANIMATION · IDLE`, male clips); screenshot:
+`handoff/ui/workbench-animation.png`.
 
 ![Animation playback](assets/ui/workbench-animation.png)
 

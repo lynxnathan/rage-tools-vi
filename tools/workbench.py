@@ -24,7 +24,17 @@ LOOK_GLB = '/tmp/workbench-look.glb'
 ANIM_DIR = '/tmp/workbench-anim'
 ANIM_GLB = os.path.join(ANIM_DIR, 'anim.glb')
 ANIM_KEY = os.path.join(ANIM_DIR, 'key.json')
+def anim_paths(character):
+    if character == 'lucia':
+        return ANIM_GLB, ANIM_KEY
+    return (os.path.join(ANIM_DIR, f'anim-{character}.glb'),
+            os.path.join(ANIM_DIR, f'key-{character}.json'))
 ANIM_CLIPS = json.load(open(os.path.join(TOOLS, 'anim_clips.json')))
+ANIM_CLIPS_JASON = json.load(open(os.path.join(TOOLS, 'anim_clips_jason.json')))
+ANIM_CLIPS_BY_CHAR = {'lucia': ANIM_CLIPS, 'mandy': ANIM_CLIPS, 'jason': ANIM_CLIPS_JASON}
+ANIM_CLIPS_PATH_BY_CHAR = {'lucia': os.path.join(TOOLS, 'anim_clips.json'),
+                           'mandy': os.path.join(TOOLS, 'anim_clips.json'),
+                           'jason': os.path.join(TOOLS, 'anim_clips_jason.json')}
 anim_lock = threading.Lock()
 VENDOR_DIR = os.path.join(ROOT, 'tools/vendor')
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
@@ -116,7 +126,7 @@ render_state = {'busy': False, 'pending': False, 'last': 0.0, 'error': '', 'prev
 verify_state = {'busy': False, 'result': '', 'error': '', 'id': 0}
 render_settings = {'renderer': 'ray', 'bounces': 1, 'shadows': True, 'spp': 1, 'fps_cap': 0, 'render_scale': 0.67, 'upscaler': 'fsr'}
 # The default preview is the clean original-story look (SixNG outfit 0), not the save's worn/modded
-# stack; any save edit or the "Save look" selector switches back to the save look.
+# stack; any save edit or the "Saved outfit" selector switches back to the saved outfit.
 preview_mode = 'story'
 
 def set_preview_mode(mode):
@@ -130,7 +140,7 @@ def look_def(cid=None):
 def context():
     c = look_def()
     return {'character': c['id'], 'name': c['name'], 'who': c['who'], 'model': c['model'],
-            'parts': PARTS_BY_CHAR[c['id']], 'anim': c['id'] == 'lucia'}
+            'parts': PARTS_BY_CHAR[c['id']], 'anim': True}
 
 def quick_look_payload():
     c = look_def()
@@ -138,13 +148,22 @@ def quick_look_payload():
     if not 0 <= idx < len(c['outfits']):
         idx = c['default_outfit']
     o = c['outfits'][idx]
+    chars = []
+    for cid, d in LOOK_OUTFITS.items():
+        chars.append({
+            'id': cid, 'name': d['name'], 'count': len(d['outfits']),
+            'default_outfit': d['default_outfit'], 'model': d['model'], 'who': d['who'],
+            'outfits': [{'index': x['index'], 'id': x['id'], 'label': x['label']} for x in d['outfits']],
+            'animations': [{'label': x['label'], 'clip': x['clip']} for x in ANIM_CLIPS_BY_CHAR[cid]],
+        })
     return {
         'character': c['id'], 'name': c['name'], 'outfit': idx,
         'outfit_id': o['id'], 'label': o['label'],
+        'model': c['model'], 'who': c['who'],
         'outfits': [{'index': x['index'], 'id': x['id'], 'label': x['label']} for x in c['outfits']],
-        'characters': [{'id': cid, 'name': d['name'], 'count': len(d['outfits']),
-                        'default_outfit': d['default_outfit']} for cid, d in LOOK_OUTFITS.items()],
+        'characters': chars,
     }
+
 
 def load_catalogue():
     pj = json.load(open(context()['parts']))
@@ -291,7 +310,7 @@ def state_payload():
         'rendering': render_state['busy'],
         'settings': render_settings,
         'preview_mode': preview_mode,
-        'animations': [{'label': x['label'], 'clip': x['clip']} for x in ANIM_CLIPS] if c['anim'] else [],
+        'animations': [{'label': x['label'], 'clip': x['clip']} for x in ANIM_CLIPS_BY_CHAR[c['character']]],
         'body_dials': body_dials,
     }
 
@@ -398,31 +417,33 @@ def start_render():
 def build_animation():
     # Wait for an active static look render, then build/cache the animated skinned GLB for this look.
     c = context()
-    if not c['anim']:
-        raise RuntimeError('Animation playback is available for Lucia; switch to Lucia in Quick Look.')
+    glb_path, key_path = anim_paths(c['character'])
     t0 = time.time()
     while render_state.get('busy') and time.time() - t0 < 45:
         time.sleep(0.3)
     key = {'mode': preview_mode, 'character': c['character'], 'preview_ts': render_state.get('preview_ts')}
     with anim_lock:
         try:
-            old = json.load(open(ANIM_KEY))
+            old = json.load(open(key_path))
         except Exception:
             old = None
-        if old == key and os.path.exists(ANIM_GLB):
-            return
+        if old == key and os.path.exists(glb_path):
+            return glb_path
         os.makedirs(ANIM_DIR, exist_ok=True)
-        args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--anim-only', '--anim-glb', ANIM_GLB,
-                '--who', c['who'], '--model', c['model'], '--parts', c['parts']]
+        args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--anim-only', '--anim-glb', glb_path,
+                '--who', c['who'], '--model', c['model'], '--parts', c['parts'],
+                '--anim-clips', ANIM_CLIPS_PATH_BY_CHAR[c['character']]]
         if preview_mode == 'story':
             args.append('--story-default')
         r = subprocess.run(args, capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError((r.stderr or r.stdout).strip()[-400:])
         try:
-            json.dump(key, open(ANIM_KEY, 'w'))
+            json.dump(key, open(key_path, 'w'))
         except Exception:
             pass
+    return glb_path
+
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -473,12 +494,23 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send_json({'error': str(e)}, 500)
         if path == '/api/status':
+            c = context()
+            cdef = look_def()
+            idx = look_state['outfit']
+            if not 0 <= idx < len(cdef['outfits']):
+                idx = cdef['default_outfit']
+            o = cdef['outfits'][idx]
             with lock:
-                return self.send_json({'rendering': render_state['busy'],
+                st = {'rendering': render_state['busy'],
                     'preview_ts': render_state['preview_ts'], 'error': render_state['error'],
                     'glb_ready': os.path.exists(LOOK_GLB) and render_state.get('glb_ts', 0) >= 0,
                     'verify_busy': verify_state['busy'], 'verify_result': verify_state['result'],
-                    'verify_error': verify_state['error'], 'verify_id': verify_state['id']})
+                    'verify_error': verify_state['error'], 'verify_id': verify_state['id'],
+                    'character_id': c['character'], 'character': c['name'], 'model': c['model'],
+                    'who': c['who'], 'anim_available': c['anim'],
+                    'quick_look': {'character': cdef['id'], 'outfit': idx, 'outfit_id': o['id'],
+                                   'label': o['label']}}
+            return self.send_json(st)
         if path == '/preview.png':
             return self.send_file(PREVIEW, 'image/png')
         if path == '/look.glb':
@@ -487,12 +519,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(LOOK_GLB, 'model/gltf-binary')
         if path == '/look-anim.glb':
             try:
-                build_animation()
+                anim_glb = build_animation()
             except Exception as e:
                 return self.send_json({'ok': False, 'error': str(e)}, 500)
-            if not os.path.exists(ANIM_GLB):
+            if not os.path.exists(anim_glb):
                 return self.send_error(404)
-            return self.send_file(ANIM_GLB, 'model/gltf-binary')
+            return self.send_file(anim_glb, 'model/gltf-binary')
         if path in ('/viewer.js', '/rtviewer.js'):
             return self.send_file(os.path.join(TOOLS, path.lstrip('/')), 'text/javascript; charset=utf-8')
         if path.startswith('/textures/'):
@@ -557,7 +589,7 @@ class Handler(BaseHTTPRequestHandler):
                 start_render()
             return self.send_json({'ok': True, 'character': cid, 'character_name': cdef['name'],
                                    'model': cdef['model'], 'who': cdef['who'],
-                                   'anim_available': cid == 'lucia', 'outfit': idx, 'quick_look': quick_look_payload(),
+                                   'anim_available': True, 'outfit': idx, 'quick_look': quick_look_payload(),
                                    'label': info.get('label') or cdef['outfits'][idx]['label'],
                                    'message': f"{cdef['name']} · outfit {idx + 1}/{len(cdef['outfits'])} — {info.get('label', '')}"})
         if path == '/api/preview-mode':

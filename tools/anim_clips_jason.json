@@ -1,0 +1,7 @@
+[
+  {"label": "Idle", "clip": "mega_male_character@jason@normal@standing@idle/idle"},
+  {"label": "Walk", "clip": "mega_male_character@jason@normal@standing@pa@walk@neutral/move"},
+  {"label": "Run", "clip": "mega_male_character@jason@normal@standing@pa@run@neutral/move"},
+  {"label": "Sprint", "clip": "mega_male_character@jason@normal@standing@pa@sprint@neutral/move"},
+  {"label": "Dance", "clip": "mega_male_character@jason@special@dance@solo/idle"}
+]

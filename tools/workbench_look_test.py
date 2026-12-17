@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Browser test of the workbench Quick Look outfit slider (Lucia / Mandy / Jason).
+"""Browser test of the workbench Quick Look accordion (Lucia / Mandy / Jason).
 
     python3 tools/workbench_look_test.py [port]   # workbench server must be running (default 8770)
 
-Checks the character selector, Mandy defaulting to her bikini, the range slider changing
-outfits, Jason's model switch and the disabled animation panel outside Lucia.  The request
-is sent with render=false so the test does not wait for a full ray-traced re-render; the save
-is backed up first and restored byte-for-byte afterwards.
+Checks clickable character accordions with outfit lists (no range slider), Mandy defaulting to her
+bikini, filtering Lucia's 272 outfits, immediate optimistic selection and coalesced queueing while
+a selection is in flight, and animation controls/clip options enabled for every character. Quick
+look requests are sent with render=false so the test does not wait for ray-traced re-renders; the
+save is backed up first and restored byte-for-byte afterwards.
 """
 from playwright.sync_api import sync_playwright
 import glob, json, os, re, shutil, sys, tempfile, time, urllib.request
@@ -14,6 +15,23 @@ import glob, json, os, re, shutil, sys, tempfile, time, urllib.request
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8770
 EXE = '/home/lynxnathan/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome'
 SAVES = os.path.expanduser('~/code/VIctory-xmem/local/data/7952987A/saves')
+init_js = r'''(() => {
+  window.__qlPosts = [];
+  const of = window.fetch;
+  window.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (url.includes('/api/quick-look') && init && init.body) {
+      try {
+        const b = JSON.parse(init.body);
+        window.__qlPosts.push({character: b.character, outfit: b.outfit});
+        b.render = false;
+        init = { ...init, body: JSON.stringify(b) };
+      } catch (e) {}
+    }
+    return of(input, init);
+  };
+})();
+'''
 
 def api(path, data=None):
     url = f'http://127.0.0.1:{PORT}{path}'
@@ -35,7 +53,8 @@ def main():
     for f in ('0', '1'):
         if os.path.exists(os.path.join(vdir, f)):
             shutil.copy2(os.path.join(vdir, f), os.path.join(tmp, f))
-    initial = api('/api/state').get('quick_look') or {}
+    initial_full = api('/api/state')
+    initial = initial_full.get('quick_look') or {}
     failed = []
     def check(name, cond, detail=''):
         if cond:
@@ -43,6 +62,14 @@ def main():
         else:
             print('  FAIL ', name, detail, flush=True)
             failed.append(name)
+    def wait_status(pred, timeout=12):
+        t0 = time.time(); last = None
+        while time.time() - t0 < timeout:
+            last = api('/api/status')
+            if pred(last):
+                return last
+            time.sleep(0.15)
+        return last
     try:
         with sync_playwright() as p:
             b = p.chromium.launch(executable_path=EXE, headless=True,
@@ -51,106 +78,157 @@ def main():
             errors = []
             page.on('console', lambda m: errors.append(m.type + ': ' + m.text) if m.type == 'error' else None)
             page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
-            def quiet(route):
-                req = route.request
-                data = json.loads(req.post_data or '{}')
-                data['render'] = False
-                route.continue_(post_data=json.dumps(data))
-            page.route('**/api/quick-look', quiet)
+            page.add_init_script(init_js)
             page.goto(f'http://127.0.0.1:{PORT}/', wait_until='load')
-            page.wait_for_selector('#quick-look .ql-char', timeout=15000)
+            page.wait_for_selector('#ql-acc .ql-sec', timeout=15000)
+            page.wait_for_selector('#frame.viewer-ready', timeout=60000)
+            page.wait_for_timeout(500)
             def snap():
-                return page.evaluate("""() => ({
-                  chars: [...document.querySelectorAll('.ql-char')].map(x => [x.dataset.char, x.textContent, x.classList.contains('active')]),
-                  label: document.getElementById('ql-label').textContent,
-                  count: document.getElementById('ql-count').textContent,
-                  slider: [document.getElementById('ql-slider').min, document.getElementById('ql-slider').max, document.getElementById('ql-slider').value],
-                  crumb: document.getElementById('crumb-name').textContent,
-                  model: document.getElementById('crumb-model').textContent,
-                  stage: document.getElementById('stage-name').textContent,
-                  stageMode: document.getElementById('stage-mode').textContent,
-                  animDisabled: document.getElementById('anim-play').disabled,
-                  animStatus: document.getElementById('anim-status').textContent,
-                  quick: document.getElementById('quick-look') ? true : false
-                })""")
-            def wait_for(pred, timeout=20):
+                return page.evaluate("""() => {
+                  const secs = [...document.querySelectorAll('.ql-sec')];
+                  const active = document.querySelector('.ql-sec.active');
+                  const ar = active ? active.querySelector('.ql-row.active') : null;
+                  return {
+                    sections: secs.map(s => ({
+                      id: s.dataset.char, active: s.classList.contains('active'), open: s.classList.contains('open'),
+                      meta: (s.querySelector('.ql-sec-meta') || {}).textContent || '',
+                      rows: s.querySelectorAll('.ql-row').length,
+                      visible: [...s.querySelectorAll('.ql-row')].filter(r => r.style.display !== 'none').length,
+                      hasFilter: !!s.querySelector('.ql-filter')
+                    })),
+                    current: document.getElementById('ql-current').textContent,
+                    activeLabel: ar ? ar.querySelector('.ql-txt').textContent : '',
+                    activeIdx: ar ? ar.dataset.idx : null,
+                    hasRange: !!document.querySelector('#quick-look input[type=range]'),
+                    crumb: document.getElementById('crumb-name').textContent,
+                    model: document.getElementById('crumb-model').textContent,
+                    stage: document.getElementById('stage-name').textContent,
+                    stageMode: document.getElementById('stage-mode').textContent,
+                    animOptions: [...document.querySelectorAll('#anim-clip option')].map(o => o.textContent),
+                    animDisabled: document.getElementById('anim-play').disabled,
+                    animStatus: document.getElementById('anim-status').textContent
+                  };
+                }""")
+            def wait_for(pred, timeout=15):
                 t0 = time.time()
                 while time.time() - t0 < timeout:
-                    page.wait_for_timeout(150)
+                    page.wait_for_timeout(100)
                     s = snap()
                     if pred(s):
                         return s
                 return snap()
             s0 = snap()
-            check('quick look panel present with character choices',
-                  s0['quick'] and [c[0] for c in s0['chars']] == ['lucia', 'mandy', 'jason']
-                  and [c[1] for c in s0['chars']] == ['Lucia', 'Mandy', 'Jason'],
-                  str(s0['chars']))
-            check('initial quick look matches server state',
-                  s0['crumb'] == (initial.get('name') or 'Lucia') and s0['count'].endswith('/' + str(len(initial.get('outfits') or []))),
-                  str((s0['crumb'], initial)))
-            # Mandy defaults to her bikini outfit (index 1 of 9)
-            page.click('.ql-char[data-char="mandy"]')
-            s1 = wait_for(lambda s: s['crumb'] == 'Mandy' and 'bikini' in s['label'].lower())
-            check('Mandy quick look opens on her bikini outfit',
+            check('character accordions with clickable outfit rows; no range slider',
+                  [x['id'] for x in s0['sections']] == ['lucia', 'mandy', 'jason']
+                  and [x['rows'] for x in s0['sections']] == [272, 9, 232]
+                  and not s0['hasRange'] and all(x['open'] == x['active'] for x in s0['sections']),
+                  str(s0['sections']))
+            check('initial accordion matches server state and Lucia has its filter control',
+                  s0['crumb'] == (initial.get('name') or 'Lucia')
+                  and next(x for x in s0['sections'] if x['id'] == 'lucia')['hasFilter'] is True,
+                  str((s0['crumb'], initial.get('character'))))
+            if initial.get('character') != 'lucia':
+                page.click('.ql-sec-head[data-char="lucia"]')
+                wait_for(lambda s: s['crumb'] == 'Lucia', 5)
+                wait_status(lambda d: d['character_id'] == 'lucia', 10)
+                s0 = snap()
+            # Mandy header click selects her bikini immediately (optimistic UI before reply)
+            t_click = time.time()
+            page.click('.ql-sec-head[data-char="mandy"]')
+            s1 = wait_for(lambda s: s['crumb'] == 'Mandy' and 'bikini' in s['activeLabel'].lower(), 2)
+            t_ui = round(time.time() - t_click, 2)
+            check('clicking Mandy opens her accordion on the bikini immediately',
                   s1['crumb'] == 'Mandy' and s1['model'] == 'cs_mandy'
-                  and 'bikini' in s1['label'].lower() and s1['count'] == '2/9'
-                  and s1['slider'] == ['0', '8', '1']
-                  and any(c[0] == 'mandy' and c[2] for c in s1['chars']), str(s1))
-            st1 = api('/api/state')
-            check('server context is Mandy and save holds the bikini look',
-                  st1['character_id'] == 'mandy' and st1['model'] == 'cs_mandy'
-                  and st1['quick_look']['outfit'] == 1 and st1['quick_look']['outfit_id'] == '181b1544'
-                  and any(w['drawable'].startswith('brabikini') for w in st1['worn']),
-                  str([w['drawable'] for w in st1['worn'][:8]]))
-            # range slider change to Mandy outfit 0 then back to 1
-            page.evaluate("""() => { const el = document.getElementById('ql-slider'); el.value = '0';
-                                     el.dispatchEvent(new Event('input', {bubbles:true}));
-                                     el.dispatchEvent(new Event('change', {bubbles:true})); }""")
-            s2 = wait_for(lambda s: s['count'] == '1/9' and 'shorts jeans' in s['label'].lower()
-                          and '1/9' in s['stageMode'], 25)
-            check('slider changes Mandy outfit and applies it',
-                  s2['count'] == '1/9' and 'shorts jeans' in s2['label'].lower()
-                  and '1/9' in s2['stageMode']
-                  and api('/api/state')['quick_look']['outfit'] == 0, str(s2))
-            page.evaluate("""() => { const el = document.getElementById('ql-slider'); el.value = '1';
-                                     el.dispatchEvent(new Event('input', {bubbles:true}));
-                                     el.dispatchEvent(new Event('change', {bubbles:true})); }""")
-            s3 = wait_for(lambda s: s['count'] == '2/9' and 'bikini' in s['label'].lower()
-                          and '2/9' in s['stageMode'], 25)
-            check('slider returns to the bikini outfit',
-                  s3['count'] == '2/9' and 'bikini' in s3['label'].lower()
-                  and '2/9' in s3['stageMode'] and api('/api/state')['quick_look']['outfit'] == 1, str(s3))
-            # Jason: male model, 232 outfits, animation panel disabled
-            page.click('.ql-char[data-char="jason"]')
-            s4 = wait_for(lambda s: s['crumb'] == 'Jason' and s['slider'][1] == '231', 25)
-            check('Jason switches the model and outfit slider range',
-                  s4['crumb'] == 'Jason' and s4['model'] == 'player_story000_01'
-                  and s4['count'] == '1/232' and s4['slider'] == ['0', '231', '0']
-                  and s4['animDisabled'] and 'Lucia' in s4['animStatus'], str(s4))
-            stj = api('/api/state')
-            check('server state is Jason with animation unavailable',
-                  stj['character_id'] == 'jason' and stj['model'] == 'player_story000_01'
-                  and stj['anim_available'] is False and stj['animations'] == []
-                  and any(w['drawable'] == 'shorts_cargo_mr1' or 'cargo' in w['drawable'] for w in stj['worn']),
-                  str([w['drawable'] for w in stj['worn'][:8]]))
-            # Lucia: story model, 272 outfits, animation available again
-            page.click('.ql-char[data-char="lucia"]')
-            s5 = wait_for(lambda s: s['crumb'] == 'Lucia' and s['slider'][1] == '271', 25)
-            check('Lucia switches back to the story model and 272-outfit slider',
-                  s5['crumb'] == 'Lucia' and s5['model'] == 'player_story000_00'
-                  and s5['count'] == '1/272' and s5['slider'] == ['0', '271', '0']
-                  and not s5['animDisabled'] and 'rest' in s5['animStatus'].lower(), str(s5))
+                  and 'bikini' in s1['activeLabel'].lower()
+                  and any(x['id'] == 'mandy' and x['open'] and x['active'] for x in s1['sections'])
+                  and t_ui < 1.0, f'{t_ui}s {s1}')
+            st1 = wait_status(lambda d: d['character_id'] == 'mandy' and d['quick_look']['outfit'] == 1)
+            check('server applies Mandy bikini outfit (outfit 1, id 181b1544) with animation enabled',
+                  st1['character_id'] == 'mandy' and st1['quick_look']['outfit'] == 1
+                  and st1['quick_look']['outfit_id'] == '181b1544'
+                  and st1['anim_available']
+                  and s1['animOptions'] == ['Idle', 'Walk', 'Run', 'Sprint', 'Ready idle']
+                  and not s1['animDisabled'],
+                  str((st1['character_id'], st1['quick_look'], st1['anim_available'], s1['animOptions'])))
+            st1full = api('/api/state')
+            check('Mandy bikini kits are in the saved worn record',
+                  st1full['character_id'] == 'mandy'
+                  and any(w['drawable'].startswith('brabikini') for w in st1full['worn'])
+                  and st1full['anim_available'] and len(st1full['animations']) == 5,
+                  str([w['drawable'] for w in st1full['worn'][:6]]))
+            # Collapse and reopen the active accordion header without applying anything
+            page.click('.ql-sec-head[data-char="mandy"]')
+            sc = snap()
+            check('clicking the active character header collapses its accordion',
+                  not next(x for x in sc['sections'] if x['id'] == 'mandy')['open'], str(sc['sections']))
+            page.click('.ql-sec-head[data-char="mandy"]')
+            so = snap()
+            check('clicking it again reopens the outfit list',
+                  next(x for x in so['sections'] if x['id'] == 'mandy')['open'], str(so['sections']))
+            # Rapid clicks while in flight: last selection wins, no wait for server response
+            n_posts = page.evaluate('window.__qlPosts.length')
+            page.click('.ql-row[data-char="mandy"][data-idx="0"]')
+            t_rapid = time.time()
+            page.click('.ql-row[data-char="mandy"][data-idx="1"]')
+            sr = wait_for(lambda s: s['activeIdx'] == '1' and 'bikini' in s['activeLabel'].lower(), 1)
+            t_rapid = round(time.time() - t_rapid, 2)
+            check('rapid row clicks update selection immediately and coalesce to the last',
+                  sr['activeIdx'] == '1' and 'bikini' in sr['activeLabel'].lower() and t_rapid < 1.0,
+                  f'{t_rapid}s {sr["activeLabel"]}')
+            st_rapid = wait_status(lambda d: d['character_id'] == 'mandy' and d['quick_look']['outfit'] == 1)
+            check('coalesced burst saved the latest Mandy outfit',
+                  st_rapid['quick_look']['outfit'] == 1 and st_rapid['quick_look']['outfit_id'] == '181b1544'
+                  and page.evaluate('window.__qlPosts.length') - n_posts <= 2,
+                  f'{page.evaluate("window.__qlPosts.length") - n_posts} requests')
+            # Lucia accordion filter: 272 outfits narrowed by text, click selects one
+            page.click('.ql-sec-head[data-char="lucia"]')
+            sl = wait_for(lambda s: s['crumb'] == 'Lucia' and s['model'] == 'player_story000_00'
+                          and any(x['id'] == 'lucia' and x['open'] for x in s['sections']), 3)
+            filtered = page.evaluate("""() => {
+              const inp = document.querySelector('.ql-filter[data-char="lucia"]');
+              inp.value = 'hoodie'; inp.dispatchEvent(new Event('input', {bubbles: true}));
+              const sec = document.querySelector('.ql-sec[data-char="lucia"]');
+              const rows = [...sec.querySelectorAll('.ql-row')].filter(r => r.style.display !== 'none');
+              return {visible: rows.length, total: sec.querySelectorAll('.ql-row').length,
+                      labels: rows.slice(0, 5).map(r => r.querySelector('.ql-txt').textContent)};
+            }""")
+            check('Lucia 272-outfit filter narrows clickable rows',
+                  filtered['total'] == 272 and 0 < filtered['visible'] < 272
+                  and all('hoodie' in x.lower() for x in filtered['labels']), str(filtered))
+            target_idx = page.evaluate("""() => [...document.querySelectorAll('.ql-sec[data-char="lucia"] .ql-row')]
+                .find(r => r.style.display !== 'none').dataset.idx""")
+            t_click = time.time()
+            page.click('.ql-sec[data-char="lucia"] .ql-row[data-idx="%s"]' % target_idx)
+            sl2 = wait_for(lambda s: s['crumb'] == 'Lucia' and s['activeIdx'] == target_idx, 1)
+            check('clicking a filtered Lucia outfit selects it instantly',
+                  sl2['activeIdx'] == target_idx and time.time() - t_click < 1.2
+                  and any(x['id'] == 'lucia' and x['open'] and x['active'] for x in sl2['sections']),
+                  str((target_idx, sl2['activeLabel'])))
+            stl = wait_status(lambda d: d['character_id'] == 'lucia' and str(d['quick_look']['outfit']) == str(target_idx), 20)
+            check('server applied the clicked Lucia outfit',
+                  stl['character_id'] == 'lucia' and str(stl['quick_look']['outfit']) == str(target_idx),
+                  str(stl['quick_look']))
+            # Jason: model switch, 232 outfits, Jason male clip options enabled
+            page.click('.ql-sec-head[data-char="jason"]')
+            sj = wait_for(lambda s: s['crumb'] == 'Jason' and s['model'] == 'player_story000_01', 8)
+            stjs = wait_status(lambda d: d['character_id'] == 'jason' and d['quick_look']['outfit'] == 0, 20)
+            check('Jason switches model and enables male animation clips',
+                  sj['crumb'] == 'Jason' and sj['model'] == 'player_story000_01'
+                  and any(x['id'] == 'jason' and x['open'] and x['rows'] == 232 for x in sj['sections'])
+                  and sj['animOptions'] == ['Idle', 'Walk', 'Run', 'Sprint', 'Dance']
+                  and not sj['animDisabled'] and 'rest' in sj['animStatus'].lower()
+                  and stjs['character_id'] == 'jason' and stjs['anim_available']
+                  and stjs['quick_look']['outfit'] == 0,
+                  str((sj['animOptions'], stjs['quick_look'])))
             check('no console errors', not errors, str(errors[:5]))
             b.close()
     finally:
-        # put the save back exactly as it was before this test
         for f in ('0', '1'):
             src = os.path.join(tmp, f)
             if os.path.exists(src):
                 shutil.copy2(src, os.path.join(vdir, f))
         shutil.rmtree(tmp, ignore_errors=True)
-    print(json.dumps({'checks_failed': failed,
+    print(json.dumps({'checks_failed': failed, 'instant_select_s': t_ui if 't_ui' in locals() else None,
                       'initial': {k: initial.get(k) for k in ('character', 'outfit', 'label')}}))
     raise SystemExit(1 if failed else 0)
 

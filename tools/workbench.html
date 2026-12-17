@@ -59,38 +59,41 @@ button,input{font:inherit;color:inherit}
 /* left rail */
 .rail{border-right:1px solid var(--line);background:linear-gradient(180deg,rgba(17,19,23,.92),rgba(13,15,18,.92));
   display:flex;flex-direction:column;min-height:0}
-.quick-look{padding:12px 14px 11px;border-bottom:1px solid var(--line);
+.quick-look{padding:11px 10px 10px;border-bottom:1px solid var(--line);
   background:linear-gradient(180deg,rgba(255,93,122,.075),rgba(255,255,255,.015) 70%,rgba(0,0,0,.08))}
-.ql-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
-.ql-title{font-size:10px;letter-spacing:.16em;color:var(--muted);font-weight:700}
-.ql-chars{display:flex;gap:4px}
-.ql-char{height:24px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:#12151a;color:var(--muted);
-  font-size:10.5px;font-weight:600;cursor:pointer;transition:.14s}
-.ql-char:hover{border-color:#4b566b;color:#fff}
-.ql-char.active{background:linear-gradient(180deg,rgba(255,93,122,.27),rgba(255,93,122,.12));
-  border-color:rgba(255,93,122,.68);color:#fff}
-.ql-slider-row{display:flex;align-items:center;gap:8px}
-.ql-arrow{all:unset;width:22px;height:22px;border-radius:6px;border:1px solid var(--line);color:var(--muted);
-  display:grid;place-items:center;cursor:pointer;font-size:13px;line-height:1;background:rgba(0,0,0,.22);flex:none}
-.ql-arrow:hover{color:#fff;border-color:#4b566b}
-.ql-arrow:disabled{opacity:.35;cursor:default}
-.ql-slider{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:22px;margin:0;background:transparent;
-  accent-color:var(--pink);cursor:pointer}
-.ql-slider::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:linear-gradient(90deg,#3b4352,#2a303b);
-  border:1px solid #454f61;box-shadow:inset 0 1px 2px rgba(0,0,0,.55)}
-.ql-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:15px;height:15px;margin-top:-5.5px;
-  border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ffd8df 38%,var(--pink) 74%);
-  border:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 3px rgba(255,93,122,.22),0 2px 6px rgba(0,0,0,.6)}
-.ql-slider::-moz-range-track{height:6px;border-radius:99px;background:linear-gradient(90deg,#3b4352,#2a303b);
-  border:1px solid #454f61}
-.ql-slider::-moz-range-thumb{width:15px;height:15px;border-radius:50%;
-  background:radial-gradient(circle at 35% 30%,#fff,#ffd8df 38%,var(--pink) 74%);
-  border:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 3px rgba(255,93,122,.22),0 2px 6px rgba(0,0,0,.6)}
-.ql-slider:disabled{opacity:.45;cursor:default}
-.ql-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:7px}
-.ql-meta b{color:#f0ece5;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ql-count{flex:none;font:10px ui-monospace,monospace;color:#9aa2b0}
-.ql-sub{margin-top:2px;font-size:9.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ql-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 8px}
+.ql-title{font-size:10px;letter-spacing:.15em;color:var(--muted);font-weight:700}
+.ql-cur{font:10px ui-monospace,monospace;color:#9aa2b0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ql-acc{display:flex;flex-direction:column;gap:5px}
+.ql-sec{border:1px solid var(--line);border-radius:10px;background:#11141a;overflow:hidden}
+.ql-sec.active{border-color:rgba(255,93,122,.55);box-shadow:0 0 0 2px rgba(255,93,122,.08)}
+.ql-sec-head{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:31px;
+  padding:0 9px;cursor:pointer;color:#e7e4de;font-size:11.5px;font-weight:650}
+.ql-sec-head:hover{background:rgba(255,255,255,.045)}
+.ql-sec-head:focus-visible{outline:2px solid rgba(255,93,122,.6);outline-offset:-2px;border-radius:9px}
+.ql-chev{font-size:9px;color:var(--muted);width:9px;display:inline-block;transition:transform .14s}
+.ql-sec.open .ql-chev{transform:rotate(90deg);color:var(--pink)}
+.ql-sec-name{flex:none}
+.ql-sec-meta{margin-left:auto;font:9.5px ui-monospace,monospace;color:var(--dim);white-space:nowrap}
+.ql-sec.active .ql-sec-meta{color:#ffb3c0}
+.ql-body{display:none;border-top:1px solid #232833;background:#0d1014}
+.ql-sec.open .ql-body{display:block}
+.ql-filter-wrap{padding:6px 7px 2px}
+.ql-filter{width:100%;height:25px;border-radius:7px;border:1px solid #2b3240;background:#0b0d11;color:#e7e4de;
+  padding:0 8px;font-size:10.5px;outline:none}
+.ql-filter:focus{border-color:rgba(255,93,122,.55);box-shadow:0 0 0 2px rgba(255,93,122,.10)}
+.ql-list{max-height:166px;overflow:auto;padding:4px 5px 6px;display:flex;flex-direction:column;gap:2px}
+.ql-row{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;padding:5px 7px;
+  border-radius:6px;cursor:pointer;font-size:10.5px;color:#c8cdd7;line-height:1.25}
+.ql-row:hover{background:rgba(255,255,255,.06);color:#fff}
+.ql-row:focus-visible{outline:2px solid rgba(255,93,122,.55);outline-offset:-2px}
+.ql-row.active{background:rgba(255,93,122,.16);color:#fff;font-weight:600}
+.ql-num{font:9px ui-monospace,monospace;color:var(--dim);flex:none;width:21px}
+.ql-row.active .ql-num{color:#ffb3c0}
+.ql-txt{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ql-tick{flex:none;font-size:10px;color:var(--pink);opacity:0}
+.ql-row.active .ql-tick{opacity:1}
+.ql-empty{padding:8px;color:var(--dim);font-size:10px;text-align:center}
 
 .search-wrap{padding:10px 14px 10px}
 .search{position:relative}
@@ -359,7 +362,7 @@ button,input{font:inherit;color:inherit}
     <button class="btn" id="btn-verify" title="Run the title and read the outfit dump">
       Verify in game
     </button>
-    <button class="btn" id="btn-render" title="Render the worn look again">
+    <button class="btn" id="btn-render" title="Render the current outfit again">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Re-render
     </button>
@@ -370,15 +373,9 @@ button,input{font:inherit;color:inherit}
       <div class="quick-look" id="quick-look">
         <div class="ql-head">
           <span class="ql-title">QUICK LOOK</span>
-          <div class="ql-chars" id="ql-chars"></div>
+          <span class="ql-cur" id="ql-current">—</span>
         </div>
-        <div class="ql-slider-row">
-          <button class="ql-arrow" id="ql-prev" title="Previous outfit" aria-label="Previous outfit">‹</button>
-          <input type="range" class="ql-slider" id="ql-slider" min="0" max="0" step="1" value="0" aria-label="Outfit">
-          <button class="ql-arrow" id="ql-next" title="Next outfit" aria-label="Next outfit">›</button>
-        </div>
-        <div class="ql-meta"><b id="ql-label">—</b><span class="ql-count" id="ql-count">0/0</span></div>
-        <div class="ql-sub" id="ql-sub">Game outfits · one click applies to the save</div>
+        <div class="ql-acc" id="ql-acc" aria-label="Character outfits"></div>
       </div>
       <div class="search-wrap">
         <div class="search">
@@ -394,7 +391,7 @@ button,input{font:inherit;color:inherit}
 
     <main class="stage">
       <div class="stage-top">
-        <div class="stage-tag"><b>PREVIEW</b> &nbsp;·&nbsp; <span id="stage-mode">ORIGINAL STORY DEFAULT</span></div>
+        <div class="stage-tag"><b>PREVIEW</b> &nbsp;·&nbsp; <span id="stage-mode">DEFAULT</span></div>
         <div style="display:flex;align-items:center;gap:8px">
           <div class="zoom" style="display:flex;gap:6px;align-items:center">
             <button id="zoom-out" title="Zoom out" style="all:unset;cursor:pointer;padding:0 5px;color:#8d95a3">−</button>
@@ -408,10 +405,10 @@ button,input{font:inherit;color:inherit}
         <div class="halo"></div>
         <div class="frame loading" id="frame">
           <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
-          <img id="preview" alt="Worn look preview">
+          <img id="preview" alt="Outfit preview">
           <canvas id="viewport" aria-label="Interactive 3D preview"></canvas>
           <canvas id="viewport-rt" aria-label="Ray traced 3D preview"></canvas>
-          <div class="render-badge" id="render-badge" style="display:none"><span class="dot" id="badge-dot"></span><span id="badge-text">Rendering worn look…</span></div>
+          <div class="render-badge" id="render-badge" style="display:none"><span class="dot" id="badge-dot"></span><span id="badge-text">Rendering outfit…</span></div>
           <div class="load-steps show" id="load-steps" aria-live="polite">
             <div class="load-head">
               <span class="load-spinner"></span>
@@ -487,7 +484,7 @@ button,input{font:inherit;color:inherit}
       <div class="panel" id="render-panel">
         <div class="lbl"><span style="flex:none;letter-spacing:.15em">RENDERER</span><span class="pal" id="render-summary"></span></div>
         <div class="settings">
-          <label>look<select id="set-look"><option value="story">Original story (default)</option><option value="save">Save look</option></select></label>
+          <label>look<select id="set-look"><option value="story">Default</option><option value="save">Saved outfit</option></select></label>
           <label>tracer<select id="set-renderer"><option value="ray">Ray traced</option><option value="raster">Raster</option></select></label>
           <label>bounces<input id="set-bounces" type="number" min="0" max="16" step="1" value="1"></label>
           <label>samples<select id="set-spp"><option value="1">1</option><option value="2">2×2</option></select></label>
@@ -523,7 +520,8 @@ let slotName = 'top', itemId = null, filter = '', previewTs = 0;
 let viewer = null, viewerReady = false, glbLoading = false, glbTs = 0, desiredGlbTs = null, autoRenderTried = false;
 let loadHideTimer = null, loadSamples = { samples: 0, max: 16 };
 let animLoaded = false, animLoading = false, animLastActive = false;
-let qlBusy = false, qlMemory = {}, qlCurrent = null, qlPending = null;
+let qlMemory = {}, qlOpen = null, qlBuiltKey = '', qlFilters = {}, qlSeq = 0, qlQueued = null, qlInFlight = false, qlRefreshTimer = null;
+let animChar = '';
 const loadStatus = { preview: 'pending', model: 'pending', ray: 'pending' };
 window.__loadTrace = [];
 const $ = id => document.getElementById(id);
@@ -542,6 +540,7 @@ const icons = {
 };
 const rgbCss = c => c ? `rgb(${c[0]},${c[1]},${c[2]})` : '';
 const pretty = s => s ? s.replace(/_full$|_cull$/, '').replace(/_/g, ' ') : '';
+const escHtml = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function toast(msg, err=false){
   const t=$('toast'); t.textContent=msg; t.className='toast show'+(err?' err':'');
@@ -674,6 +673,8 @@ function drawAnimOptions(){
   if (keep && Number(keep) < labels.length) sel.value = keep;
 }
 function updateAnimUI(st){
+  const curChar = (state && state.character_id) || 'lucia';
+  if (curChar !== animChar) { animChar = curChar; animLoaded = false; animLastActive = false; animLoading = false; }
   st = st || { ready: false, active: false, playing: false, index: Number($('anim-clip').value) || 0, time: 0, duration: 0 };
   if (!st.ready && !st.active && !animLoading) animLoaded = false;
   const active = !!st.active;
@@ -691,7 +692,7 @@ function updateAnimUI(st){
   $('anim-time').disabled = !(animLoaded && active && animAvail);
   $('anim-rest').disabled = !(animLoaded && active && animAvail);
   if (!animAvail) {
-    $('anim-status').textContent = 'Lucia story look only';
+    $('anim-status').textContent = 'animation unavailable';
   } else if (active) {
     $('anim-status').textContent = `${label} · ${st.playing ? 'playing' : 'paused'}`;
     $('stage-mode').textContent = `ANIMATION · ${label.toUpperCase()}`;
@@ -748,105 +749,191 @@ function selectSlot(name){
   filter = $('search').value.trim().toLowerCase();
   drawSlots(); drawItems(); drawInspector();
 }
+function qlCharInfo(ql, id){
+  return ((ql && ql.characters) || []).find(c => c.id === id) || null;
+}
+function buildQuickLookDom(ql){
+  const acc = $('ql-acc');
+  const chars = (ql && ql.characters) || [];
+  const key = chars.map(c => c.id + ':' + ((c.outfits || []).length)).join('|');
+  if (key === qlBuiltKey && acc.children.length) return;
+  qlBuiltKey = key; qlFilters = {};
+  acc.innerHTML = chars.map(c => {
+    const outfits = c.outfits || [];
+    const rows = outfits.map(o => `<button class="ql-row" role="option" aria-selected="false" data-char="${c.id}"
+        data-idx="${o.index}" title="${escHtml(o.label)}">
+        <span class="ql-num">${String(o.index + 1).padStart(3, '0')}</span>
+        <span class="ql-txt">${escHtml(o.label)}</span><span class="ql-tick">✓</span></button>`).join('');
+    const search = outfits.length > 12
+      ? `<div class="ql-filter-wrap"><input class="ql-filter" data-char="${c.id}" placeholder="Filter ${outfits.length} outfits…" autocomplete="off" aria-label="Filter ${escHtml(c.name)} outfits"></div>`
+      : '';
+    return `<section class="ql-sec" data-char="${c.id}">
+      <button class="ql-sec-head" data-char="${c.id}" title="Show ${escHtml(c.name)} outfits" aria-expanded="false">
+        <span class="ql-chev">▸</span><span class="ql-sec-name">${escHtml(c.name)}</span><span class="ql-sec-meta">${outfits.length}</span>
+      </button>
+      <div class="ql-body">${search}<div class="ql-list" role="listbox" aria-label="${escHtml(c.name)} outfits">${rows}</div></div>
+    </section>`;
+  }).join('');
+  acc.querySelectorAll('.ql-sec-head').forEach(btn => btn.onclick = () => {
+    const id = btn.dataset.char;
+    const ql = state && state.quick_look; if (!ql) return;
+    if (ql.character === id) {
+      qlOpen = qlOpen === id ? '' : id;
+      updateQuickLookUI(true);
+    } else {
+      qlOpen = id;
+      const info = qlCharInfo(ql, id);
+      const remembered = qlMemory[id];
+      chooseQuickLook(id, remembered !== undefined ? remembered : (info ? info.default_outfit : 0));
+    }
+  });
+  acc.querySelectorAll('.ql-row').forEach(btn => btn.onclick = () => {
+    chooseQuickLook(btn.dataset.char, Number(btn.dataset.idx) || 0);
+  });
+  acc.querySelectorAll('.ql-filter').forEach(inp => {
+    inp.oninput = () => {
+      qlFilters[inp.dataset.char] = inp.value.trim().toLowerCase();
+      filterQuickLookList(inp.dataset.char);
+    };
+    inp.onclick = e => e.stopPropagation();
+  });
+}
+function filterQuickLookList(charId){
+  const sec = document.querySelector(`.ql-sec[data-char="${charId}"]`);
+  if (!sec) return;
+  const q = qlFilters[charId] || '';
+  let shown = 0;
+  sec.querySelectorAll('.ql-row').forEach(row => {
+    const hit = !q || row.querySelector('.ql-txt').textContent.toLowerCase().includes(q);
+    row.style.display = hit ? '' : 'none';
+    if (hit) shown++;
+  });
+  const list = sec.querySelector('.ql-list');
+  let empty = sec.querySelector('.ql-empty');
+  if (!shown && !empty) {
+    empty = document.createElement('div'); empty.className = 'ql-empty';
+    empty.textContent = 'No outfits match that filter.'; list.appendChild(empty);
+  } else if (empty && shown) empty.remove();
+}
+function updateQuickLookUI(scrollActive){
+  const ql = state && state.quick_look;
+  if (!ql) return;
+  buildQuickLookDom(ql);
+  if (qlOpen === null) qlOpen = ql.character;
+  const activeInfo = qlCharInfo(ql, ql.character);
+  const activeTotal = activeInfo ? (activeInfo.outfits || []).length : (ql.outfits || []).length;
+  $('ql-current').textContent = `${ql.name || ql.character} · ${ql.outfit + 1}/${activeTotal}`;
+  $('ql-current').title = ql.label || '';
+  document.querySelectorAll('.ql-sec').forEach(sec => {
+    const id = sec.dataset.char;
+    const info = qlCharInfo(ql, id);
+    const active = id === ql.character;
+    const open = id === qlOpen;
+    sec.classList.toggle('active', active);
+    sec.classList.toggle('open', open);
+    const head = sec.querySelector('.ql-sec-head');
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const meta = sec.querySelector('.ql-sec-meta');
+    const total = info ? (info.outfits || []).length : 0;
+    meta.textContent = active ? `${ql.outfit + 1}/${total}` : `${total} outfits`;
+    sec.querySelectorAll('.ql-row').forEach(row => {
+      const on = active && Number(row.dataset.idx) === ql.outfit;
+      row.classList.toggle('active', on);
+      row.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (open) filterQuickLookList(id);
+  });
+  if (scrollActive) {
+    const row = document.querySelector(`.ql-sec[data-char="${ql.character}"] .ql-row.active`);
+    if (row) row.scrollIntoView({block: 'nearest'});
+  }
+}
 function drawQuickLook(ql){
   if (!ql) return;
-  qlCurrent = ql;
-  qlMemory[ql.character] = ql.outfit;
-  $('ql-chars').innerHTML = (ql.characters || []).map(c =>
-    `<button class="ql-char ${c.id === ql.character ? 'active' : ''}" data-char="${c.id}" title="${c.name} · ${c.count} outfits">${c.name}</button>`
-  ).join('');
-  document.querySelectorAll('.ql-char').forEach(b => b.onclick = () => {
-    const c = (ql.characters || []).find(x => x.id === b.dataset.char);
-    const isCurrent = b.dataset.char === (state.quick_look && state.quick_look.character);
-    const remembered = qlMemory[b.dataset.char];
-    const outfit = remembered !== undefined ? remembered : (c ? c.default_outfit : 0);
-    if (isCurrent && !qlBusy) { qlSetLabel(ql.outfits || [], outfit); return; }
-    applyQuickLook(b.dataset.char, outfit);
-  });
-  const slider = $('ql-slider');
-  slider.disabled = false;
-  slider.oninput = () => qlSetLabel(ql.outfits, Number(slider.value) || 0);
-  slider.onchange = () => applyQuickLook(ql.character, Number(slider.value) || 0);
-  $('ql-prev').onclick = () => {
-    const n = Math.max(0, Number(slider.value) - 1);
-    slider.value = String(n); qlSetLabel(ql.outfits, n); applyQuickLook(ql.character, n);
-  };
-  $('ql-next').onclick = () => {
-    const n = Math.min(ql.outfits.length - 1, Number(slider.value) + 1);
-    slider.value = String(n); qlSetLabel(ql.outfits, n); applyQuickLook(ql.character, n);
-  };
-  qlSetLabel(ql.outfits || [], ql.outfit || 0);
+  if (!qlInFlight && !qlQueued) qlMemory[ql.character] = ql.outfit;
+  if (qlOpen === null) qlOpen = ql.character;
+  updateQuickLookUI(false);
 }
 function drawStageMeta(){
   if (!state) return;
   $('stage-name').textContent = state.character || 'Lucia';
   const ql = state.quick_look;
-  if (state.preview_mode === 'story') $('stage-sub').textContent = `Leonida · ${state.character || 'Lucia'} story default`;
+  if (state.preview_mode === 'story') $('stage-sub').textContent = `Leonida · ${state.character || 'Lucia'} default`;
   else if (ql && ql.character === (state.character_id || 'lucia')) $('stage-sub').textContent = `Leonida · ${ql.label} · outfit ${ql.outfit + 1}/${(ql.outfits || []).length}`;
-  else $('stage-sub').textContent = 'Leonida · Save look';
+  else $('stage-sub').textContent = 'Leonida · saved outfit';
 }
-async function applyQuickLook(character, outfit){
-  if (qlBusy) { qlPending = [character, outfit]; return; }
-  qlBusy = true; qlPending = null;
-  const ql = state.quick_look || {};
-  const label = (ql.outfits && ql.outfits[outfit] && ql.outfits[outfit].label) || ('outfit ' + (outfit + 1));
-  toast(`Applying ${character} · ${label}…`);
-  try {
-    const r = await fetch('/api/quick-look', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({character, outfit})});
-    const j = await r.json();
-    if (!j.ok) { toast('Quick look failed: ' + (j.error || 'unknown'), true); await refresh(); return; }
-    qlMemory[character] = outfit;
-    if (j.quick_look && state) {
-      state.quick_look = j.quick_look;
-      state.character = j.character_name || state.character;
-      state.character_id = j.character || state.character_id;
-      state.model = j.model || state.model;
-      state.who = j.who || state.who;
-      state.anim_available = !!j.anim_available;
-      $('crumb-name').textContent = state.character;
-      $('crumb-model').textContent = state.model;
-      drawQuickLook(state.quick_look); drawStageMeta(); drawSettings();
-      if (viewer) updateAnimUI(viewer.animationState());
-    }
-    prepareLookLoad();
-    await refresh();
-    poll();
-    toast(j.message || `Applied ${character} · ${label}`);
-  } catch (e) {
-    toast('Quick look failed: ' + (e.message || e), true);
-    await refresh();
-  } finally {
-    qlBusy = false;
-    const next = qlPending; qlPending = null;
-    if (next) { applyQuickLook(next[0], next[1]); return; }
-    renderQuickLookControls();
-  }
-}
-function renderQuickLookControls(){
+function chooseQuickLook(character, outfit){
   const ql = state && state.quick_look;
   if (!ql) return;
-  $('ql-slider').disabled = false;
-  document.querySelectorAll('.ql-char').forEach(b => b.disabled = false);
-  const slider = $('ql-slider');
-  const idx = Number(slider.value) || 0;
-  $('ql-prev').disabled = idx <= 0;
-  $('ql-next').disabled = idx >= (ql.outfits || []).length - 1;
-}
-function qlSetLabel(outfits, idx){
-  const o = outfits[idx] || {label: '—'};
-  $('ql-label').textContent = o.label || ('outfit ' + (idx + 1));
-  $('ql-count').textContent = `${outfits.length ? idx + 1 : 0}/${outfits.length}`;
-  const c = (state && state.quick_look) || {};
-  $('ql-slider').min = '0';
-  $('ql-slider').max = String(Math.max(0, outfits.length - 1));
-  $('ql-slider').value = String(idx);
-  $('ql-prev').disabled = idx <= 0;
-  $('ql-next').disabled = idx >= outfits.length - 1;
-  if (state && c.characters) {
-    const active = c.characters.find(x => x.id === c.character);
-    if (active) $('ql-sub').textContent = `${state.model || ''} · ${outfits.length} game outfits · click applies`;
+  const info = qlCharInfo(ql, character);
+  if (!info) return;
+  const outfits = info.outfits || [];
+  outfit = Math.max(0, Math.min(outfits.length - 1, Number(outfit) || 0));
+  const o = outfits[outfit];
+  if (!o) return;
+  const prevChar = state.character_id || ql.character;
+  qlMemory[character] = outfit;
+  qlOpen = character;
+  qlSeq++;
+  state.quick_look = { ...ql, character, name: info.name, outfit, outfit_id: o.id, label: o.label,
+                       model: info.model || ql.model, who: info.who || ql.who, outfits,
+                       characters: ql.characters };
+  state.character = info.name; state.character_id = character;
+  state.model = info.model || state.model; state.who = info.who || state.who;
+  state.anim_available = true;
+  if (info.animations) { state.animations = info.animations; drawAnimOptions(); }
+  if (prevChar !== character && viewer) {
+    try { viewer.leaveAnimation(); } catch (e) {}
+    animLoaded = false; animLastActive = false;
   }
+  $('crumb-name').textContent = state.character;
+  $('crumb-model').textContent = state.model;
+  updateQuickLookUI(true); drawStageMeta(); drawSettings();
+  if (viewer) updateAnimUI(viewer.animationState());
+  qlQueued = { character, outfit, seq: qlSeq };
+  pumpQuickLook();
+}
+async function pumpQuickLook(){
+  if (qlInFlight || !qlQueued) return;
+  const req = qlQueued; qlQueued = null; qlInFlight = true;
+  try {
+    const r = await fetch('/api/quick-look', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({character: req.character, outfit: req.outfit})});
+    const j = await r.json();
+    if (!j.ok) {
+      if (req.seq === qlSeq) { toast('Quick look failed: ' + (j.error || 'unknown'), true); scheduleStateRefresh(); }
+      return;
+    }
+    if (req.seq === qlSeq && state) {
+      if (j.quick_look) state.quick_look = j.quick_look;
+      state.character = j.character_name || state.character;
+      state.character_id = j.character || state.character_id;
+      state.model = j.model || state.model; state.who = j.who || state.who;
+      state.anim_available = true;
+      const info = qlCharInfo(state.quick_look, req.character);
+      if (info && info.animations) { state.animations = info.animations; drawAnimOptions(); }
+      $('crumb-name').textContent = state.character;
+      $('crumb-model').textContent = state.model;
+      updateQuickLookUI(false); drawStageMeta(); drawSettings();
+      if (viewer) updateAnimUI(viewer.animationState());
+      prepareLookLoad();
+      toast(`Previewing ${state.character} · ${j.label || req.outfit}`, false);
+      scheduleStateRefresh();
+    }
+  } catch (e) {
+    if (req.seq === qlSeq) { toast('Quick look failed: ' + (e.message || e), true); scheduleStateRefresh(); }
+  } finally {
+    qlInFlight = false;
+    if (qlQueued) pumpQuickLook();
+  }
+}
+function scheduleStateRefresh(){
+  clearTimeout(qlRefreshTimer);
+  const seq = qlSeq;
+  qlRefreshTimer = setTimeout(async () => {
+    if (seq !== qlSeq) return;
+    try { await refresh(seq); } catch (e) { console.error('state refresh failed', e); }
+  }, 280);
 }
 function drawSlots(){
   $('slots').innerHTML = state.slots.map(s=>`
@@ -995,8 +1082,10 @@ function drawWorn(){
   }
   $('worn').innerHTML = rows.join('') || '<div class="empty">No worn kits found.</div>';
 }
-async function refresh(){
-  const r = await fetch('/api/state'); state = await r.json();
+async function refresh(guardSeq){
+  const r = await fetch('/api/state'); const next = await r.json();
+  if (guardSeq !== undefined && guardSeq !== qlSeq) return false;
+  state = next;
   $('save-ver').textContent = state.save_version;
   $('crumb-name').textContent = state.character;
   $('crumb-model').textContent = state.model;
@@ -1005,6 +1094,7 @@ async function refresh(){
   drawQuickLook(state.quick_look); drawStageMeta();
   if (viewer) updateAnimUI(viewer.animationState());
   updatePreview();
+  return true;
 }
 async function initViewer(){
   try {
@@ -1060,7 +1150,7 @@ async function poll(){
   $('render-text').textContent = busy ? 'Rendering…' : (s.error ? 'Render failed' : 'Live preview');
   $('frame').classList.toggle('loading', busy);
   $('render-badge').style.display = busy ? '' : 'none';
-  $('badge-text').textContent = busy ? 'Rendering worn look…' : '';
+  $('badge-text').textContent = busy ? 'Rendering outfit…' : '';
   if(s.preview_ts && s.preview_ts !== previewTs){
     previewTs = s.preview_ts;
     prepareLookLoad();
@@ -1152,8 +1242,8 @@ function drawSettings(){
   const pm = state.preview_mode || 'story';
   $('set-look').value = pm;
   const ql = state.quick_look;
-  $('stage-mode').textContent = pm === 'story' ? 'ORIGINAL STORY DEFAULT'
-    : (ql ? `OUTFIT · ${(state.character || '').toUpperCase()} · ${ql.outfit + 1}/${(ql.outfits || []).length}` : 'WORN LOOK');
+  $('stage-mode').textContent = pm === 'story' ? 'DEFAULT'
+    : (ql ? `OUTFIT · ${(state.character || '').toUpperCase()} · ${ql.outfit + 1}/${(ql.outfits || []).length}` : 'SAVED OUTFIT');
   $('set-renderer').value = st.renderer;
   $('set-bounces').value = String(st.bounces);
   $('set-shadows').checked = !!st.shadows;
@@ -1172,7 +1262,7 @@ async function pushPreviewMode(){
   const j = await r.json();
   if(j.ok){
     await refresh(); poll();
-    toast(mode === 'story' ? 'Preview: original story default' : 'Preview: save look');
+    toast(mode === 'story' ? 'Preview: Default' : 'Preview: saved outfit');
   } else toast('Preview mode failed: '+(j.error||'unknown'), true);
 }
 async function pushSettings(){

@@ -311,7 +311,7 @@ def main():
           and save_view.BODY_SLIDER_CONTROLS.get('Other: control 7de8f05d') == 'gcbellyround'
           and save_view.BODY_SLIDER_CONTROLS.get('Other: control b0eae798') == 'gcplasticbreasts')
 
-    # quick-look slider: canonical outfits from SixNG ped-look for Lucia/Mandy/Jason
+    # quick-look accordion: canonical outfits from SixNG ped-look for Lucia/Mandy/Jason
     looks = json.load(open(ROOT / 'tools/look_outfits.json'))
     check("look_outfits: Lucia, Mandy, Jason canonical outfits",
           list(looks) == ['lucia', 'mandy', 'jason']
@@ -345,23 +345,41 @@ def main():
     check("workbench context switches character/model/parts for quick look",
           ctx['character'] == 'mandy' and ctx['name'] == 'Mandy' and ctx['who'] == 'lucia'
           and ctx['model'] == 'cs_mandy' and ctx['parts'].endswith('ped-parts-cs_mandy.json')
-          and ctx['anim'] is False)
+          and ctx['anim'] is True)
     ql_payload = workbench.quick_look_payload()
     check("workbench quick-look payload carries active outfit and characters",
           ql_payload['character'] == 'mandy' and ql_payload['outfit'] == 1
           and 'bikini' in ql_payload['label'].lower() and len(ql_payload['outfits']) == 9
           and [(c['id'], c['count'], c['default_outfit']) for c in ql_payload['characters']]
-          == [('lucia', 272, 0), ('mandy', 9, 1), ('jason', 232, 0)])
+          == [('lucia', 272, 0), ('mandy', 9, 1), ('jason', 232, 0)]
+          and all(len(c.get('outfits') or []) == c['count'] for c in ql_payload['characters'])
+          and all(c.get('animations') for c in ql_payload['characters'])
+          and len(ql_payload['characters'][2]['animations']) == 5)
     workbench.look_state.update(old_look)
-    check("workbench quick-look endpoint, render flag and UI slider present",
+    check("workbench quick-look endpoint, render flag and accordion UI present",
           '/api/quick-look' in wb_src and "'quick_look'" in wb_src and "context()['parts']" in wb_src
           and "body.get('render', True)" in wb_src
-          and all(k in wb_html for k in ['id="quick-look"', 'id="ql-chars"', 'id="ql-slider"',
-                                         'id="ql-label"', 'id="ql-count"', 'applyQuickLook', 'drawQuickLook'])
-          and 'id="stage-name"' in wb_html and 'id="stage-sub"' in wb_html)
-    check("quick-look uses native range slider styled for both engines",
-          '.ql-slider::-webkit-slider-thumb' in wb_html and '.ql-slider::-moz-range-thumb' in wb_html
-          and "class=\"ql-slider\" id=\"ql-slider\"" in wb_html)
+          and all(k in wb_html for k in ['id="quick-look"', 'id="ql-acc"', 'id="ql-current"',
+                                         'chooseQuickLook', 'pumpQuickLook', 'updateQuickLookUI',
+                                         'ql-sec', 'ql-row', 'ql-filter', 'scheduleStateRefresh',
+                                         'id="stage-name"', 'id="stage-sub"'])
+          and 'ql-slider' not in wb_html and 'applyQuickLook' not in wb_html)
+    check("quick-look accordion is clickable with filter and fast optimistic queue",
+          'role="option"' in wb_html and 'No outfits match that filter' in wb_html
+          and 'qlMemory[character] = outfit' in wb_html and 'qlQueued = { character, outfit, seq: qlSeq }' in wb_html
+          and 'async function chooseQuickLook' not in wb_html)
+    check("workbench naming says Default / saved outfit, not worn look",
+          '>Default</option>' in wb_html and 'Saved outfit' in wb_html
+          and 'ORIGINAL STORY DEFAULT' not in wb_html and 'WORN LOOK' not in wb_html
+          and 'worn look' not in wb_html.lower())
+    check("animation works for every character with male clips for Jason",
+          all(x['clip'].startswith('mega_female_character@lucia@') for x in workbench.ANIM_CLIPS)
+          and all(x['clip'].startswith('mega_male_character@jason@') for x in workbench.ANIM_CLIPS_JASON)
+          and workbench.ANIM_CLIPS_BY_CHAR['mandy'] is workbench.ANIM_CLIPS
+          and workbench.ANIM_CLIPS_BY_CHAR['jason'] is workbench.ANIM_CLIPS_JASON
+          and '--anim-clips' in (ROOT / 'tools/save_view.py').read_text()
+          and "ANIM_CLIPS_PATH_BY_CHAR[c['character']]" in wb_src
+          and (ROOT / 'tools/anim_clips_jason.json').is_file())
     check("save_view hair fallback maps ped-parts hair drawables and prefers barber map",
           "if part.get('slot') == 'hair':" in sv_src
           and "hair_style_by_kit[it['id']] = it['drawable']" in sv_src)

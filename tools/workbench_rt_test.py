@@ -114,7 +114,7 @@ with sync_playwright() as p:
         'ui_has_scale_and_upscaler': options['scale'] == ['0.5', '0.67', '0.75', '1']
             and options['upscaler'] == ['fsr', 'linear'],
         'opens_on_original_story_default': options['look'] == ['story', 'save']
-            and options['lookValue'] == 'story' and 'ORIGINAL STORY' in options['stageMode'].upper(),
+            and options['lookValue'] == 'story' and options['stageMode'].strip().upper() == 'DEFAULT',
         'bounces_variable_0_to_16': options['bouncesTag'] == 'INPUT' and options['bouncesMin'] == '0'
             and options['bouncesMax'] == '16' and b4.get('rt', {}).get('bounces') == 4 and b4_png_len > 5000,
         'loading_ui_three_stages': loader_visible_at_start
