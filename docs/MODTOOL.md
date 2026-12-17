@@ -103,6 +103,17 @@ Mandy's bikini default, filter on Lucia's 272, instant optimistic selection, coa
 Jason model/male clips, console cleanliness and restores the save. Screenshot:
 `handoff/ui/workbench-quicklook.png`.
 
+**Persistent loading status + first-visit hint.** A compact status pill sits bottom-right over the
+stage's orbit/zoom hint (`#work-indicator` inside `.stage-corner`) and stays visible the whole time
+the workbench is still working: applying a Quick Look outfit (`Applying outfit…`), server rendering
+(`Processing · rendering outfit…`), loading/building the GLB (`Loading · model & materials…` /
+`Loading · building model…`), compiling the path tracer / building the BVH / uploading textures / ray
+tracing (`Ray tracing · n/16`), or loading animation (`Loading · animation…`); it disappears when all
+work is done. The orbit/zoom hint itself (`drag orbit · shift / right-drag pan · wheel zoom ·
+double-click reset`) is onboarding only: `localStorage['rage-workbench-visits']` counts opens and the
+hint is hidden from the third visit onwards, while the loading pill always appears whenever work is
+in progress.
+
 Preview image for the current save is `handoff/ui/workbench.png` (copied into the docs
 site as `docs/assets/ui/workbench.png`).
 
@@ -219,12 +230,18 @@ the raster renderer. It renders at an internal **render scale** and upscales to 
 **FSR 1 EASU + RCAS** (`tools/vendor/fsr/`, adapted to GLSL ES 3.00 from lebenwielarry/easu-rcas-shader,
 MIT / AMD FidelityFX FSR 1.0, MIT; credited in `CREDITS.md`) or a plain bilinear filter.
 
-Hair is drawn from fine Skinned ribbon strands (1.0 mm, density 0.25, max 4000 per piece) with
-SixNG's normals and ribbon UVs (root 0 → tip 1), coloured by a vertical gradient sampled from the
-game's own hair-colour item swatch (`tools/hair_colours.json`, 53 Lucia colours, 16 stops; e.g.
-Copper Brown `02851771` averages `[53,39,27]`, root `[28,24,18]` → tip `[88,60,37]`; GTAFits item
-icons sampled, credited in `CREDITS.md`) and shaded with wrapped diffuse + Kajiya-Kay anisotropic
-sheen. The workbench and native viewer open on a **front 3/4 view** (theta π/2 − 0.6 in the web
+Hair is drawn from fine Skinned ribbon strands (0.6 mm, density 0.5 up to 12,000 per piece,
+8 points, tapered to a point at the tip in `hair_glb_to_obj`) with SixNG's normals and ribbon UVs
+(root 0 → tip 1), coloured by a vertical gradient sampled from the game's own hair-colour item
+swatch (`tools/hair_colours.json`, 53 Lucia colours, 16 stops; e.g. Copper Brown `02851771` averages
+`[53,39,27]`, root `[28,24,18]` → tip `[88,60,37]`; GTAFits item icons sampled, credited in
+`CREDITS.md`). Brows/lashes/beard strands are exported from the same groom table (`--hair-slots
+hair,brows,lashes,beard`, guides omitted); SixNG's baked painted `hair-under` head layer is skipped
+(`--no-hair-under`) because its scalp/brow overlay produced red patches on the head, and the
+hair/brows/lashes/beard placeholder triangles in `--parts` are dropped so no stray triangle floats
+above the head. RT shading uses Kajiya-Kay/Marschner-style strand-tangent diffuse + two shifted
+anisotropic highlights (Kajiya & Kay 1989; Marschner et al. 2003) with softened self-shadowing; the
+raster/animation material gets a `MeshPhysicalMaterial` sheen. Hair OBJ caches are `*_fine_v3.obj`. The workbench and native viewer open on a **front 3/4 view** (theta π/2 − 0.6 in the web
 viewer, yaw −0.6 in `rage-view`), and the scene's 7th column labels the hair material so the web
 loader can mark it for that shading.
 

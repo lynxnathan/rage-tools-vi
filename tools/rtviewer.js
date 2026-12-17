@@ -318,21 +318,27 @@ void main() {
           if (occluded(shadowOrigin, sunDir, 100.0)) vis = 0.0;
         }
         if (hair > 0.5) {
-          // Hair: wrapped diffuse + Kajiya-Kay style anisotropic sheen along the strand tangent
-          // (the ribbon's bitangent runs root -> tip), plus a warm secondary highlight.
-          float wrap = clamp((dot(N, sunDir) + 0.45) / 1.45, 0.0, 1.0);
-          vec3 T = normalize(hairT - N * dot(hairT, N) + vec3(1e-6));
+          // Hair: Kajiya-Kay / Marschner-style strand shading (Kajiya & Kay 1989): diffuse is a
+          // function of the strand tangent T (not the flat ribbon normal), with two shifted
+          // anisotropic highlights and softened self-shadowing so dense cards do not go black.
+          vec3 T = normalize(hairT + vec3(1e-6));
+          float td = dot(T, sunDir);
+          float sinTL = sqrt(max(1.0 - td * td, 0.0));
+          float diff = 0.20 + 0.80 * sinTL;
+          diff *= (0.76 + 0.24 * max(dot(N, sunDir), 0.0));
           vec3 H = normalize(sunDir - rd);
           float th = dot(T, H);
           float sinTH = sqrt(max(1.0 - th * th, 0.0));
-          float spec = pow(sinTH, 140.0) * 0.075;
-          vec3 T2 = normalize(T + N * 0.12);
+          float spec1 = pow(sinTH, 110.0) * 0.22;
+          vec3 T2 = normalize(T + N * 0.16);
           float th2 = dot(T2, H);
           float sin2 = sqrt(max(1.0 - th2 * th2, 0.0));
-          spec += pow(sin2, 70.0) * 0.04;
-          rad += tp * (albedo * sunCol * (wrap * 0.78 + 0.06) * vis
-                       + sunCol * spec * vec3(1.0, 0.80, 0.58) * vis);
-          if (depth == 0) rad += tp * albedo * ambCol * 0.85;
+          float spec2 = pow(sin2, 36.0) * 0.12;
+          float lightVis = mix(1.0, vis, 0.22);
+          float specVis = mix(1.0, vis, 0.35);
+          rad += tp * (albedo * sunCol * diff * 0.72 * lightVis
+                       + sunCol * (spec1 + spec2) * vec3(1.0, 0.84, 0.66) * specVis);
+          if (depth == 0) rad += tp * albedo * ambCol * 0.95;
         } else {
           vec3 H = normalize(sunDir - rd);
           float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.05;

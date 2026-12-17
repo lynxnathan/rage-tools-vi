@@ -27,6 +27,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
     page.goto(f'http://127.0.0.1:{PORT}/?slot=body', wait_until='load')
     loader_visible_at_start = page.evaluate("document.getElementById('load-steps').classList.contains('show')")
+    indicator_visible_at_start = page.evaluate("document.getElementById('work-indicator').classList.contains('show')")
     t0 = time.time()
     page.wait_for_selector('#frame.viewer-ready', timeout=60000)
     load_s = round(time.time() - t0, 2)
@@ -47,6 +48,7 @@ with sync_playwright() as p:
     st0 = page.evaluate("window.__viewer.state()")
     page.wait_for_function("!document.getElementById('load-steps').classList.contains('show')", timeout=5000)
     page.wait_for_timeout(400)
+    indicator_after_ready = page.evaluate("document.getElementById('work-indicator').classList.contains('show')")
     load_trace = page.evaluate("window.__loadTrace || []")
     load_steps = page.evaluate("""() => [...document.querySelectorAll('.load-step')].map(el => ({step: el.dataset.step, state: el.dataset.state}))""")
     page.wait_for_timeout(100)
@@ -117,6 +119,7 @@ with sync_playwright() as p:
             and options['lookValue'] == 'story' and options['stageMode'].strip().upper() == 'DEFAULT',
         'bounces_variable_0_to_16': options['bouncesTag'] == 'INPUT' and options['bouncesMin'] == '0'
             and options['bouncesMax'] == '16' and b4.get('rt', {}).get('bounces') == 4 and b4_png_len > 5000,
+        'persistent_loading_indicator': indicator_visible_at_start and not indicator_after_ready,
         'loading_ui_three_stages': loader_visible_at_start
             and all(any(e.get('step') == st and e.get('status') == 'done' for e in load_trace)
                     for st in ('preview', 'model', 'ray'))

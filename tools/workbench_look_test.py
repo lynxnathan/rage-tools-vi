@@ -82,6 +82,7 @@ def main():
             page.goto(f'http://127.0.0.1:{PORT}/', wait_until='load')
             page.wait_for_selector('#ql-acc .ql-sec', timeout=15000)
             page.wait_for_selector('#frame.viewer-ready', timeout=60000)
+            page.wait_for_function("!document.getElementById('load-steps').classList.contains('show')", timeout=30000)
             page.wait_for_timeout(500)
             def snap():
                 return page.evaluate("""() => {
@@ -106,7 +107,11 @@ def main():
                     stageMode: document.getElementById('stage-mode').textContent,
                     animOptions: [...document.querySelectorAll('#anim-clip option')].map(o => o.textContent),
                     animDisabled: document.getElementById('anim-play').disabled,
-                    animStatus: document.getElementById('anim-status').textContent
+                    animStatus: document.getElementById('anim-status').textContent,
+                    indicatorShow: document.getElementById('work-indicator').classList.contains('show'),
+                    indicatorText: document.getElementById('work-indicator-text').textContent,
+                    hintShow: !document.getElementById('stage-hint').classList.contains('hidden'),
+                    visits: localStorage.getItem('rage-workbench-visits') || ''
                   };
                 }""")
             def wait_for(pred, timeout=15):
@@ -123,6 +128,8 @@ def main():
                   and [x['rows'] for x in s0['sections']] == [272, 9, 232]
                   and not s0['hasRange'] and all(x['open'] == x['active'] for x in s0['sections']),
                   str(s0['sections']))
+            check('first visit shows the orbit hint and idle hides the loading indicator',
+                  s0['hintShow'] and s0['visits'] == '1' and not s0['indicatorShow'], str(s0))
             check('initial accordion matches server state and Lucia has its filter control',
                   s0['crumb'] == (initial.get('name') or 'Lucia')
                   and next(x for x in s0['sections'] if x['id'] == 'lucia')['hasFilter'] is True,
@@ -142,6 +149,9 @@ def main():
                   and 'bikini' in s1['activeLabel'].lower()
                   and any(x['id'] == 'mandy' and x['open'] and x['active'] for x in s1['sections'])
                   and t_ui < 1.0, f'{t_ui}s {s1}')
+            check('loading indicator shows while the outfit is being applied/rendered',
+                  s1['indicatorShow'] and any(k in s1['indicatorText'] for k in ('Applying', 'Processing', 'Loading')),
+                  str((s1['indicatorShow'], s1['indicatorText'])))
             st1 = wait_status(lambda d: d['character_id'] == 'mandy' and d['quick_look']['outfit'] == 1)
             check('server applies Mandy bikini outfit (outfit 1, id 181b1544) with animation enabled',
                   st1['character_id'] == 'mandy' and st1['quick_look']['outfit'] == 1
@@ -221,6 +231,14 @@ def main():
                   and stjs['quick_look']['outfit'] == 0,
                   str((sj['animOptions'], stjs['quick_look'])))
             check('no console errors', not errors, str(errors[:5]))
+            # Third open: the orbit hint has retired after the first couple of visits
+            page.evaluate("localStorage.setItem('rage-workbench-visits', '2')")
+            page.reload(wait_until='load')
+            page.wait_for_selector('#ql-acc .ql-sec', timeout=15000)
+            page.wait_for_timeout(500)
+            s3 = snap()
+            check('orbit hint disappears after the first two visits',
+                  not s3['hintShow'] and s3['visits'] == '3', str((s3['hintShow'], s3['visits'])))
             b.close()
     finally:
         for f in ('0', '1'):

@@ -387,6 +387,35 @@ def main():
           (ROOT / 'handoff/tint/ped-parts-cs_mandy.json').is_file()
           and (ROOT / 'handoff/tint/ped-parts-player_story000_01.json').is_file())
 
+    # hair quality pass + persistent loading indicator / first-visit hint
+    sv_src = (ROOT / 'tools/save_view.py').read_text()
+    rt_src = (ROOT / 'tools/rtviewer.js').read_text()
+    vw_src = (ROOT / 'tools/viewer.js').read_text()
+    check("save_view hair strands: denser fine tapered ribbons, brows/lashes, no hair-under",
+          all(k in sv_src for k in ["'--hair-no-guides'", "'--hair-ribbons', '0.6'", "'--hair-density', '0.5'",
+                                    "'--hair-max', '12000'", "'--hair-points', '8'",
+                                    "'--hair-slots', 'hair,brows,lashes,beard'", "'--no-hair-under'",
+                                    "_fine_v3.obj"]))
+    check("save_view skips hair placeholder triangles and tapers ribbon tips",
+          "('hair', 'brows', 'lashes', 'beard', 'body hair')" in sv_src
+          and "SixNG writes these grooms as strand hair" in sv_src
+          and 'shrink around its' in sv_src.lower())
+    check("RT hair uses Kajiya-Kay tangent diffuse + two anisotropic highlights",
+          'float sinTL' in rt_src and 'float spec1' in rt_src and 'float lightVis' in rt_src
+          and 'Kajiya-Kay' in rt_src and 'lightVis' in rt_src)
+    check("raster hair gets a physical sheen material",
+          'function hairMaterial' in vw_src and 'MeshPhysicalMaterial' in vw_src
+          and 'sheenRoughness' in vw_src and 'prepareMaterials' in vw_src)
+    check("workbench persistent loading indicator + first-two-visit hint",
+          all(k in wb_html for k in ['id="work-indicator"', 'id="work-indicator-text"', 'id="stage-hint"',
+                                     'updateWorkIndicator', 'initStageHint', 'rage-workbench-visits',
+                                     'Loading · model & materials', 'Processing · rendering outfit',
+                                     'Applying outfit…', 'Ray tracing ·', 'stage-corner'])
+          and 'visits >= 2' in wb_html and 'visits + 1' in wb_html)
+    check("loading indicator is wired to stage/poll/queue/animation state",
+          'updateWorkIndicator();' in wb_html and 'renderBusy = busy' in wb_html
+          and 'renderBusy = true' in wb_html and 'updateWorkIndicator()' in wb_html)
+
     if FAILED:
         print(f"FAIL: {len(FAILED)} check(s)")
         sys.exit(1)

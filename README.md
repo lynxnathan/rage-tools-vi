@@ -101,7 +101,7 @@ that loop is proven in the title too. `tools/workbench.py` serves the browser wo
 save: slot rail, swatch cards, **interactive 3D preview** (Three.js/WebGL raster backup plus a WebGL2
 ray-traced viewport over the same `/look.glb` textures with variable path-tracing hops (0–16),
 ray-differential/ray-cone texture LOD, R2 QMC sampling, SVGF-style denoise, true game hair-colour
-swatches, fine strand hair, render scale + FSR 1 EASU+RCAS or linear upscale; opens on a front 3/4 view of the **canonical default outfit**, with a
+swatches, fine tapered strand hair (dense 0.6 mm ribbons, brows/lashes/beard, clean scalp, strand-tangent hair shading), render scale + FSR 1 EASU+RCAS or linear upscale; opens on a front 3/4 view of the **canonical default outfit**, with a
 Look selector (`Default` / `Saved outfit`); **animation playback** on every Quick Look character (skinned SixNG GLB with
 Idle/Walk/Run/Sprint/Ready idle, Play/Pause, clip selector, timeline scrub, Rest pose; strand hair
 attached to the animated head); drag orbit, Shift/right-drag pan, wheel zoom, double-click reset,
@@ -109,7 +109,7 @@ from `rage-view --web-glb`), **Quick Look character accordion**
 (clickable filtered outfit lists — Lucia 272 canonical game outfits, Mandy 9 with her **bikini** as
 the default on click, Jason 232; optimistic selection + coalesced queue; `tools/quick_look.py` +
 `tools/look_outfits.json`), tint presets/custom colour,
-hair/barber slots, **35 body dials** (master Body weight + Weight/Muscle/Shape/Other sliders written into the look
+persistent bottom-right loading status (plus a first-two-visits orbit hint), hair/barber slots, **35 body dials** (master Body weight + Weight/Muscle/Shape/Other sliders written into the look
 records by `tools/body_dial.py` and baked into the preview with SixNG `--rig helpers`), and `Wear in
 game`. Command reference and rules: [docs/MODTOOL.md](docs/MODTOOL.md).
 

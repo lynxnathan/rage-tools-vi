@@ -148,7 +148,9 @@ def hair_stops_from_kits(kits):
 
 def hair_glb_to_obj(glb_path, out_obj):
     """Convert a SixNG strand-hair GLB to OBJ keeping positions, normals and the ribbon UVs
-    (u across the ribbon, v root 0 -> tip 1) so the swatch gradient and hair shading work."""
+    (u across the ribbon, v root 0 -> tip 1) so the swatch gradient and hair shading work.
+    Ribbons taper toward their tips (a pointed strand rather than a flat block), which removes
+    blunt card ends and makes sparse ribbons read as hair."""
     b = open(glb_path, 'rb').read()
     at = 12; doc = None; binary = None
     while at + 8 <= len(b):
@@ -172,16 +174,58 @@ def hair_glb_to_obj(glb_path, out_obj):
             pa = prim['attributes'].get('POSITION')
             if pa is None: continue
             base = len(verts)
-            pos = accessor(pa)
+            pos = [list(x) for x in accessor(pa)]
             nor = accessor(prim['attributes'].get('NORMAL'))
             uv = accessor(prim['attributes'].get('TEXCOORD_0'))
-            verts.extend(pos)
-            for k in range(len(pos)):
-                uvs.append(uv[k] if k < len(uv) else (0.0, 0.0))
-                norms.append(nor[k] if k < len(nor) else (0.0, 1.0, 0.0))
             ia = prim.get('indices')
             if ia is not None:
                 idx = [x[0] for x in accessor(ia)]
+            else:
+                idx = list(range(len(pos)))
+            # Taper each connected ribbon (u=0/1 across, v=0 root -> 1 tip): shrink around its
+            # centreline toward the tip so ends are pointed rather than square card edges.
+            par = list(range(len(pos)))
+            def find(x):
+                while par[x] != x:
+                    par[x] = par[par[x]]; x = par[x]
+                return x
+            def union(a, c):
+                ra, rc = find(a), find(c)
+                if ra != rc: par[rc] = ra
+            for j in range(0, len(idx) - 2, 3):
+                union(idx[j], idx[j + 1]); union(idx[j], idx[j + 2])
+            comps = {}
+            for i in range(len(pos)):
+                comps.setdefault(find(i), []).append(i)
+            for vs in comps.values():
+                levels = {}
+                for i in vs:
+                    v = uv[i][1] if i < len(uv) else 0.0
+                    key = round(v, 4)
+                    side = 0 if (i >= len(uv) or uv[i][0] < 0.5) else 1
+                    levels.setdefault(key, {})[side] = i
+                if not levels:
+                    continue
+                vmax = max(levels) or 1.0
+                for key, pair in levels.items():
+                    if 0 not in pair or 1 not in pair:
+                        continue
+                    i0, i1 = pair[0], pair[1]
+                    t = max(0.0, min(1.0, key / vmax))
+                    # keep root/mid volume, narrow to a soft point at the tip
+                    scale = 0.16 + 0.84 * max(0.0, 1.0 - t * t * (3.0 - 2.0 * t)) ** 0.8
+                    mx = (pos[i0][0] + pos[i1][0]) * 0.5
+                    my = (pos[i0][1] + pos[i1][1]) * 0.5
+                    mz = (pos[i0][2] + pos[i1][2]) * 0.5
+                    for i in (i0, i1):
+                        pos[i][0] = mx + (pos[i][0] - mx) * scale
+                        pos[i][1] = my + (pos[i][1] - my) * scale
+                        pos[i][2] = mz + (pos[i][2] - mz) * scale
+            verts.extend(tuple(x) for x in pos)
+            for k in range(len(pos)):
+                uvs.append(uv[k] if k < len(uv) else (0.0, 0.0))
+                norms.append(nor[k] if k < len(nor) else (0.0, 1.0, 0.0))
+            if ia is not None:
                 for j in range(0, len(idx) - 2, 3):
                     faces.append((base + idx[j] + 1, base + idx[j+1] + 1, base + idx[j+2] + 1))
             else:
@@ -306,6 +350,10 @@ def main():
         if item_slot.get(k) in excluded_slots:
             print(f'kit {k}: excluded by slot {item_slot.get(k)}')
             continue
+        if item_slot.get(k) in ('hair', 'brows', 'lashes', 'beard', 'body hair'):
+            # SixNG writes these grooms as strand hair (and a placeholder triangle in --parts);
+            # the solid outfit must not include the placeholder.
+            continue
         d = idx.get(k) or shop_drawable.get(k)
         if d and d not in drawables:
             drawables.append(d)
@@ -331,7 +379,7 @@ def main():
         hair_style = 'story_default'
     print(f'v{ver}: {len(kits)} kits -> {len(drawables)} drawables')
     if a.anim_glb:
-        anim_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK]
+        anim_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK, '--no-hair-under']
         if a.story_default:
             anim_cmd += ['--look', '0']
         else:
@@ -363,7 +411,7 @@ def main():
         atexit.register(shutil.rmtree, work, True)
     glb = os.path.join(work, 'look.glb')
     cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK,
-           '-o', glb, '--obj', '--tex', 'png', '--quiet']
+           '-o', glb, '--obj', '--tex', 'png', '--no-hair-under', '--quiet']
     if a.story_default:
         cmd[5:5] = ['--look', '0']
     else:
@@ -436,13 +484,13 @@ def main():
         safe_style = re.sub(r'[^A-Za-z0-9_.-]+', '_', hair_style)
         if a.story_default and a.model != 'player_story000_00':
             safe_style += '_' + re.sub(r'[^A-Za-z0-9_.-]+', '_', a.model)
-        hair_obj = os.path.join(cache_dir, safe_style + ('_look0_fine_v2.obj' if a.story_default else '_fine_v2.obj'))
+        hair_obj = os.path.join(cache_dir, safe_style + ('_look0_fine_v3.obj' if a.story_default else '_fine_v3.obj'))
         if not os.path.exists(hair_obj):
             hair_glb_base = os.path.join(work, 'hair-only.glb')
             hair_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK,
-                        '--hair', '--hair-ribbons', '1.0', '--hair-mesh', 'ribbons',
-                        '--hair-density', '0.25', '--hair-max', '4000', '--hair-points', '6',
-                        '--hair-slots', 'hair', '-o', hair_glb_base, '--quiet']
+                        '--hair', '--hair-no-guides', '--hair-ribbons', '0.6', '--hair-mesh', 'ribbons',
+                        '--hair-density', '0.5', '--hair-max', '12000', '--hair-points', '8',
+                        '--hair-slots', 'hair,brows,lashes,beard', '--no-hair-under', '-o', hair_glb_base, '--quiet']
             if a.story_default:
                 hair_cmd[5:5] = ['--look', '0']
             else:

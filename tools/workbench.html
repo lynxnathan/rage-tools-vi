@@ -275,8 +275,16 @@ button,input{font:inherit;color:inherit}
 .frame.viewer-ready canvas{opacity:1}
 .frame.viewer-ready img{opacity:0;pointer-events:none}
 .frame.loading canvas{opacity:.45}
-.stage-hint{position:absolute;right:22px;bottom:22px;font-size:10px;color:var(--dim);background:rgba(13,15,18,.72);
-  border:1px solid var(--line);border-radius:8px;padding:5px 9px;z-index:2;pointer-events:none}
+.stage-corner{position:absolute;right:22px;bottom:22px;display:flex;align-items:center;gap:8px;z-index:3;pointer-events:none}
+.stage-hint{font-size:10px;color:var(--dim);background:rgba(13,15,18,.72);
+  border:1px solid var(--line);border-radius:8px;padding:5px 9px;transition:opacity .25s}
+.stage-hint.hidden{display:none}
+.work-indicator{display:none;align-items:center;gap:7px;font-size:10.5px;color:#f0ece5;
+  background:rgba(14,16,20,.92);border:1px solid rgba(255,93,122,.45);border-radius:999px;
+  padding:5px 10px 5px 8px;box-shadow:0 8px 22px rgba(0,0,0,.4);backdrop-filter:blur(8px)}
+.work-indicator.show{display:inline-flex}
+.mini-spin{width:11px;height:11px;border-radius:50%;border:1.5px solid rgba(255,255,255,.18);
+  border-top-color:var(--pink);animation:spin .8s linear infinite;flex:none}
 .empty{padding:22px 18px;color:var(--dim);font-size:12px;text-align:center}
 
 /* loading stages */
@@ -440,7 +448,12 @@ button,input{font:inherit;color:inherit}
         <span class="name" id="stage-name">Lucia</span>
         <span class="sub" id="stage-sub">Leonida · Story outfit</span>
       </div>
-      <div class="stage-hint">drag orbit · shift / right-drag pan · wheel zoom · double-click reset</div>
+      <div class="stage-corner">
+        <div class="stage-hint" id="stage-hint">drag orbit · shift / right-drag pan · wheel zoom · double-click reset</div>
+        <div class="work-indicator" id="work-indicator" role="status" aria-live="polite">
+          <span class="mini-spin"></span><span id="work-indicator-text">Processing…</span>
+        </div>
+      </div>
     </main>
 
     <aside class="inspector">
@@ -522,6 +535,7 @@ let loadHideTimer = null, loadSamples = { samples: 0, max: 16 };
 let animLoaded = false, animLoading = false, animLastActive = false;
 let qlMemory = {}, qlOpen = null, qlBuiltKey = '', qlFilters = {}, qlSeq = 0, qlQueued = null, qlInFlight = false, qlRefreshTimer = null;
 let animChar = '';
+let renderBusy = false, loadDetail = { preview: '', model: '', ray: '' };
 const loadStatus = { preview: 'pending', model: 'pending', ray: 'pending' };
 window.__loadTrace = [];
 const $ = id => document.getElementById(id);
@@ -548,6 +562,7 @@ function toast(msg, err=false){
 }
 function setLoadStep(step, status, detail, badge){
   loadStatus[step] = status;
+  if (detail !== undefined) loadDetail[step] = detail || '';
   const el = document.querySelector(`.load-step[data-step="${step}"]`);
   if (!el) return;
   el.dataset.state = status;
@@ -555,6 +570,7 @@ function setLoadStep(step, status, detail, badge){
   if (badge !== undefined) el.querySelector('.step-badge').textContent = badge;
   (window.__loadTrace = window.__loadTrace || []).push({ step, status, detail: detail || '', ms: Math.round(performance.now()) });
   updateLoadUI();
+  updateWorkIndicator();
 }
 function updateLoadUI(){
   let done = 0, fill = 0;
@@ -586,6 +602,56 @@ function updateLoadUI(){
     $('load-steps').classList.add('show');
     $('load-steps').classList.remove('all-done');
   }
+}
+function stageIndicatorText(step, status, detail) {
+  if (status !== 'active') return '';
+  if (step === 'model') {
+    if ((detail || '').startsWith('Downloaded')) return 'Loading · building model…';
+    return 'Loading · model & materials…';
+  }
+  if (step === 'ray') {
+    const d = detail || '';
+    if (d.startsWith('Compiling')) return 'Processing · compiling path tracer…';
+    if (d.startsWith('BVH')) return 'Processing · building BVH…';
+    if (d.startsWith('Uploading textures')) return 'Processing · uploading textures…';
+    if (d.startsWith('Tracing')) return 'Ray tracing · ' + d.replace('Tracing ', '').replace(' samples', '');
+    if (d.startsWith('Converged')) return 'Ray tracing · finishing…';
+    return 'Processing · ray tracer…';
+  }
+  if (step === 'preview') return 'Loading · preview…';
+  return '';
+}
+function updateWorkIndicator() {
+  const el = $('work-indicator');
+  if (!el) return;
+  let msg = '';
+  if (qlInFlight || qlQueued) msg = 'Applying outfit…';
+  else if (renderBusy) msg = 'Processing · rendering outfit…';
+  else if (animLoading) msg = 'Loading · animation…';
+  else {
+    for (const step of ['model', 'ray', 'preview']) {
+      const t = stageIndicatorText(step, loadStatus[step], loadDetail[step]);
+      if (t) { msg = t; break; }
+    }
+    if (!msg && viewer && state && state.settings && state.settings.renderer === 'ray') {
+      const st = viewer.state ? viewer.state() : null;
+      if (st && st.loaded && !st.rtReady && !st.rtFailed) msg = 'Processing · ray tracer…';
+    }
+  }
+  if (msg) {
+    $('work-indicator-text').textContent = msg;
+    el.classList.add('show');
+  } else {
+    el.classList.remove('show');
+  }
+}
+function initStageHint() {
+  // The orbit/zoom hint greets a new user on the first couple of opens, then stays out of the way.
+  let visits = 0;
+  try { visits = parseInt(localStorage.getItem('rage-workbench-visits') || '0', 10) || 0; } catch (e) {}
+  try { localStorage.setItem('rage-workbench-visits', String(visits + 1)); } catch (e) {}
+  $('stage-hint').classList.toggle('hidden', visits >= 2);
+  updateWorkIndicator();
 }
 function prepareLookLoad(){
   clearTimeout(loadHideTimer); loadHideTimer = null;
@@ -702,12 +768,14 @@ function updateAnimUI(st){
     if (animLastActive) drawSettings();
   }
   animLastActive = active;
+  updateWorkIndicator();
 }
 async function ensureAnimationLoaded(){
   if (animLoaded && viewer) return true;
   if (!viewer || animLoading || !(state && state.anim_available)) return false;
   animLoading = true;
   updateAnimUI(viewer.animationState());
+  updateWorkIndicator();
   try {
     await viewer.loadAnimation('/look-anim.glb');
     animLoaded = true;
@@ -721,6 +789,7 @@ async function ensureAnimationLoaded(){
   } finally {
     animLoading = false;
     updateAnimUI(viewer ? viewer.animationState() : null);
+    updateWorkIndicator();
   }
 }
 async function toggleAnimPlay(){
@@ -891,6 +960,7 @@ function chooseQuickLook(character, outfit){
   updateQuickLookUI(true); drawStageMeta(); drawSettings();
   if (viewer) updateAnimUI(viewer.animationState());
   qlQueued = { character, outfit, seq: qlSeq };
+  updateWorkIndicator();
   pumpQuickLook();
 }
 async function pumpQuickLook(){
@@ -916,7 +986,9 @@ async function pumpQuickLook(){
       $('crumb-model').textContent = state.model;
       updateQuickLookUI(false); drawStageMeta(); drawSettings();
       if (viewer) updateAnimUI(viewer.animationState());
+      renderBusy = true;
       prepareLookLoad();
+      updateWorkIndicator();
       toast(`Previewing ${state.character} · ${j.label || req.outfit}`, false);
       scheduleStateRefresh();
     }
@@ -925,6 +997,7 @@ async function pumpQuickLook(){
   } finally {
     qlInFlight = false;
     if (qlQueued) pumpQuickLook();
+    updateWorkIndicator();
   }
 }
 function scheduleStateRefresh(){
@@ -1146,6 +1219,8 @@ function updatePreview(force=false){
 async function poll(){
   const r = await fetch('/api/status'); const s = await r.json();
   const busy = s.rendering;
+  renderBusy = busy;
+  updateWorkIndicator();
   $('render-dot').className = 'dot' + (busy?' busy':'');
   $('render-text').textContent = busy ? 'Rendering…' : (s.error ? 'Render failed' : 'Live preview');
   $('frame').classList.toggle('loading', busy);
@@ -1323,6 +1398,7 @@ function boot(){
       drawSettings();
       updateAnimUI(viewer.animationState());
     };
+    initStageHint();
     initViewer();
     poll();
   } else refresh().then(()=>{ selectSlot(currentSlot()?.name || state.slots[0].name); initViewer(); poll(); });

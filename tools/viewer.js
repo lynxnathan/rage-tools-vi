@@ -270,18 +270,41 @@ export function createViewer(canvas, opts = {}) {
   }
   function emitAnimation() { if (opts.onAnimation) opts.onAnimation(animationState()); }
 
+  function hairMaterial(m) {
+    // Static hair is labelled `hair`; animation GLBs name hair drawables `hairlob_...`.
+    const name = (m && m.name) || '';
+    if (!/hair/i.test(name) || /under/i.test(name)) return m;
+    if (!THREE.MeshPhysicalMaterial) return m;
+    const pm = new THREE.MeshPhysicalMaterial({
+      map: m.map || null,
+      color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
+      roughness: 0.58, metalness: 0.0, side: THREE.DoubleSide,
+      sheen: 1.0, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.55, 0.42, 0.30),
+    });
+    if (pm.map) pm.map.colorSpace = THREE.SRGBColorSpace;
+    return pm;
+  }
   function prepareMaterials(root) {
     root.traverse((o) => {
       if (!o.isMesh) return;
       o.frustumCulled = false;
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) {
+      const wasArray = Array.isArray(o.material);
+      const mats = wasArray ? o.material : [o.material];
+      const next = mats.map((m) => {
+        if (!m) return m;
+        const hm = hairMaterial(m);
+        if (hm !== m) return hm;
+        return m;
+      });
+      if (wasArray) o.material = next;
+      else if (next[0] !== o.material) o.material = next[0];
+      for (const m of next) {
         if (!m) continue;
         m.side = THREE.DoubleSide;
         if (m.map) { m.map.colorSpace = THREE.SRGBColorSpace; m.map.needsUpdate = true; }
         if (m.normalMap) { m.normalScale = new THREE.Vector2(1, 1); }
         if ('metalness' in m) m.metalness = 0;
-        if ('roughness' in m) m.roughness = 0.95;
+        if ('roughness' in m) m.roughness = /hair/i.test(m.name || '') ? 0.58 : 0.95;
         m.needsUpdate = true;
       }
     });
