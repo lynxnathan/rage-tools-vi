@@ -89,8 +89,12 @@ collapses/reopens it. Selecting a row updates the Quick Look UI and stage immedi
 measured 0.58 s incl. Playwright round-trip) and queues `POST /api/quick-look {character,outfit}` →
 `tools/quick_look.py`: save-garage `charlooks.apply` writes the character base (`own` look for
 Lucia/Jason, confirmed `mandy` look for Mandy) to the look records, then an outfit-only custom preset
-writes the outfit's kits to the worn record (pointers/cache where known). The browser queue sends at
-most one request in flight and coalesces rapid clicks to the latest selection (`qlQueued`); state
+writes the outfit's kits to the worn record (pointers/cache where known). After the apply,
+`clean_look_records()` purges stale kits from every look record that have no face/hair/body group
+(old clothes, body hair, accessory leftovers — the reason outfits used to render over a grey bra,
+old bottom straps or extra nails) while keeping the base preset's own body/skin extras. The browser
+queue sends at most one request in flight and coalesces rapid clicks to the latest selection
+(`qlQueued`); state
 refreshes debounce (280 ms) and are guard-checked against the selection sequence, so clicks never
 block on the ~2.6 s `/api/state` or on rendering; `render:false` is accepted for tests. The workbench
 context switches `who` (`lucia`/`jason`), render model (`player_story000_00` / `cs_mandy` /

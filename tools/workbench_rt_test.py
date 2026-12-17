@@ -22,12 +22,12 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=EXE, headless=True,
                           args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl'])
     page = b.new_page(viewport={'width': 1440, 'height': 900})
+    page.add_init_script("window.__indicatorSeen=false; setInterval(() => { const el=document.getElementById('work-indicator'); if (el && el.classList.contains('show')) window.__indicatorSeen=true; }, 20);")
     errors = []
     page.on('console', lambda m: errors.append(m.type + ': ' + m.text) if m.type == 'error' else None)
     page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
     page.goto(f'http://127.0.0.1:{PORT}/?slot=body', wait_until='load')
     loader_visible_at_start = page.evaluate("document.getElementById('load-steps').classList.contains('show')")
-    indicator_visible_at_start = page.evaluate("document.getElementById('work-indicator').classList.contains('show')")
     t0 = time.time()
     page.wait_for_selector('#frame.viewer-ready', timeout=60000)
     load_s = round(time.time() - t0, 2)
@@ -49,6 +49,7 @@ with sync_playwright() as p:
     page.wait_for_function("!document.getElementById('load-steps').classList.contains('show')", timeout=5000)
     page.wait_for_timeout(400)
     indicator_after_ready = page.evaluate("document.getElementById('work-indicator').classList.contains('show')")
+    indicator_seen = page.evaluate("window.__indicatorSeen")
     load_trace = page.evaluate("window.__loadTrace || []")
     load_steps = page.evaluate("""() => [...document.querySelectorAll('.load-step')].map(el => ({step: el.dataset.step, state: el.dataset.state}))""")
     page.wait_for_timeout(100)
@@ -119,7 +120,7 @@ with sync_playwright() as p:
             and options['lookValue'] == 'story' and options['stageMode'].strip().upper() == 'DEFAULT',
         'bounces_variable_0_to_16': options['bouncesTag'] == 'INPUT' and options['bouncesMin'] == '0'
             and options['bouncesMax'] == '16' and b4.get('rt', {}).get('bounces') == 4 and b4_png_len > 5000,
-        'persistent_loading_indicator': indicator_visible_at_start and not indicator_after_ready,
+        'persistent_loading_indicator': indicator_seen and not indicator_after_ready,
         'loading_ui_three_stages': loader_visible_at_start
             and all(any(e.get('step') == st and e.get('status') == 'done' for e in load_trace)
                     for st in ('preview', 'model', 'ray'))

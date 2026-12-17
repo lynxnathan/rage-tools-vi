@@ -50,6 +50,35 @@ def find_outfit(char_def, val=None):
     return i, outfits[i]
 
 
+def clean_look_records(jsav, who, base_id):
+    """Drop stale non-body/face/hair kits (old clothes, body-hair, accessory leftovers that
+    charlooks keeps because they have no group) from the look records, keeping the base look's
+    own extra kits. Returns (new_jsav, removed_count)."""
+    import charlooks as CL, featurelib as fl
+    p = CL.PRESETS[(who, base_id)]
+    keep_extra = {k for g in CL.GROUPS for k, _ in p.get(g) or []}
+    s = fl.Save(jsav)
+    t = s.text(CL.LOOKS)
+    recs = CL.records(t, who)
+    removed = 0
+    for slot, (a, b), kits in sorted(recs, key=lambda x: -x[1][0]):
+        if kits is None:
+            continue
+        new = []
+        for k, st in kits:
+            if CL.group_of(who, k) is not None or k in keep_extra:
+                new.append((k, st))
+            else:
+                removed += 1
+        if len(new) != len(kits):
+            t = t[:a] + CL._text(new) + t[b:]
+    if not removed:
+        return jsav, 0
+    s.set_text(CL.LOOKS, t)
+    out = s.build()
+    return out, removed
+
+
 def apply_quick_look(jsav, char_id, outfit=None, looks=None):
     """Apply base look + outfit to decrypted JSAV bytes; returns (new_bytes, info)."""
     looks = looks or load_looks()
@@ -72,10 +101,11 @@ def apply_quick_look(jsav, char_id, outfit=None, looks=None):
     charlooks.PRESETS[(who, pid)] = preset
     out, log2 = charlooks.apply(out, {'experimental': True, who: {
         'preset': pid, 'parts': ['outfit']}})
+    out, cleaned = clean_look_records(out, who, base)
     info = {
         'ok': True, 'character': char_id, 'name': c['name'], 'who': who, 'model': c['model'],
         'outfit': idx, 'outfit_id': o.get('id', ''), 'label': o.get('label', ''),
-        'kits': len(kits), 'log': log1 + log2,
+        'kits': len(kits), 'cleaned': cleaned, 'log': log1 + log2,
     }
     return out, info
 
@@ -140,6 +170,8 @@ def main():
     else:
         print(f"newest SARC0015 version: v{ver}")
         print(f"quick look: {info['name']} · outfit {info['outfit']} {info['outfit_id']} — {info['label']}")
+        if info.get('cleaned'):
+            print(f"cleaned {info['cleaned']} stale look-record kit(s)")
         print('parts:', [x.get('parts') for x in info['log']])
         if not a.dry:
             print(f"wrote v{ver}/0 and v{ver}/1 ({info['kits']} outfit kits)")

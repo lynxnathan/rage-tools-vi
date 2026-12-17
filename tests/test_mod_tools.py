@@ -416,6 +416,18 @@ def main():
           'updateWorkIndicator();' in wb_html and 'renderBusy = busy' in wb_html
           and 'renderBusy = true' in wb_html and 'updateWorkIndicator()' in wb_html)
 
+    # quick look purges stale clothes/accessories kept in the look records
+    ql_src = (ROOT / 'tools/quick_look.py').read_text()
+    check("quick_look cleans non-body/face/hair kits from look records",
+          'def clean_look_records' in ql_src and 'CL.records(t, who)' in ql_src
+          and 'group_of(who, k) is not None or k in keep_extra' in ql_src
+          and 'CL._text(new)' in ql_src
+          and 'out, cleaned = clean_look_records(out, who, base)' in ql_src
+          and "'cleaned': cleaned" in ql_src)
+    check("quick_look cleanup keeps the base preset's own body/skin extras",
+          'keep_extra = {k for g in CL.GROUPS for k, _ in p.get(g) or []}' in ql_src
+          and 'if CL.group_of(who, k) is not None or k in keep_extra:' in ql_src)
+
     if FAILED:
         print(f"FAIL: {len(FAILED)} check(s)")
         sys.exit(1)

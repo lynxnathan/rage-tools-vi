@@ -166,6 +166,10 @@ def main():
                   and any(w['drawable'].startswith('brabikini') for w in st1full['worn'])
                   and st1full['anim_available'] and len(st1full['animations']) == 5,
                   str([w['drawable'] for w in st1full['worn'][:6]]))
+            check('Quick Look cleanup drops stale look-record clothes/accessories',
+                  not any(w['drawable'].startswith(('brabalcony', 'bodyhairgenitals'))
+                          for w in st1full['worn']),
+                  str([w['drawable'] for w in st1full['worn'] if w['drawable'].startswith(('brabalcony', 'bodyhairgenitals'))]))
             # Collapse and reopen the active accordion header without applying anything
             page.click('.ql-sec-head[data-char="mandy"]')
             sc = snap()
