@@ -102,9 +102,9 @@ save: slot rail, swatch cards, **interactive 3D preview** (Three.js/WebGL raster
 ray-traced viewport over the same `/look.glb` textures with variable path-tracing hops (0–16),
 ray-differential/ray-cone texture LOD, R2 QMC sampling, SVGF-style denoise, true game hair-colour
 swatches, fine tapered strand hair (dense 0.6 mm ribbons, brows/lashes/beard, clean scalp, strand-tangent hair shading), render scale + FSR 1 EASU+RCAS or linear upscale; opens on a front 3/4 view of the **canonical default outfit**, with a
-Look selector (`Default` / `Saved outfit`); **animation playback** on every Quick Look character (skinned SixNG GLB with
-Idle/Walk/Run/Sprint/Ready idle, Play/Pause, clip selector, timeline scrub, Rest pose; strand hair
-attached to the animated head); drag orbit, Shift/right-drag pan, wheel zoom, double-click reset,
+Look selector (`Default` / `Saved outfit`); **animation playback** on every Quick Look character (full character clip catalogue — 110 female
+clips, 176 Jason clips — with a debounced searchable combobox, per-clip cached/compacted skinned
+SixNG GLBs, Play/Pause, timeline scrub, Rest pose, strand hair attached to the animated head); drag orbit, Shift/right-drag pan, wheel zoom, double-click reset,
 from `rage-view --web-glb`), **Quick Look character accordion**
 (clickable filtered outfit lists — Lucia 272 canonical game outfits, Mandy 9 with her **bikini** as
 the default on click, Jason 232, **Shirley 10** with her swimsuit plunge as the default; optimistic
@@ -123,8 +123,9 @@ homogeneous `1` restored on the stored 4 × 3 inverse-bind matrices.
 ## Where it is going
 
 - **Animation.** The channels decode, the pose composes and skins against the reference; the workbench
-  plays skinned game clips (Idle/Walk/Run/Sprint/Ready idle) on the current look with hair following
-  the head; native window playback is the next step.
+  plays the full character clip catalogue (110 female / 176 Jason clips, searchable debounced
+  combobox, per-clip cached/compacted skinned GLBs) on the current look with hair following the
+  head; native window playback is the next step.
 - **Ray tracing** is in both viewers: native `trace.rs` and the workbench's WebGL2 path tracer with FSR 1 upscaling over the same GLB textures.
 - **Editing.** Save dials and tint-palette writes are verified; texture re-encode (BCn) and geometry
   edits come after through the same verified write path.

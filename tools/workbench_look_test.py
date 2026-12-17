@@ -105,7 +105,8 @@ def main():
                     model: document.getElementById('crumb-model').textContent,
                     stage: document.getElementById('stage-name').textContent,
                     stageMode: document.getElementById('stage-mode').textContent,
-                    animOptions: [...document.querySelectorAll('#anim-clip option')].map(o => o.textContent),
+                    animLabel: document.getElementById('anim-clip').value,
+                    animCount: (document.getElementById('anim-combo') || {}).dataset.count || '',
                     animDisabled: document.getElementById('anim-play').disabled,
                     animStatus: document.getElementById('anim-status').textContent,
                     indicatorShow: document.getElementById('work-indicator').classList.contains('show'),
@@ -157,14 +158,14 @@ def main():
                   st1['character_id'] == 'mandy' and st1['quick_look']['outfit'] == 1
                   and st1['quick_look']['outfit_id'] == '181b1544'
                   and st1['anim_available']
-                  and s1['animOptions'] == ['Idle', 'Walk', 'Run', 'Sprint', 'Ready idle']
+                  and s1['animLabel'] == 'Idle' and s1['animCount'] == '110'
                   and not s1['animDisabled'],
-                  str((st1['character_id'], st1['quick_look'], st1['anim_available'], s1['animOptions'])))
+                  str((st1['character_id'], st1['quick_look'], st1['anim_available'], s1['animLabel'], s1['animCount'])))
             st1full = api('/api/state')
             check('Mandy bikini kits are in the saved worn record',
                   st1full['character_id'] == 'mandy'
                   and any(w['drawable'].startswith('brabikini') for w in st1full['worn'])
-                  and st1full['anim_available'] and len(st1full['animations']) == 5,
+                  and st1full['anim_available'] and len(st1full['animations']) == 110,
                   str([w['drawable'] for w in st1full['worn'][:6]]))
             check('Quick Look cleanup drops stale look-record clothes/accessories',
                   not any(w['drawable'].startswith(('brabalcony', 'bodyhairgenitals'))
@@ -224,29 +225,31 @@ def main():
                   str(stl['quick_look']))
             # Jason: model switch, 232 outfits, Jason male clip options enabled
             page.click('.ql-sec-head[data-char="jason"]')
-            sj = wait_for(lambda s: s['crumb'] == 'Jason' and s['model'] == 'player_story000_01', 8)
+            sj = wait_for(lambda s: s['crumb'] == 'Jason' and s['model'] == 'player_story000_01'
+                          and s['animCount'] == '176', 8)
             stjs = wait_status(lambda d: d['character_id'] == 'jason' and d['quick_look']['outfit'] == 0, 20)
             check('Jason switches model and enables male animation clips',
                   sj['crumb'] == 'Jason' and sj['model'] == 'player_story000_01'
                   and any(x['id'] == 'jason' and x['open'] and x['rows'] == 232 for x in sj['sections'])
-                  and sj['animOptions'] == ['Idle', 'Walk', 'Run', 'Sprint', 'Dance']
+                  and sj['animLabel'] == 'Idle' and sj['animCount'] == '176'
                   and not sj['animDisabled'] and 'rest' in sj['animStatus'].lower()
                   and stjs['character_id'] == 'jason' and stjs['anim_available']
                   and stjs['quick_look']['outfit'] == 0,
-                  str((sj['animOptions'], stjs['quick_look'])))
+                  str((sj['animLabel'], sj['animCount'], stjs['quick_look'])))
             # Shirley: 10 outfits, generated base look, female clips, default swimsuit plunge
             page.click('.ql-sec-head[data-char="shirley"]')
-            ssh = wait_for(lambda s: s['crumb'] == 'Shirley' and s['model'] == 'cs_shirley_baker', 8)
+            ssh = wait_for(lambda s: s['crumb'] == 'Shirley' and s['model'] == 'cs_shirley_baker'
+                           and s['animCount'] == '110', 8)
             stsh = wait_status(lambda d: d['character_id'] == 'shirley' and d['quick_look']['outfit'] == 0, 20)
             check('Shirley switches model, uses her 10 outfits and plays female clips',
                   ssh['crumb'] == 'Shirley' and ssh['model'] == 'cs_shirley_baker'
                   and any(x['id'] == 'shirley' and x['open'] and x['rows'] == 10 for x in ssh['sections'])
                   and 'swimsuit plunge' in ssh['activeLabel'].lower()
-                  and ssh['animOptions'] == ['Idle', 'Walk', 'Run', 'Sprint', 'Ready idle']
+                  and ssh['animLabel'] == 'Idle' and ssh['animCount'] == '110'
                   and not ssh['animDisabled']
                   and stsh['character_id'] == 'shirley' and stsh['anim_available']
                   and stsh['quick_look']['outfit'] == 0 and stsh['quick_look']['outfit_id'] == '84d56da4',
-                  str((ssh['crumb'], ssh['model'], ssh['activeLabel'], stsh['quick_look'])))
+                  str((ssh['crumb'], ssh['model'], ssh['activeLabel'], ssh['animLabel'], ssh['animCount'], stsh['quick_look'])))
             check('no console errors', not errors, str(errors[:5]))
             # Third open: the orbit hint has retired after the first couple of visits
             page.evaluate("localStorage.setItem('rage-workbench-visits', '2')")

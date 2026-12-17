@@ -37,6 +37,8 @@ export function createViewer(canvas, opts = {}) {
   let needsRender = true;
   let animModel = null, animMixer = null, animClips = [], animAction = null, animIndex = 0;
   let animActive = false, animPlaying = false, animHair = null, animSourceUrl = '';
+  const animByteCache = new Map();   // fetched clip GLBs (URL-keyed LRU; HTTP cache also immutable)
+  const ANIM_BYTE_CACHE_MAX = 6;
   const rtCanvas = opts.rtCanvas || null;
   const rt = rtCanvas ? createRayTracer(rtCanvas, { onStage: (event, detail) => emit('rt:' + event, detail) }) : null;
   let rtReady = false;
@@ -267,7 +269,8 @@ export function createViewer(canvas, opts = {}) {
              clip: animClips[animIndex] ? animClips[animIndex].name : '',
              time: animAction ? animAction.time : 0,
              duration: animAction ? animAction.getClip().duration : 0,
-             hair: !!animHair, staticVisible: model ? !!model.visible : null,
+             url: animSourceUrl, hair: !!animHair,
+             staticVisible: model ? !!model.visible : null,
              animVisible: animModel ? !!animModel.visible : null };
   }
   function emitAnimation() { if (opts.onAnimation) opts.onAnimation(animationState()); }
@@ -352,10 +355,25 @@ export function createViewer(canvas, opts = {}) {
     return hair;
   }
 
-  async function loadAnimation(url) {
-    const response = await fetch(url);
+  async function fetchAnimationBytes(url) {
+    if (animByteCache.has(url)) {
+      const hit = animByteCache.get(url);
+      animByteCache.delete(url); animByteCache.set(url, hit);
+      return hit;
+    }
+    const response = await fetch(url, { cache: 'force-cache' });
     if (!response.ok) throw new Error('look-anim.glb HTTP ' + response.status);
     const buffer = await response.arrayBuffer();
+    animByteCache.set(url, buffer);
+    while (animByteCache.size > ANIM_BYTE_CACHE_MAX) {
+      const oldest = animByteCache.keys().next().value;
+      animByteCache.delete(oldest);
+    }
+    return buffer;
+  }
+
+  async function loadAnimation(url) {
+    const buffer = await fetchAnimationBytes(url);
     const gltf = await new Promise((resolve, reject) => loader.parse(buffer, '', resolve, reject));
     const next = gltf.scene;
     prepareMaterials(next);

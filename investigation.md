@@ -15733,3 +15733,64 @@ Shirley with the applied save: `/tmp/workbench-anim/anim-shirley.glb` 24,964,040
 images, 5 clips, 3 skin textures toned (`1.062,0.673,0.458`); Playwright playback verified time
 advances and hair attaches (`/tmp/wb-shirley-anim.png` → `handoff/ui/workbench-shirley-anim.png`).
 Shirley still screenshot `/tmp/shirley.png` → `handoff/ui/shirley-look.png`.
+
+### Full character animation catalogue, searchable combobox, per-clip cache (2026-12-17)
+
+Owner: pick the rest of the animations and give the animation selector a search with proper
+caching/debouncing.
+
+**Catalogue.** `tools/build_anim_clips.py` reads the SixNG `clips` cache for every
+`mega_female_character@lucia@*` (7 dictionaries) and `mega_male_character@jason@*` (8 dictionaries)
+dictionary: **110** unique female clips, **176** unique Jason clips (zero-duration `idle_ref` and
+duplicate clip names dropped). Curated primaries stay first and keep the old labels — female
+`Idle`(16.3 s), `Walk`(5.4), `Run`(2.5), `Sprint`(2.4), `Ready idle`(8.7), `Dance`(5.0),
+`Stamina low`(7.4); Jason `Idle`, `Walk`(2.1), `Run`(1.4), `Sprint`(1.6), `Dance`(8.0),
+`Ready walk`(3.9), `Stamina low`(7.0) — and all variants/transitions are searchable entries
+`<Group> · <clip>` with group/duration (`Dance · cheering idle a`, `Walk stop · stop fwd lf 0`,
+`Stamina low · turn r2`, `Ready walk · l1`). Labels are unique; the generated files are
+`tools/anim_clips.json` (110) and `tools/anim_clips_jason.json` (176); `--check` rebuilds and
+compares.
+
+**Per-clip export and server cache.** `save_view.py --anim-clip <spec>` exports a single clip
+(repeatable; `--anim-clips` still accepted). The previously one-GLB-per-look design (`anim.glb`,
+5 clips) became one cache entry per `(mode, character, preview_ts, ANIM_REV=4, clip)`:
+`/tmp/workbench-anim/clip-<character>-<clipHash>-<keyHash>.glb` + `.json`, flat in `ANIM_DIR` so
+SixNG's external texture PNGs still land in `/tmp/workbench-anim/textures/ttpf/` served by the
+`/textures/` route (a first attempt put GLBs in `clips/` and wrote textures to an unserved
+`clips/textures/` directory; fixed). `/look-anim.glb?clip=<spec>&p=<ts>&rev=<ver>&mode=<mode>`
+returns the clip with `X-Animation-Cache: hit|miss` and `Cache-Control: private, max-age=31536000,
+immutable`; without p/rev no-store. Old-revision clip JSONs and old preview versions of the same
+clip are pruned. `/api/animations?character=<id>&v=<ver>` serves the catalog with per-version
+immutable caching; female characters share version `001b94feafec`, Jason `c49e0acff706`;
+`/api/state` still carries `animations` + `anim_version`; quick-look character payloads carry
+`anim_count` + `anim_version` (not the full lists). Textures send ETag/304 with `no-cache`.
+
+**GLB size / load cost.** SixNG's skinned export bundled 422 facial morph shape-key targets as
+sparse accessors (~20 MB of unreferenced-by-playback data) plus unused attribute accessors; the
+dance animation only has rotation/translation channels. `compact_glb()` now drops morph targets/
+weights, prunes unused accessors, compacts referenced bufferViews and repacks the GLB: one clip
+went from 26,962,836 B to 6,410,368 B in a test copy (post-fix exports are 6.0–6.7 MB);
+browser fetch/parse and tmpfs cache are ~4x cheaper. It is
+called after SixNG export and before the skin-tone texture pass.
+
+**Combobox.** `#anim-clip` is now a search `<input role=combobox>` plus `#anim-list` listbox in
+`#anim-combo`; typing filters label/clip/group tokens after a **110 ms debounce** (a 12 ms-delay
+`dance` burst computes exactly 1 search and 1 render), normalized rows and the last 48 queries
+are cached (repeating `dance` increments `cacheHits`), at most 120 matches render with a "more —
+type to refine" footer, and ArrowUp/Down/Enter/Escape/click/blur-outside work. Before Play a
+selection is remembered; Play fetches the selected one-clip GLB. While playing, selecting another
+clip is debounced 140 ms and coalesced: a `Run`→`Sprint` 30 ms burst sent **0** extra fetches
+because Sprint was already loaded; the viewer keeps a 6-entry URL-keyed ArrayBuffer LRU and uses
+`fetch(..., {cache:'force-cache'})`, so returning to Dance fetched nothing. Character switches
+request `/api/animations` with the catalog version, cache it client-side, preserve selection by
+clip spec then label, and never block Quick Look. `window.__animMetrics` (searches/renders/
+cacheHits/loads) supports the Playwright checks.
+
+**Checks:** `tools/workbench_anim_test.py 8771` — **23/23 PASS** (server catalog counts 110/176,
+server clip cache hit/immutable + stable mtimes + compact <15 MB, catalog cache header, initial
+combobox, debounced burst, search cache, empty message, Dance play/time/hair/one fetch, keyboard
+Enter Sprint one fetch, selection debounce, browser cache return no fetch, pause/scrub/rest,
+replay from rest no fetch, export nonempty, no console errors). `workbench_look_test.py` PASS after
+updating animation counts/labels for the 4-character accordion. `tests/test_mod_tools.py` updated
+(110 checks) PASS. Screenshot `handoff/ui/workbench-animation-search.png` shows the filtered
+Dance menu over the workbench; `handoff/ui/workbench-animation.png` remains the playback shot.

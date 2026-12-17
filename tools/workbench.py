@@ -6,7 +6,8 @@
 Endpoints: GET / (the UI), GET /api/state, POST /api/apply {slot,item},
 POST /api/colour {item,rgb}, POST /api/render, GET /api/status, GET /preview.png.
 """
-import argparse, json, os, re, shutil, subprocess, sys, threading, time
+import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, threading, time
+from urllib.parse import urlparse, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,22 +23,42 @@ PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
 LOOK_GLB = '/tmp/workbench-look.glb'
 ANIM_DIR = '/tmp/workbench-anim'
-ANIM_REV = 2  # bump when save_view's animation texture export changes
-ANIM_GLB = os.path.join(ANIM_DIR, 'anim.glb')
-ANIM_KEY = os.path.join(ANIM_DIR, 'key.json')
-def anim_paths(character):
-    if character == 'lucia':
-        return ANIM_GLB, ANIM_KEY
-    return (os.path.join(ANIM_DIR, f'anim-{character}.glb'),
-            os.path.join(ANIM_DIR, f'key-{character}.json'))
+ANIM_REV = 4  # bump when the per-clip animation export/cache (or compacted GLB) changes
 ANIM_CLIPS = json.load(open(os.path.join(TOOLS, 'anim_clips.json')))
 ANIM_CLIPS_JASON = json.load(open(os.path.join(TOOLS, 'anim_clips_jason.json')))
 ANIM_CLIPS_BY_CHAR = {'lucia': ANIM_CLIPS, 'mandy': ANIM_CLIPS, 'jason': ANIM_CLIPS_JASON,
                       'shirley': ANIM_CLIPS}
-ANIM_CLIPS_PATH_BY_CHAR = {'lucia': os.path.join(TOOLS, 'anim_clips.json'),
-                           'mandy': os.path.join(TOOLS, 'anim_clips.json'),
-                           'jason': os.path.join(TOOLS, 'anim_clips_jason.json'),
-                           'shirley': os.path.join(TOOLS, 'anim_clips.json')}
+# A catalog entry carries its stable index so the browser can keep the selected clip by spec
+# while its character (and gender clip set) changes.
+def _catalog_with_index(clips):
+    return [{'index': i, 'label': x.get('label', x['clip']), 'clip': x['clip'],
+             'group': x.get('group', ''), 'duration': x.get('duration', 0)} for i, x in enumerate(clips)]
+ANIM_CATALOGS_BY_CHAR = {cid: _catalog_with_index(clips) for cid, clips in ANIM_CLIPS_BY_CHAR.items()}
+def _anim_version(clips):
+    return hashlib.sha1(json.dumps(clips, sort_keys=True, separators=(',', ':')).encode()).hexdigest()[:12]
+ANIM_VERSION_BY_CHAR = {cid: _anim_version(clips) for cid, clips in ANIM_CATALOGS_BY_CHAR.items()}
+def _key_hash(key):
+    return hashlib.sha1(json.dumps(key, sort_keys=True, separators=(',', ':')).encode()).hexdigest()[:12]
+def anim_paths(character, clip, key):
+    cid = hashlib.sha1(clip.encode()).hexdigest()[:12]
+    # Keep clip GLBs directly in ANIM_DIR: SixNG writes their external texture PNGs beside the
+    # GLB (`textures/ttpf/…`), which the /textures/ route serves from ANIM_DIR.
+    base = os.path.join(ANIM_DIR, f'clip-{character}-{cid}-{_key_hash(key)}')
+    return base + '.glb', base + '.json'
+def resolve_anim_clip(character, clip_spec=None):
+    clips = ANIM_CLIPS_BY_CHAR.get(character) or []
+    if not clips:
+        raise ValueError('no animation catalog for ' + str(character))
+    if not clip_spec:
+        return clips[0]['clip']
+    if clip_spec in {x['clip'] for x in clips}:
+        return clip_spec
+    # Allow a catalog label (case-insensitive) as a convenience for API callers.
+    low = str(clip_spec).strip().lower()
+    for x in clips:
+        if x.get('label', '').lower() == low:
+            return x['clip']
+    raise ValueError('unknown animation clip: ' + str(clip_spec)[:120])
 anim_lock = threading.Lock()
 VENDOR_DIR = os.path.join(ROOT, 'tools/vendor')
 PREVIEW_PALETTES = '/tmp/modtool-palettes'
@@ -157,7 +178,8 @@ def quick_look_payload():
             'id': cid, 'name': d['name'], 'count': len(d['outfits']),
             'default_outfit': d['default_outfit'], 'model': d['model'], 'who': d['who'],
             'outfits': [{'index': x['index'], 'id': x['id'], 'label': x['label']} for x in d['outfits']],
-            'animations': [{'label': x['label'], 'clip': x['clip']} for x in ANIM_CLIPS_BY_CHAR[cid]],
+            'anim_count': len(ANIM_CATALOGS_BY_CHAR[cid]),
+            'anim_version': ANIM_VERSION_BY_CHAR[cid],
         })
     return {
         'character': c['id'], 'name': c['name'], 'outfit': idx,
@@ -313,7 +335,8 @@ def state_payload():
         'rendering': render_state['busy'],
         'settings': render_settings,
         'preview_mode': preview_mode,
-        'animations': [{'label': x['label'], 'clip': x['clip']} for x in ANIM_CLIPS_BY_CHAR[c['character']]],
+        'animations': ANIM_CATALOGS_BY_CHAR[c['character']],
+        'anim_version': ANIM_VERSION_BY_CHAR[c['character']],
         'body_dials': body_dials,
     }
 
@@ -417,31 +440,48 @@ def start_render():
     return True
 
 
-def build_animation():
-    # Build/cache the skinned animated GLB for the current look. Wait out an in-flight render
-    # (which also changes the save/outfit), then re-check context and preview_ts after building so
-    # a Quick Look change during the build is never served as the old outfit.
-    def current_key():
+def build_animation(clip=None):
+    # Build/cache the skinned animated GLB for one clip of the current look. The key includes
+    # mode, character, preview_ts, rev and the clip spec, so a finished clip file is immutable;
+    # wait out an in-flight render and re-check context and preview_ts after building so a Quick
+    # Look change during the build is never served as the old outfit. Returns (path, cache_hit).
+    def current_key(clip_spec):
         c = context()
         return c, {'mode': preview_mode, 'character': c['character'],
-                   'preview_ts': render_state.get('preview_ts'), 'rev': ANIM_REV}
+                   'preview_ts': render_state.get('preview_ts'), 'rev': ANIM_REV, 'clip': clip_spec}
+    hit = False
     glb_path = None
     for _ in range(4):
         t0 = time.time()
         while render_state.get('busy') and time.time() - t0 < 45:
             time.sleep(0.25)
-        c, key = current_key()
-        glb_path, key_path = anim_paths(c['character'])
+        c = context()
+        clip_spec = resolve_anim_clip(c['character'], clip)
+        c, key = current_key(clip_spec)
+        glb_path, key_path = anim_paths(c['character'], clip_spec, key)
         with anim_lock:
             try:
                 old = json.load(open(key_path))
             except Exception:
                 old = None
-            if not (old == key and os.path.exists(glb_path)):
-                os.makedirs(ANIM_DIR, exist_ok=True)
+            if old == key and os.path.exists(glb_path):
+                hit = True
+            else:
+                hit = False
+                # Forget clip files from older export revisions (they are no longer served).
+                for stale_js in glob.glob(os.path.join(ANIM_DIR, 'clip-*.json')):
+                    try:
+                        stale_key = json.load(open(stale_js))
+                    except Exception:
+                        stale_key = {}
+                    if stale_key.get('rev') != ANIM_REV:
+                        for stale in (stale_js, stale_js[:-5] + '.glb'):
+                            try: os.remove(stale)
+                            except OSError: pass
+                os.makedirs(os.path.dirname(glb_path), exist_ok=True)
                 args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--anim-only', '--anim-glb', glb_path,
                         '--who', c['who'], '--model', c['model'], '--parts', c['parts'],
-                        '--anim-clips', ANIM_CLIPS_PATH_BY_CHAR[c['character']]]
+                        '--anim-clip', clip_spec]
                 if preview_mode == 'story':
                     args.append('--story-default')
                 r = subprocess.run(args, capture_output=True, text=True)
@@ -451,40 +491,63 @@ def build_animation():
                     json.dump(key, open(key_path, 'w'))
                 except Exception:
                     pass
-        c2, key2 = current_key()
-        if key2 == key:
-            return glb_path
-    return glb_path
+                # Drop older preview versions of this same clip; keep the newly built pair.
+                cid = hashlib.sha1(clip_spec.encode()).hexdigest()[:12]
+                for stale in glob.glob(os.path.join(ANIM_DIR, f'clip-{c["character"]}-{cid}-*')):
+                    if stale not in (glb_path, key_path):
+                        try: os.remove(stale)
+                        except OSError: pass
+        c2 = context()
+        if c2['character'] == c['character'] and preview_mode == key['mode'] \
+                and render_state.get('preview_ts') == key['preview_ts']:
+            return glb_path, hit
+    return glb_path, hit
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print('[workbench] ' + fmt % args, flush=True)
 
-    def send_json(self, obj, status=200):
+    def send_json(self, obj, status=200, cache_control='no-store', headers=None):
         body = json.dumps(obj).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', cache_control)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
-    def send_file(self, path, ctype):
+    def send_file(self, path, ctype, cache_control='no-store', headers=None, etag=False):
         try:
+            st = os.stat(path)
             data = open(path, 'rb').read()
         except OSError:
             self.send_error(404)
             return
+        tag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        if etag and self.headers.get('If-None-Match') == tag:
+            self.send_response(304)
+            self.send_header('ETag', tag)
+            self.send_header('Cache-Control', 'no-cache')
+            self.end_headers()
+            return
         self.send_response(200)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(data)))
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', cache_control)
+        if etag:
+            self.send_header('ETag', tag)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
-        path = self.path.split('?')[0]
+        url = urlparse(self.path)
+        path = url.path
+        q = parse_qs(url.query)
         if path in ('/', '/index.html'):
             html = open(os.path.join(TOOLS, 'workbench.html')).read()
             try:
@@ -523,6 +586,17 @@ class Handler(BaseHTTPRequestHandler):
                     'quick_look': {'character': cdef['id'], 'outfit': idx, 'outfit_id': o['id'],
                                    'label': o['label']}}
             return self.send_json(st)
+        if path == '/api/animations':
+            cid = (q.get('character') or [look_state['character']])[0]
+            if cid not in ANIM_CATALOGS_BY_CHAR:
+                return self.send_json({'ok': False, 'error': 'unknown character'}, 404)
+            ver = ANIM_VERSION_BY_CHAR[cid]
+            payload = {'ok': True, 'character': cid, 'version': ver,
+                       'count': len(ANIM_CATALOGS_BY_CHAR[cid]),
+                       'animations': ANIM_CATALOGS_BY_CHAR[cid]}
+            qv = (q.get('v') or [''])[0]
+            cc = 'private, max-age=31536000, immutable' if qv == ver else 'no-store'
+            return self.send_json(payload, cache_control=cc)
         if path == '/preview.png':
             return self.send_file(PREVIEW, 'image/png')
         if path == '/look.glb':
@@ -530,13 +604,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(404)
             return self.send_file(LOOK_GLB, 'model/gltf-binary')
         if path == '/look-anim.glb':
+            clip_q = (q.get('clip') or [''])[0] or None
             try:
-                anim_glb = build_animation()
+                c = context()
+                clip = resolve_anim_clip(c['character'], clip_q)
+                anim_glb, hit = build_animation(clip)
+            except ValueError as e:
+                return self.send_json({'ok': False, 'error': str(e)}, 400)
             except Exception as e:
                 return self.send_json({'ok': False, 'error': str(e)}, 500)
             if not os.path.exists(anim_glb):
                 return self.send_error(404)
-            return self.send_file(anim_glb, 'model/gltf-binary')
+            immutable = bool(q.get('clip') and q.get('p') and q.get('rev'))
+            return self.send_file(anim_glb, 'model/gltf-binary',
+                                  cache_control='private, max-age=31536000, immutable' if immutable else 'no-store',
+                                  headers={'X-Animation-Cache': 'hit' if hit else 'miss'})
         if path in ('/viewer.js', '/rtviewer.js'):
             return self.send_file(os.path.join(TOOLS, path.lstrip('/')), 'text/javascript; charset=utf-8')
         if path.startswith('/textures/'):
@@ -547,7 +629,7 @@ class Handler(BaseHTTPRequestHandler):
             if not os.path.isfile(target):
                 return self.send_error(404)
             ctype = 'image/png' if target.endswith('.png') else 'application/octet-stream'
-            return self.send_file(target, ctype)
+            return self.send_file(target, ctype, cache_control='no-cache', etag=True)
         if path.startswith('/vendor/'):
             rel = os.path.normpath(path[len('/vendor/'):])
             if rel.startswith('..') or os.path.isabs(rel):

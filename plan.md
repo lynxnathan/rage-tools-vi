@@ -820,3 +820,36 @@ Owner: the character's face still reads worn/tired, clothes still glitch in the 
       workbench animation maps (female clips) and quick_look choices; Playwright accordion test
       checks 10 rows/default/apply; Shirley animation GLB built (24.96 MB, 23 meshes, 5 clips, 3
       skin textures toned). Falsifier: Shirley missing, wrong default, or animation/apply errors.
+
+## Now (2026-12-17) — full character animation catalogue, searchable combobox, per-clip caching
+
+Owner: pick the rest of the game animations and give the animation selector a real search, with
+proper caching and debouncing.
+
+- [x] **Catalogue (`tools/build_anim_clips.py`):** enumerate all clips of the 15
+      `mega_(female|male)_character@(lucia|jason)@*` clip dictionaries from SixNG `clips`; drop
+      zero-duration `idle_ref` duplicates; keep curated primary labels first (`Idle`, `Walk`, `Run`,
+      `Sprint`, `Ready idle`/`Dance`, `Dance`, `Stamina low`; Jason `Dance`, `Ready walk`, `Walk stop`,
+      `Stamina low`) and label the rest `<Group> · <clip>`, carrying `group` and `duration`. Gates:
+      female 110 clips / male 176 unique clips; every clip spec starts with the right
+      `mega_*_character@...`; labels unique. Falsifier: missing dictionary/clip, duplicate labels, or
+      hand-maintained table drifting from SixNG.
+- [x] **Per-clip server animation cache:** `save_view.py --anim-clip` exports one clip; workbench
+      caches each `(mode, character, preview_ts, rev, clip)` GLB under `/tmp/workbench-anim/clips/`
+      with `ANIM_REV = 3`; `/look-anim.glb?clip=<spec>&p=<preview_ts>&rev=<rev>` returns the cached
+      clip, `X-Animation-Cache: hit|miss`, immutable caching; `/api/animations?character=&v=` serves
+      the catalogue cached per character/version; textures send ETag/304. Gate: second request for
+      the same clip leaves mtime/keys unchanged and returns `hit`; switching back to a loaded clip
+      does not fetch the GLB again; catalogue fetch cached client-side. Falsifier: any clip change
+      re-exports the old five-clip GLB, rebuilds on second request, or misses a clip.
+- [x] **Searchable combobox + debouncing:** replace `<select id="anim-clip">` with an accessible
+      combobox/search input + listbox (`#anim-list`): type to filter `<Group> · <clip>`/clip tokens,
+      debounce 110 ms, cache normalized strings + last searches, render at most 120 matches with a
+      "refine" footer, ArrowUp/Down/Enter/Escape, click select, click-outside/blur revert; keep
+      existing play/pause/timeline/rest pose; switching clips while playing loads the selected clip
+      and keeps playback, before Play only remembers selection; character switches preserve clip by
+      spec/label and load the right catalogue immediately (optimistic/cached). Gate: Playwright
+      search narrows to Dance, Arrow/Enter picks, debounce collapses a multi-keystroke burst to one
+      render/search, repeated query cache hit, clip loads and time advances, cursor/labels correct,
+      console clean. Falsifier: typing triggers a search per keystroke, stale menu closes
+      selection, options overflow/block, or switching clips drops playback.

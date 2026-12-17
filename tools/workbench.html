@@ -133,9 +133,19 @@ button,input{font:inherit;color:inherit}
 .anim-row{display:flex;align-items:center;gap:8px}
 .anim-row + .anim-row{margin-top:8px}
 #anim-play{width:88px;flex:none}
-.anim-row select{flex:1;min-width:0;height:30px;border-radius:8px;border:1px solid #343c4c;background:#11141a;color:#f1ede6;padding:0 8px;font-size:11.5px;font-weight:500}
-.anim-row select:hover{border-color:#4b566b}
-.anim-row select:focus{outline:none;border-color:rgba(255,93,122,.65);box-shadow:0 0 0 2px rgba(255,93,122,.14)}
+.anim-select{position:relative;flex:1;min-width:0}
+.anim-select #anim-clip{width:100%;height:30px;border-radius:8px;border:1px solid #343c4c;background:#11141a;color:#f1ede6;padding:0 24px 0 8px;font-size:11.5px;font-weight:500;outline:none}
+.anim-select #anim-clip:hover{border-color:#4b566b}
+.anim-select #anim-clip:focus{border-color:rgba(255,93,122,.65);box-shadow:0 0 0 2px rgba(255,93,122,.14)}
+.anim-select #anim-clip:disabled{opacity:.45;cursor:default}
+.anim-caret{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:#8a92a0;font-size:10px;pointer-events:none}
+.anim-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;max-height:230px;overflow-y:auto;padding:3px;border:1px solid #3a4354;border-radius:9px;background:#11141a;box-shadow:0 12px 30px rgba(0,0,0,.55)}
+.anim-option{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:#ddd9d1;font:11px/1.25 inherit;text-align:left;cursor:pointer}
+.anim-option:hover,.anim-option.active{background:rgba(255,93,122,.18);color:#fff}
+.anim-option.selected .anim-opt-label::before{content:'✓ ';color:var(--pink)}
+.anim-option .anim-opt-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.anim-option .anim-dur{flex:none;color:#7f8897;font:9px ui-monospace,monospace}
+.anim-empty,.anim-more{padding:7px 8px;color:#8a92a0;font-size:10px}
 .anim-timeline input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:24px;margin:0;background:transparent;accent-color:var(--pink);cursor:pointer}
 .anim-timeline input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:linear-gradient(90deg,#3b4352,#2a303b);border:1px solid #454f61;box-shadow:inset 0 1px 2px rgba(0,0,0,.55)}
 .anim-timeline input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ffd8df 38%,var(--pink) 74%);border:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 3px rgba(255,93,122,.22),0 2px 6px rgba(0,0,0,.6)}
@@ -483,7 +493,13 @@ button,input{font:inherit;color:inherit}
         <div class="lbl"><span style="flex:none;letter-spacing:.15em">ANIMATION</span><span class="pal" id="anim-status">rest pose</span></div>
         <div class="anim-row">
           <button class="btn primary" id="anim-play" title="Play or pause the selected clip">▶ Play</button>
-          <select id="anim-clip" aria-label="Animation clip"></select>
+          <div class="anim-select" id="anim-combo" data-count="0">
+            <input id="anim-clip" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false"
+                   aria-controls="anim-list" aria-label="Search animation clips" placeholder="Search animations…"
+                   autocomplete="off" spellcheck="false">
+            <span class="anim-caret" aria-hidden="true">▾</span>
+            <div class="anim-menu" id="anim-list" role="listbox" hidden></div>
+          </div>
         </div>
         <div class="anim-row anim-timeline">
           <input type="range" id="anim-time" min="0" max="1" step="0.001" value="0" aria-label="Animation time" disabled>
@@ -535,6 +551,13 @@ let loadHideTimer = null, loadSamples = { samples: 0, max: 16 };
 let animLoaded = false, animLoading = false, animLastActive = false;
 let qlMemory = {}, qlOpen = null, qlBuiltKey = '', qlFilters = {}, qlSeq = 0, qlQueued = null, qlInFlight = false, qlRefreshTimer = null;
 let animChar = '';
+let animSelected = 0, animSelectedSpec = '', animSelectedLabel = '';
+let animCatalogCache = new Map(), animCatalogPending = new Map(), animCatalogSeq = 0;
+let animSearchRows = [], animSearchCache = new Map(), animSearchTimer = null;
+let animMenuOpen = false, animMenuMatches = [], animMenuActive = 0, animMenuQuery = '';
+let animSelectTimer = null, animWanted = null, animLoadRunning = false;
+let animClipSpec = '', animClipUrl = '';
+window.__animMetrics = { searches: 0, renders: 0, cacheHits: 0, loads: 0 };
 let renderBusy = false, loadDetail = { preview: '', model: '', ray: '' };
 const loadStatus = { preview: 'pending', model: 'pending', ray: 'pending' };
 window.__loadTrace = [];
@@ -727,33 +750,199 @@ function handleViewerStage(ev, detail){
     }
   }
 }
-function animLabels(){
-  return ((state && state.animations) || []).map(a => a.label || (a.clip || '').split('/').pop() || 'Clip');
+function animCatalog(){
+  return (state && state.animations) || [];
+}
+function animCatalogCachePut(version, catalog){
+  if (!version || !catalog) return;
+  animCatalogCache.set(version, catalog);
+  while (animCatalogCache.size > 8) animCatalogCache.delete(animCatalogCache.keys().next().value);
+}
+function cleanQuery(q){
+  return String(q || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+function buildAnimSearchIndex(catalog){
+  animSearchRows = (catalog || []).map((a, i) => {
+    const label = a.label || a.clip || ('Clip ' + (i + 1));
+    const clip = a.clip || '';
+    const group = a.group || '';
+    return { index: i, label, clip, group, dur: Number(a.duration) || 0,
+             norm: cleanQuery(label + ' ' + clip + ' ' + group) };
+  });
+  animSearchCache.clear();
+}
+function searchAnimations(query){
+  const q = cleanQuery(query);
+  if (animSearchCache.has(q)) {
+    window.__animMetrics.cacheHits++;
+    return animSearchCache.get(q);
+  }
+  window.__animMetrics.searches++;
+  const tokens = q ? q.split(' ') : [];
+  const out = [];
+  for (let i = 0; i < animSearchRows.length; i++) {
+    const hay = animSearchRows[i].norm;
+    if (!tokens.length || tokens.every(t => hay.includes(t))) out.push(i);
+  }
+  if (animSearchCache.size >= 48) animSearchCache.delete(animSearchCache.keys().next().value);
+  animSearchCache.set(q, out);
+  return out;
+}
+function animLabelForSelected(){
+  const cat = animCatalog();
+  return (cat[animSelected] && cat[animSelected].label) || animSelectedLabel || '';
+}
+function updateAnimMenuActive(){
+  const menu = $('anim-list');
+  if (!menu) return;
+  const opts = menu.querySelectorAll('.anim-option');
+  opts.forEach((el, i) => el.classList.toggle('active', i === animMenuActive));
+  const el = opts[animMenuActive];
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+}
+function closeAnimMenu(revert){
+  animMenuOpen = false;
+  clearTimeout(animSearchTimer); animSearchTimer = null;
+  const menu = $('anim-list'); const inp = $('anim-clip'); const combo = $('anim-combo');
+  if (menu) menu.hidden = true;
+  if (combo) combo.classList.remove('open');
+  if (inp) {
+    inp.setAttribute('aria-expanded', 'false');
+    if (revert) inp.value = animLabelForSelected();
+  }
+}
+function renderAnimMenu(query, keepActive){
+  const menu = $('anim-list'); const inp = $('anim-clip');
+  if (!menu || !inp) return;
+  animMenuQuery = cleanQuery(query);
+  const matches = searchAnimations(animMenuQuery);
+  animMenuMatches = matches;
+  const limit = 120;
+  const shown = matches.slice(0, limit);
+  if (!keepActive) {
+    const pos = matches.indexOf(animSelected);
+    animMenuActive = pos >= 0 && pos < limit ? pos : 0;
+  } else {
+    animMenuActive = Math.max(0, Math.min(animMenuActive, Math.max(0, shown.length - 1)));
+  }
+  menu.innerHTML = shown.map((ci, pos) => {
+    const row = animSearchRows[ci];
+    if (!row) return '';
+    const sel = row.index === animSelected;
+    return `<button type="button" class="anim-option${sel ? ' selected' : ''}" role="option"
+      aria-selected="${sel}" data-idx="${row.index}" data-pos="${pos}" tabindex="-1">
+      <span class="anim-opt-label">${escHtml(row.label)}</span>
+      <span class="anim-dur">${row.dur > 0 ? row.dur.toFixed(1) + 's' : ''}</span></button>`;
+  }).join('')
+    + (matches.length > limit ? `<div class="anim-more">${matches.length - limit} more — type to refine</div>` : '')
+    + (!matches.length ? `<div class="anim-empty">No animations match “${escHtml(query || '')}”</div>` : '');
+  menu.querySelectorAll('.anim-option').forEach(btn => {
+    btn.onmousedown = e => e.preventDefault();
+    btn.onclick = e => { e.stopPropagation(); chooseAnimIndex(Number(btn.dataset.idx)); };
+  });
+  window.__animMetrics.renders++;
+  updateAnimMenuActive();
+}
+function openAnimMenu(){
+  if (!state || !state.anim_available) return;
+  animMenuOpen = true;
+  const menu = $('anim-list'); const inp = $('anim-clip'); const combo = $('anim-combo');
+  if (!menu || !inp) return;
+  menu.hidden = false;
+  if (combo) combo.classList.add('open');
+  inp.setAttribute('aria-expanded', 'true');
+  renderAnimMenu('', false);
+  if (inp.select) { try { inp.select(); } catch (e) {} }
+}
+function scheduleAnimSearch(){
+  clearTimeout(animSearchTimer);
+  animSearchTimer = setTimeout(() => {
+    animSearchTimer = null;
+    renderAnimMenu($('anim-clip').value, false);
+  }, 110);
+}
+function initAnimCombobox(){
+  const inp = $('anim-clip'); const menu = $('anim-list');
+  if (!inp) return;
+  inp.onfocus = () => { if (!animMenuOpen) openAnimMenu(); };
+  inp.onclick = () => { if (!animMenuOpen) openAnimMenu(); };
+  inp.oninput = () => { animMenuActive = 0; scheduleAnimSearch(); };
+  inp.onblur = () => { if (animMenuOpen) closeAnimMenu(true); };
+  inp.onkeydown = (e) => {
+    const menuOpen = animMenuOpen;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!menuOpen) { openAnimMenu(); return; }
+      const shown = Math.min(animMenuMatches.length, 120);
+      if (!shown) return;
+      animMenuActive = (animMenuActive + (e.key === 'ArrowDown' ? 1 : -1) + shown) % shown;
+      updateAnimMenuActive();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (animSearchTimer) { clearTimeout(animSearchTimer); animSearchTimer = null; renderAnimMenu(inp.value, false); }
+      if (!menuOpen) { openAnimMenu(); return; }
+      const shown = Math.min(animMenuMatches.length, 120);
+      if (shown) chooseAnimIndex(animMenuMatches[Math.min(animMenuActive, shown - 1)]);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeAnimMenu(true);
+    } else if (e.key === 'Tab') {
+      closeAnimMenu(true);
+    }
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (!animMenuOpen) return;
+    const combo = $('anim-combo');
+    if (combo && !combo.contains(e.target)) closeAnimMenu(true);
+  });
 }
 function drawAnimOptions(){
-  const sel = $('anim-clip');
-  if (!sel) return;
-  const labels = animLabels();
-  const keep = sel.value;
-  sel.innerHTML = labels.map((l, i) => `<option value="${i}">${l}</option>`).join('');
-  if (keep && Number(keep) < labels.length) sel.value = keep;
+  const inp = $('anim-clip');
+  if (!inp) return;
+  const cat = animCatalog();
+  let idx = -1;
+  if (animSelectedSpec) idx = cat.findIndex(a => a.clip === animSelectedSpec);
+  if (idx < 0 && animSelectedLabel) idx = cat.findIndex(a => a.label === animSelectedLabel);
+  if (idx < 0) idx = Math.min(Math.max(0, animSelected), Math.max(0, cat.length - 1));
+  if (cat.length) {
+    const entry = cat[idx];
+    animSelected = idx;
+    animSelectedSpec = entry.clip;
+    animSelectedLabel = entry.label;
+  } else {
+    animSelected = 0; animSelectedSpec = ''; animSelectedLabel = '';
+  }
+  buildAnimSearchIndex(cat);
+  closeAnimMenu(false);
+  inp.value = animSelectedLabel;
+  const combo = $('anim-combo');
+  if (combo) combo.dataset.count = String(cat.length);
+  const lab = inp.getAttribute && (inp.setAttribute('aria-label', `Search ${cat.length} animation clips`));
 }
 function updateAnimUI(st){
   const curChar = (state && state.character_id) || 'lucia';
-  if (curChar !== animChar) { animChar = curChar; animLoaded = false; animLastActive = false; animLoading = false; }
-  st = st || { ready: false, active: false, playing: false, index: Number($('anim-clip').value) || 0, time: 0, duration: 0 };
+  if (curChar !== animChar) {
+    animChar = curChar; animLoaded = false; animLastActive = false; animLoading = false;
+    animClipSpec = ''; animClipUrl = ''; animWanted = null; clearTimeout(animSelectTimer);
+  }
+  st = st || { ready: false, active: false, playing: false, time: 0, duration: 0 };
   if (!st.ready && !st.active && !animLoading) animLoaded = false;
   const active = !!st.active;
   const d = Number(st.duration) || 0;
   const t = Number(st.time) || 0;
-  const labels = animLabels();
-  const label = labels[st.index] || ((st.clip || '').split('/').pop() || 'clip');
+  const label = animLabelForSelected() || ((st.clip || '').split('/').pop() || 'clip');
+  const animAvail = !!(state && state.anim_available);
+  const inp = $('anim-clip');
+  const combo = $('anim-combo');
+  if (combo) combo.dataset.count = String(animCatalog().length);
+  if (inp) {
+    if (!animMenuOpen) inp.value = label;
+    inp.disabled = !animAvail;
+  }
   $('anim-time').max = String(d || 1);
   if (active) $('anim-time').value = String(t);
-  const animAvail = !!(state && state.anim_available);
   $('anim-clock').textContent = active ? `${t.toFixed(2)} / ${d.toFixed(2)} s` : '0.00 s';
   $('anim-play').disabled = animLoading || !animAvail;
-  $('anim-clip').disabled = !animAvail;
   $('anim-play').textContent = active && st.playing ? '❚❚ Pause' : '▶ Play';
   $('anim-time').disabled = !(animLoaded && active && animAvail);
   $('anim-rest').disabled = !(animLoaded && active && animAvail);
@@ -770,41 +959,131 @@ function updateAnimUI(st){
   animLastActive = active;
   updateWorkIndicator();
 }
-async function ensureAnimationLoaded(){
-  if (animLoaded && viewer) return true;
-  if (!viewer || animLoading || !(state && state.anim_available)) return false;
-  animLoading = true;
-  updateAnimUI(viewer.animationState());
-  updateWorkIndicator();
+function animClipUrlFor(spec){
+  const p = Math.round(NumPreviewTs() * 1000);
+  const rev = (state && state.anim_version) || '';
+  const mode = (state && state.preview_mode) || '';
+  return `/look-anim.glb?clip=${encodeURIComponent(spec)}&p=${p}&rev=${encodeURIComponent(rev)}&mode=${encodeURIComponent(mode)}`;
+}
+function NumPreviewTs(){
+  return Number((state && state.preview_ts) || previewTs || 0);
+}
+async function pumpAnimLoad(){
+  if (animLoadRunning) return;
+  animLoadRunning = true;
   try {
-    await viewer.loadAnimation('/look-anim.glb');
-    animLoaded = true;
-    viewer.setAnimationIndex(Number($('anim-clip').value) || 0);
-    return true;
-  } catch (e) {
-    console.error('animation load failed', e);
-    $('anim-status').textContent = 'animation unavailable';
-    toast('Animation failed: ' + (e.message || e), true);
-    return false;
+    while (animWanted) {
+      const want = animWanted; animWanted = null;
+      if (!viewer || !want || !want.spec) continue;
+      const url = animClipUrlFor(want.spec);
+      if (!(animLoaded && animClipSpec === want.spec && animClipUrl === url)) {
+        animLoading = true;
+        updateAnimUI(viewer.animationState());
+        updateWorkIndicator();
+        try {
+          await viewer.loadAnimation(url);
+          animLoaded = true;
+          animClipSpec = want.spec;
+          animClipUrl = url;
+          window.__animMetrics.loads++;
+        } catch (e) {
+          console.error('animation load failed', e);
+          animLoaded = false; animClipSpec = ''; animClipUrl = '';
+          $('anim-status').textContent = 'animation unavailable';
+          toast('Animation failed: ' + (e.message || e), true);
+        } finally {
+          animLoading = false;
+          updateAnimUI(viewer.animationState());
+          updateWorkIndicator();
+        }
+      }
+      if (animWanted) continue;
+      if (want.activate && animLoaded && animClipSpec === want.spec) {
+        viewer.setAnimationIndex(0);
+        if (want.play) {
+          viewer.playAnimation();
+        } else {
+          viewer.playAnimation();
+          viewer.pauseAnimation();
+        }
+        updateAnimUI(viewer.animationState());
+      }
+    }
   } finally {
-    animLoading = false;
-    updateAnimUI(viewer ? viewer.animationState() : null);
-    updateWorkIndicator();
+    animLoadRunning = false;
+    if (animWanted) pumpAnimLoad();
   }
 }
-async function toggleAnimPlay(){
-  if (!viewer) return;
-  if (!animLoaded) {
-    const ok = await ensureAnimationLoaded();
-    if (!ok) return;
+function chooseAnimIndex(idx){
+  const cat = animCatalog();
+  const i = Math.max(0, Math.min(cat.length - 1, Number(idx) || 0));
+  const entry = cat[i];
+  if (!entry) return;
+  const changed = animSelectedSpec !== entry.clip;
+  animSelected = i; animSelectedSpec = entry.clip; animSelectedLabel = entry.label;
+  closeAnimMenu(false);
+  const inp = $('anim-clip'); if (inp) inp.value = entry.label;
+  if (viewer) updateAnimUI(viewer.animationState());
+  if (!changed) return;
+  const st = viewer ? viewer.animationState() : null;
+  if (!st || !st.active || !animLoaded) return;   // before Play only remember the selection
+  clearTimeout(animSelectTimer);
+  animSelectTimer = setTimeout(() => {
+    animSelectTimer = null;
+    const cur = viewer ? viewer.animationState() : null;
+    if (!cur || !cur.active) return;
+    animWanted = { spec: entry.clip, play: !!cur.playing, activate: true };
+    pumpAnimLoad();
+  }, 140);
+}
+function toggleAnimPlay(){
+  if (!viewer || !(state && state.anim_available)) return;
+  clearTimeout(animSelectTimer); animSelectTimer = null;
+  const st = viewer.animationState();
+  const clip = animSelectedSpec;
+  if (!clip) return;
+  const targetUrl = animClipUrlFor(clip);
+  if (animLoaded && st.active && animClipSpec === clip && animClipUrl === targetUrl) {
+    if (st.playing) viewer.pauseAnimation(); else viewer.playAnimation();
+    updateAnimUI(viewer.animationState());
+    return;
+  }
+  if (animLoaded && st.ready && animClipSpec === clip && animClipUrl === targetUrl) {
+    viewer.setAnimationIndex(0);
     viewer.playAnimation();
     updateAnimUI(viewer.animationState());
     return;
   }
-  const st = viewer.animationState();
-  if (st.active && st.playing) viewer.pauseAnimation();
-  else viewer.playAnimation();
-  updateAnimUI(viewer.animationState());
+  animWanted = { spec: clip, play: true, activate: true };
+  pumpAnimLoad();
+}
+async function requestAnimCatalog(character, version){
+  const seq = ++animCatalogSeq;
+  const key = version || character;
+  let arr = animCatalogCache.get(key);
+  if (!arr) {
+    let p = animCatalogPending.get(key);
+    if (!p) {
+      p = fetch(`/api/animations?character=${encodeURIComponent(character)}&v=${encodeURIComponent(version || '')}`)
+        .then(r => r.json())
+        .then(j => {
+          if (!j || !j.ok) throw new Error((j && j.error) || 'animation catalog failed');
+          const a = j.animations || [];
+          animCatalogCachePut(key, a);
+          return a;
+        })
+        .finally(() => animCatalogPending.delete(key));
+      animCatalogPending.set(key, p);
+    }
+    try { arr = await p; } catch (e) { console.error('animation catalog load failed', e); return; }
+  }
+  if (seq !== animCatalogSeq) return;
+  if (!state || state.character_id !== character) return;
+  state.animations = arr;
+  if (version) state.anim_version = version;
+  drawAnimOptions();
+  if (viewer) updateAnimUI(viewer.animationState());
+  updateWorkIndicator();
 }
 function currentSlot(){ return state.slots.find(s=>s.name===slotName) || state.slots[0]; }
 function currentItem(){
@@ -950,7 +1229,8 @@ function chooseQuickLook(character, outfit){
   state.character = info.name; state.character_id = character;
   state.model = info.model || state.model; state.who = info.who || state.who;
   state.anim_available = true;
-  if (info.animations) { state.animations = info.animations; drawAnimOptions(); }
+  if (info) requestAnimCatalog(character, info.anim_version || '');
+  else requestAnimCatalog(character, '');
   if (prevChar !== character && viewer) {
     try { viewer.leaveAnimation(); } catch (e) {}
     animLoaded = false; animLastActive = false;
@@ -981,7 +1261,7 @@ async function pumpQuickLook(){
       state.model = j.model || state.model; state.who = j.who || state.who;
       state.anim_available = true;
       const info = qlCharInfo(state.quick_look, req.character);
-      if (info && info.animations) { state.animations = info.animations; drawAnimOptions(); }
+      if (info) requestAnimCatalog(req.character, info.anim_version || '');
       $('crumb-name').textContent = state.character;
       $('crumb-model').textContent = state.model;
       updateQuickLookUI(false); drawStageMeta(); drawSettings();
@@ -1159,6 +1439,7 @@ async function refresh(guardSeq){
   const r = await fetch('/api/state'); const next = await r.json();
   if (guardSeq !== undefined && guardSeq !== qlSeq) return false;
   state = next;
+  animCatalogCachePut(state.anim_version, state.animations);
   $('save-ver').textContent = state.save_version;
   $('crumb-name').textContent = state.character;
   $('crumb-model').textContent = state.model;
@@ -1171,7 +1452,7 @@ async function refresh(guardSeq){
 }
 async function initViewer(){
   try {
-    const mod = await import('/viewer.js?v=20261216j');
+    const mod = await import('/viewer.js?v=20261217a');
     viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; }, onStage: handleViewerStage, onAnimation: updateAnimUI });
     window.__viewer = viewer;
     const s0 = state.settings || {};
@@ -1362,6 +1643,7 @@ async function pushSettings(){
 }
 function boot(){
   if(state){
+    animCatalogCachePut(state.anim_version, state.animations);
     $('save-ver').textContent = state.save_version;
     $('crumb-name').textContent = state.character;
     $('crumb-model').textContent = state.model;
@@ -1380,13 +1662,6 @@ function boot(){
     for (const id of ['set-renderer','set-bounces','set-shadows','set-spp','set-fps','set-scale','set-upscaler']) $(id).onchange = pushSettings;
     $('set-look').onchange = pushPreviewMode;
     $('anim-play').onclick = toggleAnimPlay;
-    $('anim-clip').onchange = ()=>{
-      if (!viewer || !animLoaded) { updateAnimUI(viewer ? viewer.animationState() : null); return; }
-      const st = viewer.animationState();
-      viewer.setAnimationIndex(Number($('anim-clip').value) || 0);
-      if (st.active && st.playing) viewer.playAnimation();
-      updateAnimUI(viewer.animationState());
-    };
     $('anim-time').oninput = ()=>{
       if (!viewer || !animLoaded) return;
       viewer.setAnimationTime(Number($('anim-time').value) || 0);
@@ -1403,6 +1678,7 @@ function boot(){
     poll();
   } else refresh().then(()=>{ selectSlot(currentSlot()?.name || state.slots[0].name); initViewer(); poll(); });
 }
+initAnimCombobox();
 $('preview').addEventListener('load', markPreviewLoaded);
 $('preview').addEventListener('error', ()=>setLoadStep('preview', 'skip', 'Preview image unavailable', 'skipped'));
 prepareLookLoad();

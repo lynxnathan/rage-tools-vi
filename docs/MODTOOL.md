@@ -234,7 +234,7 @@ active look's complexion kit (`14e0819e` Mandy/Shirley → `c9575610`, `55a08b23
 `10db4714`/`6e06857a` Lucia, Vicki/Valentina) and multiplies head/hand/feet albedos in linear space by
 `COMPLEXION_TONES × 1.35` (Mandy/Shirley factor `1.062, 0.673, 0.458`); eyes/teeth are excluded. The
 same LUT is applied to the external PNGs of skin materials in animated GLBs
-(`tone_anim_skin_textures`, idempotent via a `.skin_tone.json` marker) and `ANIM_REV = 2` invalidates
+(`tone_anim_skin_textures`, idempotent via a `.skin_tone.json` marker) and `ANIM_REV = 4` invalidates
 the old cache. Face close-up: `handoff/ui/workbench-face-ray.png` (brows/eye shadow restored, warm skin).
 
 Ambient fill is now a hemisphere-style fill (`sceneLight.ambient = [0.26, 0.28, 0.32]`, applied on
@@ -336,49 +336,64 @@ higher-contrast select/number fields. Loading screenshot: `handoff/ui/workbench-
 
 ### Animation playback
 
-The workbench can play the game's clips on the current look. Server-side, the workbench lazily
-exports a skinned animated GLB (`/look-anim.glb`) with SixNG from the same look parts as the static
-preview — `--look 0` for the default look, or `--parts` + per-drawable `--tint` specs +
-`--body-shape`/`--rig helpers` for the saved outfit. Lucia and Mandy use the five female clips in
-`tools/anim_clips.json`: **Idle** (16.3 s), **Walk** (5.4 s), **Run** (2.5 s), **Sprint** (2.4 s)
-and **Ready idle** (8.7 s); Jason uses `tools/anim_clips_jason.json`: **Idle**, **Walk**, **Run**,
-**Sprint** and **Dance** (`mega_male_character@jason@…`). The clip table is passed with
-`--anim-clips`; builds are cached per character in `/tmp/workbench-anim/` keyed by preview mode and
-preview timestamp (Lucia `anim.glb`, Mandy/Jason `anim-<character>.glb`); textures referenced by
-the GLB are served under `/textures/…` from `/tmp/workbench-anim/textures/`.
+The workbench plays the character's animation clips on the current look. The catalogue is built
+by `tools/build_anim_clips.py` from SixNG `clips` over every `mega_female_character@lucia@*`
+(female: Lucia/Mandy/Shirley) and `mega_male_character@jason@*` dictionary: **110** female and
+**176** Jason clips, zero-duration `*_ref` placeholders and duplicate names dropped. Curated
+primaries come first (`Idle`, `Walk`, `Run`, `Sprint`, `Ready idle`, `Dance`, `Stamina low`; Jason
+also `Ready walk`), every remaining variant/transition is searchable as `<Group> · <clip>` with
+its duration (`Dance · cheering idle a`, `Walk stop · stop fwd lf 0`, `Stamina low · turn r2`, …).
+The catalogues live in `tools/anim_clips.json` and `tools/anim_clips_jason.json`.
+
+Server-side, the workbench lazily exports **one clip per request** with SixNG from the same look
+parts as the static preview — `--look 0` for the default look, or `--parts` + per-drawable
+`--tint` specs + `--body-shape`/`--rig helpers` for the saved outfit; `save_view.py --anim-clip
+<spec>` builds a one-clip GLB. `compact_glb()` drops the unused facial/morph shape-key targets
+and unreferenced bufferViews SixNG bundles into each export (a clip shrinks from ~27 MB to ~6 MB)
+and the skin-tone LUT is applied to its external texture PNGs. Each clip is cached under
+`/tmp/workbench-anim/clip-<character>-<clipHash>-<keyHash>.glb` + `.json`, keyed by preview mode,
+character, preview timestamp, `ANIM_REV` (4) and clip spec; old revisions and older preview
+versions of the same clip are pruned. `/look-anim.glb?clip=<spec>&p=<ts>&rev=<rev>&mode=<mode>`
+returns that clip with `X-Animation-Cache: hit|miss` and `Cache-Control: private, max-age=31536000,
+immutable`; textures are served under `/textures/…` from `/tmp/workbench-anim/textures/` with ETag
+/304 revalidation. `/api/animations?character=<id>&v=<version>` serves the cached catalogue and
+`/api/state` includes `animations` + `anim_version` for the active character.
 
 In the browser, `viewer.js` loads the graded skinned GLB with Three.js `GLTFLoader` and drives its
 `AnimationMixer`; the static preview's strand-hair mesh is cloned and attached to the animated
 skeleton's `SKEL_Head` bone so the custom hair follows the head. The **Animation** panel in the
-inspector has Play/Pause (`anim-play`), clip selector (`anim-clip`), a timeline scrubber with
-`time / duration` (`anim-time`, `anim-clock`) and **Rest pose** (`anim-rest`). While a clip plays,
-the viewport switches to the raster skinned view (RT stays the rest-pose preview), the stage tag
-reads `ANIMATION · <CLIP>` and the inspector status shows playing/paused; changing clips keeps the
-orbit, scrubbing pauses at the chosen time, and **Rest pose** returns to the static model and
-ray-traced view. Clicking Play the first time loads the animated GLB (cached after that; first
-export takes ~10–15 s, and regenerates after a look/save change).
+inspector has Play/Pause (`anim-play`), a **searchable combobox** (`#anim-clip` input + `#anim-list`
+listbox) in place of a plain select, a timeline scrubber with `time / duration` (`anim-time`,
+`anim-clock`) and **Rest pose** (`anim-rest`). Typing filters `<Group> · <clip>`/clip tokens after
+a 110 ms debounce; normalized rows and recent queries are cached in memory, up to 120 matches are
+rendered with a "type to refine" footer, and ArrowUp/Down, Enter, Escape, click and click-outside
+work; the selected clip is preserved by clip spec then label when the character/catalogue changes.
+Before Play a selection is only remembered; Play loads that one clip. While a clip plays, switching
+clips is debounced (140 ms) and coalesced — the selected clip is fetched once, playback continues
+without refetching when returning to a clip cached in the viewer's 6-entry GLB byte LRU or the
+browser's immutable HTTP cache. The viewport switches to the raster skinned view (RT stays the
+rest-pose preview), the stage tag reads `ANIMATION · <CLIP>`, and changing clips keeps the orbit;
+scrubbing pauses at the chosen time and **Rest pose** returns to the static ray-traced view.
 
-`tools/workbench_anim_test.py [port]` is the Playwright check: opens the workbench, clicks Play,
-verifies Idle plays and time advances, exports canvas frames, switches to Walk, pauses (time frozen),
-scrubs to 1.5 s, clicks Rest pose, and reports console errors. It also asserts the animated model is
-the same character/look: the animated GLB is built from the same save outfits/tints/body shape as
-the static preview, the static model is hidden (`staticVisible: false`), the skinned model visible,
-and the static strand hair is cloned onto the animated `SKEL_Head` (`hair: true`; the raster hair
-material keeps its `hair` name so `findStaticHair()` finds it). `build_animation()` re-checks the
-context/mode/preview timestamp after waiting for a render and after building, so switching Quick
-Look outfits during a build never serves an old outfit; when playing, the animated view is the
-raster renderer while the static character window remains the ray-traced view. Verified on the story default and
-saved outfit; Mandy and Jason playback verified separately (Mandy: Idle plays, time 0.02→0.27 s,
-`ANIMATION · IDLE`; Jason: Idle plays, time 0.02→0.36 s, `ANIMATION · IDLE`, male clips); Shirley
-playback verified (`anim-shirley.glb` 24.96 MB, 23 meshes, 5 clips, 3 skin textures toned, time
-advancing, hair attached; `handoff/ui/workbench-shirley-anim.png`); screenshot:
-`handoff/ui/workbench-animation.png`.
+`tools/workbench_anim_test.py [port]` is the Playwright check (23 checks): catalogue counts and
+searchable combobox (debounced keystroke burst = one search/render, repeated query cache hit,
+no-match message, Enter selection), server per-clip cache hit + immutable header + compact GLB
+size + stable mtimes, catalogue immutable caching, one fetch per clip, selection debounce, browser
+cache return without refetch, time advances, hair attached to `SKEL_Head`, pause freeze, scrub to
+1.5 s, Rest pose, replay from rest without refetch, no console errors. Server `build_animation()`
+re-checks character/mode/preview timestamp after waiting/build, so switching Quick Look outfits
+during a build never serves an old outfit; verify separately with Mandy/Jason/Shirley playback
+(Shirley: `anim-shirley.glb` 23 meshes / 5 clips before the per-clip split, 3 skin textures toned,
+hair attached; `handoff/ui/workbench-shirley-anim.png`). Screenshots:
+`handoff/ui/workbench-animation-search.png` and `handoff/ui/workbench-animation.png`.
 
 ![Animation playback](assets/ui/workbench-animation.png)
 
 ![Shirley canonical swimsuit look](assets/ui/shirley-look.png)
 
 ![Ray-traced cloth after ambient fill](assets/ui/workbench-clothes-rt.png)
+
+![Searchable animation combobox](assets/ui/workbench-animation-search.png)
 
 ## Viewer window keys
 

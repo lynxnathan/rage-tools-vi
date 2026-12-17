@@ -296,6 +296,115 @@ def gradient_raw(stops, out, height=64, width=4):
     return out
 
 
+
+def compact_glb(path):
+    """Drop unreferenced bufferViews from a SixNG animation GLB and compact its binary buffer.
+    SixNG writes many extra bufferViews that no accessor references (the FiveM/export sidecars);
+    the clip itself only needs the referenced accessors, so this shrinks a clip GLB ~4x and makes
+    per-clip browser caching practical. Returns the new binary buffer length (0 if not a GLB)."""
+    import struct
+    try:
+        b = open(path, 'rb').read()
+        if len(b) < 20 or b[:4] != b'glTF':
+            return 0
+        version, total = struct.unpack_from('<II', b, 4)
+        off = 12; jchunk = None; bchunk = b''
+        while off + 8 <= min(total, len(b)):
+            n, t = struct.unpack_from('<II', b, off)
+            data = b[off + 8:off + 8 + n]
+            if t == 0x4E4F534A: jchunk = data
+            elif t == 0x004E4942: bchunk = data
+            off += 8 + n + ((-n) % 4)
+        if jchunk is None or not bchunk:
+            return 0
+        j = json.loads(jchunk)
+        # Animation playback does not use the meta/facial morph shape keys SixNG bundles into
+        # every skinned mesh; drop those targets (and their sparse accessors) before compaction.
+        for mesh in j.get('meshes', []):
+            for prim in mesh.get('primitives', []):
+                prim.pop('targets', None)
+        for node in j.get('nodes', []):
+            node.pop('weights', None)
+        used_acc = set()
+        for mesh in j.get('meshes', []):
+            for prim in mesh.get('primitives', []):
+                for v in (prim.get('attributes') or {}).values():
+                    if isinstance(v, int): used_acc.add(v)
+                if isinstance(prim.get('indices'), int): used_acc.add(prim['indices'])
+        for skin in j.get('skins', []):
+            if isinstance(skin.get('inverseBindMatrices'), int): used_acc.add(skin['inverseBindMatrices'])
+        for anim in j.get('animations', []):
+            for smp in anim.get('samplers', []):
+                if isinstance(smp.get('input'), int): used_acc.add(smp['input'])
+                if isinstance(smp.get('output'), int): used_acc.add(smp['output'])
+        accs = j.get('accessors', [])
+        if used_acc and len(used_acc) < len(accs):
+            order = sorted(i for i in used_acc if 0 <= i < len(accs))
+            amap = {old: new for new, old in enumerate(order)}
+            j['accessors'] = [accs[i] for i in order]
+            for mesh in j.get('meshes', []):
+                for prim in mesh.get('primitives', []):
+                    if isinstance(prim.get('attributes'), dict):
+                        prim['attributes'] = {k: amap.get(v, v) for k, v in prim['attributes'].items()}
+                    if isinstance(prim.get('indices'), int):
+                        prim['indices'] = amap.get(prim['indices'], prim['indices'])
+            for skin in j.get('skins', []):
+                if isinstance(skin.get('inverseBindMatrices'), int):
+                    skin['inverseBindMatrices'] = amap.get(skin['inverseBindMatrices'], skin['inverseBindMatrices'])
+            for anim in j.get('animations', []):
+                for smp in anim.get('samplers', []):
+                    if isinstance(smp.get('input'), int): smp['input'] = amap.get(smp['input'], smp['input'])
+                    if isinstance(smp.get('output'), int): smp['output'] = amap.get(smp['output'], smp['output'])
+        used = set()
+        def walk(x):
+            if isinstance(x, dict):
+                if isinstance(x.get('bufferView'), int):
+                    used.add(x['bufferView'])
+                for v in x.values(): walk(v)
+            elif isinstance(x, list):
+                for v in x: walk(v)
+        walk(j)
+        bvs = j.get('bufferViews', [])
+        if not used or len(used) == len(bvs):
+            return len(bchunk)
+        mapping = {}; new_bvs = []; chunks = []; cur = 0
+        for old in sorted(used):
+            if old < 0 or old >= len(bvs):
+                continue
+            bv = dict(bvs[old])
+            start = int(bv.get('byteOffset', 0)); length = int(bv.get('byteLength', 0))
+            pad = (-cur) % 4
+            if pad:
+                chunks.append(b'\0' * pad); cur += pad
+            new_bv = dict(bv); new_bv['byteOffset'] = cur
+            mapping[old] = len(new_bvs); new_bvs.append(new_bv)
+            chunks.append(bchunk[start:start + length]); cur += length
+        newbin = b''.join(chunks)
+        def remap(x):
+            if isinstance(x, dict):
+                if isinstance(x.get('bufferView'), int):
+                    x['bufferView'] = mapping.get(x['bufferView'], x['bufferView'])
+                for v in x.values(): remap(v)
+            elif isinstance(x, list):
+                for v in x: remap(v)
+        remap(j)
+        j['bufferViews'] = new_bvs
+        if j.get('buffers'):
+            j['buffers'][0]['byteLength'] = len(newbin)
+        else:
+            j['buffers'] = [{'byteLength': len(newbin)}]
+        js = json.dumps(j, separators=(',', ':')).encode()
+        js += b' ' * ((-len(js)) % 4)
+        out = bytearray(struct.pack('<4sII', b'glTF', 2, 0))
+        out += struct.pack('<II', len(js), 0x4E4F534A) + js
+        out += struct.pack('<II', len(newbin), 0x004E4942) + newbin + b'\0' * ((-len(newbin)) % 4)
+        struct.pack_into('<I', out, 8, len(out))
+        open(path, 'wb').write(out)
+        return len(newbin)
+    except Exception as e:
+        print('compact_glb skipped:', e)
+        return 0
+
 def apply_skin_tone_png(path, factor):
     """Multiply an exported PNG's skin albedo by the look's complexion tone (linear RGB)."""
     import os
@@ -398,6 +507,8 @@ def main():
     ap.add_argument('--anim-clips', dest='anim_clips',
                     default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anim_clips.json'),
                     help='clip table JSON (default female/Lucia clips; Jason uses anim_clips_jason.json)')
+    ap.add_argument('--anim-clip', dest='anim_clip', action='append', default=[],
+                    help='export this clip spec directly (repeatable; overrides --anim-clips for a single-clip GLB)')
     ap.add_argument('--anim-only', dest='anim_only', action='store_true',
                     help='export only the animated GLB (with --anim-glb) and skip the static render')
     ap.add_argument('--saves', default=SAVES, help='save root (default the VIctory saves)')
@@ -498,7 +609,10 @@ def main():
                 anim_cmd += ['--tint', ','.join(tint_args)]
             if body_shape:
                 anim_cmd += ['--body-shape', body_shape, '--rig', 'helpers']
-        clips = json.load(open(a.anim_clips))
+        if a.anim_clip:
+            clips = [{'label': c, 'clip': c} for c in a.anim_clip]
+        else:
+            clips = json.load(open(a.anim_clips))
         for c in clips:
             anim_cmd += ['--clip', c['clip']]
         anim_cmd += ['--tex', 'png', '--quiet', '-o', a.anim_glb]
@@ -508,6 +622,7 @@ def main():
         r = subprocess.run(anim_cmd, capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit('sixng animated outfit failed: ' + (r.stderr or r.stdout)[-500:])
+        compact_glb(a.anim_glb)
         print(f'animated glb: {a.anim_glb} ({len(clips)} clips)')
         if skin_factor:
             n_toned = tone_anim_skin_textures(a.anim_glb, skin_factor)

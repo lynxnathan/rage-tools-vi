@@ -232,9 +232,21 @@ def main():
           '::-webkit-slider-thumb' in wb_html and '::-moz-range-thumb' in wb_html
           and 'width:100%;height:32px' in wb_html and 'border-color:#55627a' in wb_html)
     clips = json.load(open(ROOT / 'tools/anim_clips.json'))
-    check("animation clips: Idle, Walk, Run, Sprint, Ready idle",
-          [c['label'] for c in clips] == ['Idle', 'Walk', 'Run', 'Sprint', 'Ready idle']
-          and all(c['clip'].startswith('mega_female_character@lucia@') for c in clips))
+    clips_jason = json.load(open(ROOT / 'tools/anim_clips_jason.json'))
+    check("animation catalog: female 110 / male 176 clips with curated primaries first",
+          len(clips) == 110 and len(clips_jason) == 176
+          and [c['label'] for c in clips[:7]] == ['Idle', 'Walk', 'Run', 'Sprint', 'Ready idle', 'Dance', 'Stamina low']
+          and [c['label'] for c in clips_jason[:7]] == ['Idle', 'Walk', 'Run', 'Sprint', 'Dance', 'Ready walk', 'Stamina low']
+          and all(c['clip'].startswith('mega_female_character@lucia@') for c in clips)
+          and all(c['clip'].startswith('mega_male_character@jason@') for c in clips_jason),
+          (len(clips), len(clips_jason)))
+    check("animation catalog labels unique, durations positive and transitions searchable",
+          len({c['label'] for c in clips}) == len(clips)
+          and len({c['label'] for c in clips_jason}) == len(clips_jason)
+          and all(c.get('duration', 0) > 0 and c.get('group') for c in clips + clips_jason)
+          and any('Walk stop · stop fwd' in c['label'] for c in clips_jason)
+          and any('Dance · cheering idle a' in c['label'] for c in clips)
+          and (ROOT / 'tools/build_anim_clips.py').is_file())
     viewer_src = (ROOT / 'tools/viewer.js').read_text()
     check("workbench animation wiring (lazy skinned GLB + clips + hair attach)",
           'loadAnimation' in viewer_src and 'AnimationMixer' in viewer_src and 'SKEL_Head' in viewer_src
@@ -381,8 +393,11 @@ def main():
           and [(c['id'], c['count'], c['default_outfit']) for c in ql_payload['characters']]
           == [('lucia', 272, 0), ('mandy', 9, 1), ('jason', 232, 0), ('shirley', 10, 0)]
           and all(len(c.get('outfits') or []) == c['count'] for c in ql_payload['characters'])
-          and all(c.get('animations') for c in ql_payload['characters'])
-          and len(ql_payload['characters'][2]['animations']) == 5)
+          and [(c['anim_count'], c['anim_version'] == workbench.ANIM_VERSION_BY_CHAR[c['id']])
+               for c in ql_payload['characters']] == [(110, True), (110, True), (176, True), (110, True)]
+          and workbench.ANIM_VERSION_BY_CHAR['lucia'] == workbench.ANIM_VERSION_BY_CHAR['mandy']
+          and workbench.ANIM_VERSION_BY_CHAR['lucia'] == workbench.ANIM_VERSION_BY_CHAR['shirley']
+          and workbench.ANIM_VERSION_BY_CHAR['lucia'] != workbench.ANIM_VERSION_BY_CHAR['jason'])
     workbench.look_state.update(old_look)
     check("workbench quick-look endpoint, render flag and accordion UI present",
           '/api/quick-look' in wb_src and "'quick_look'" in wb_src and "context()['parts']" in wb_src
@@ -405,17 +420,40 @@ def main():
           'let v = 1.0 - (v - v.floor());' in sv_render
           and 'sample_reads_obj_bottom_left_uvs_from_top_down_rows' in sv_render)
     check("animated skin textures receive the same complexion tone as the static look",
-          'tone_anim_skin_textures' in sv_src and "ANIM_REV = 2" in wb_src
+          'tone_anim_skin_textures' in sv_src and "ANIM_REV = 4" in wb_src
           and 'tone_anim_skin_textures(a.anim_glb, skin_factor)' in sv_src)
+    check("animation GLB compaction strips unused morph/buffer data",
+          'compact_glb(a.anim_glb)' in sv_src
+          and "prim.pop('targets', None)" in sv_src
+          and 'bufferViews' in sv_src and 'used_acc' in sv_src)
     check("animation works for every character with male clips for Jason",
           all(x['clip'].startswith('mega_female_character@lucia@') for x in workbench.ANIM_CLIPS)
           and all(x['clip'].startswith('mega_male_character@jason@') for x in workbench.ANIM_CLIPS_JASON)
           and workbench.ANIM_CLIPS_BY_CHAR['mandy'] is workbench.ANIM_CLIPS
           and workbench.ANIM_CLIPS_BY_CHAR['shirley'] is workbench.ANIM_CLIPS
           and workbench.ANIM_CLIPS_BY_CHAR['jason'] is workbench.ANIM_CLIPS_JASON
-          and '--anim-clips' in (ROOT / 'tools/save_view.py').read_text()
-          and "ANIM_CLIPS_PATH_BY_CHAR[c['character']]" in wb_src
+          and workbench.resolve_anim_clip('jason', 'Dance') == 'mega_male_character@jason@special@dance@solo/idle'
+          and workbench.resolve_anim_clip('lucia', '') == workbench.ANIM_CLIPS[0]['clip']
+          and '--anim-clip' in (ROOT / 'tools/save_view.py').read_text()
           and (ROOT / 'tools/anim_clips_jason.json').is_file())
+    check("per-clip animation cache keyed by character/preview/clip; no five-clip export",
+          'def anim_paths(character, clip, key)' in wb_src
+          and "'clip': clip_spec" in wb_src
+          and "'--anim-clip', clip_spec" in wb_src
+          and "X-Animation-Cache" in wb_src
+          and 'private, max-age=31536000, immutable' in wb_src
+          and '/api/animations' in wb_src
+          and '--anim-clip' in sv_src)
+    check("animation search combobox is wired with debouncing, cache and keyboard control",
+          all(k in wb_html for k in ['id="anim-combo"', 'id="anim-clip"', 'id="anim-list"',
+                                     'role="combobox"', 'scheduleAnimSearch', 'animSearchCache',
+                                     'renderAnimMenu', 'chooseAnimIndex', 'openAnimMenu',
+                                     'ArrowDown', 'Escape', '110)', 'id="anim-time"', 'id="anim-rest"'])
+          and 'select id="anim-clip"' not in wb_html
+          and 'requestAnimCatalog' in wb_html and 'animCatalogCache' in wb_html
+          and 'animByteCache' in (ROOT / 'tools/viewer.js').read_text()
+          and "cache: 'force-cache'" in (ROOT / 'tools/viewer.js').read_text()
+          and 'window.__animMetrics' in wb_html)
     check("save_view hair fallback maps ped-parts hair drawables and prefers barber map",
           "if part.get('slot') == 'hair':" in sv_src
           and "hair_style_by_kit[it['id']] = it['drawable']" in sv_src)
@@ -467,7 +505,8 @@ def main():
 
     wb_src = (ROOT / 'tools/workbench.py').read_text()
     check("animation build re-checks context/preview key after wait/build",
-          'def current_key():' in wb_src and 'if key2 == key:' in wb_src
+          'def current_key(clip_spec):' in wb_src
+          and "render_state.get('preview_ts') == key['preview_ts']" in wb_src
           and 'while render_state.get(\'busy\') and time.time() - t0 < 45' in wb_src)
     check("viewer hair material keeps its name so animation can clone static hair",
           'pm.name = m.name' in vw_src and 'hair: !!animHair' in vw_src
