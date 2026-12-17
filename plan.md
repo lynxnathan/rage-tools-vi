@@ -880,3 +880,43 @@ Owner: play / pause / rest pose state machine isn't making much sense.
       existing 23 animation checks + look/mod/rt checks still PASS. Falsifier: a pending load
       auto-plays after Rest, button/status label disagrees with the visible clip, Play becomes
       enabled while loading, or Rest stays enabled at rest.
+
+## Now (2026-12-17) — hair from the game's own strand tables (reverse + rebuild)
+
+Owner: work on the hair; this one needs a bit of reversing again.
+
+Reverse findings: the game's hair look is `hair_asset_sets` (asset guid → strand colour set + strand
+parameter set) and `hair_tables` (10 RBF0 databases in packs.rpf: 484 colour ramps, 483 colour sets,
+233 parameter ramps, 204 parameter sets, material maps, context/styling presets). SixNG could not
+read packs' table of contents on Linux, so every export fell back to fixed 0.6 mm half-width ribbons,
+one flat swatch gradient and a fixed shader, ignoring the game's real per-strand width, colour
+variants and roughness/fill. Owner's barber hair-colour kit maps to the exact game colour set
+through SixNG `shops_v1.hair_dyes` (e.g. 18661102 Light Blonde → a8c2169b; 02851771 Copper Brown →
+9c1ff814; 09002d44 Jet Black → 20b86e09); story dark b9691420 and story default use the outfit's
+`strand_colours[864b03ae]` (Lucia 0e79beff, Jason 172bd05b, Mandy 24517bfb).
+
+- [x] **Cache the strand tables (reproducible on this host):** run SixNG v0.50.3 under Wine once to
+      read the packs TOC into `cache/sixng-work/index/hair_tables.json` + updated `shops_v1.json`
+      (`hair_dyes`); verify local SixNG v0.49 reads them (`colour_source: strand tables`, exact
+      `colour_set`, `_WIDTH`/`_VARIANT` on curves). Gate: `colour_source == strand tables` and
+      colour set equals `hair_dyes[kit]`/outfit; falsifier: fallback `item presets` still used.
+- [x] **Rebuild hair geometry from curves with real attributes:** `save_view` exports curves
+      (`sixng outfit … --hair --hair-no-guides`), `hair_glb_to_obj` builds ribbons from positions +
+      `_WIDTH` (real half-width = width/2, no extra compound taper), `_VARIANT` and computed
+      tangents/normals; UV = `(slot*4 + variant + 0.5)/16` across, `v = root..tip`; cache v4 per
+      style independent of colour; keep roots/strand counts/density; no floating placeholders.
+      Gate: strand geometry uses the GLB's widths/variants (check triangle count, width near
+      param thickness, UV column 0..15); falsifier: fixed 0.6 mm width or extra taper remains.
+- [x] **Use the game's colour ramps + parameters in the renderer:** build a 16×64 RGBA sRGB palette
+      raw from `hair_tables` for hair/brows/lashes/beard colour sets (barber dye kit → colour set;
+      story/outfit fallback; fallback to legacy stops), pass per-part hair roughness/fill/fresnel
+      from the parameter set into `Paint`/GLB material extras, and shade strands with the
+      Kajiaya-Kay/Karis fibre lobes (Three.js MeshPhysicalMaterial + RT GLSL fibre model, using the
+      parameter ramp values at each point or piece) instead of one flat gradient and constant
+      highlights. Gate: palette equals table ramps (`COLOR_0`/ramp values within 1/255), hair
+      material extras carry the param set's values, preview/RT hair visibly darker/differentiated by
+      variant and less blown-out; existing hair-colour tests updated. Falsifier: gradient ignores
+      colour set/variants, or all strands share one colour / constant roughness.
+- [x] Gate: `tests/test_mod_tools.py` adds hair-table/palette/width checks; render current save
+      (Mandy) + Lucia/Jason/Shirley head close-ups; verify save untouched; `workbench_rt_test.py`
+      passes if shader changed (or add hair RT smoke); document in investigation/STATE/MODTOOL.

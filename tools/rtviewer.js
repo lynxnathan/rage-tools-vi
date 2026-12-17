@@ -18,7 +18,14 @@ const RT_UNIFORMS = `precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler2DArray;
+precision highp sampler3D;
 
+uniform sampler3D tHairM;
+uniform sampler3D tHairN;
+uniform sampler2D tHairA;
+uniform sampler3D tHairP;
+uniform int uHairReady;
+uniform vec3 uHairParam;
 uniform sampler2D uTri;
 uniform sampler2D uNodes;
 uniform highp sampler2DArray uImg;
@@ -188,6 +195,108 @@ vec2 uvGrad(vec3 p0, vec3 p1, vec3 p2, vec2 uv0, vec2 uv1, vec2 uv2, vec3 dP) {
 // footprint (Igehy 1999); secondary hits use a propagated ray-cone footprint (Akenine-Moller et al.,
 // Ray Tracing Gems 2019 / JCGT 2021). textureGrad lets the GPU do anisotropic mip filtering instead
 // of the old distance-only textureLod guess.
+
+// Hair fibre shading (Karis 2016 fit of Marschner's R/TT/TRT lobes, as SixNG's viewer uses it):
+// absorption sigma = 0.0478501 * ln^2(colour), F0 = 0.046461, Gaussian lobes with width from roughness.
+float hair_g(float b, float theta) { return exp(-0.5 * theta * theta / (b * b)) / (2.5066283 * b); }
+float hair_f(float c) { float f0 = 0.046461; return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }
+vec3 hair_t(vec3 colour, float p) {
+  vec3 lc = log(max(colour, vec3(0.0001)));
+  return exp(-0.0478501 * lc * lc * p);
+}
+vec3 hairLightShade(vec3 colour, vec3 t, vec3 v, vec3 l, float rough, float scatter) {
+  float vol = dot(v, l);
+  float sin_l = clamp(dot(t, l), -1.0, 1.0);
+  float sin_v = clamp(dot(t, v), -1.0, 1.0);
+  float cos_d = cos(0.5 * abs(asin(sin_v) - asin(sin_l)));
+  vec3 lp = l - sin_l * t;
+  vec3 vp = v - sin_v * t;
+  float cos_phi = dot(lp, vp) * inversesqrt(dot(lp, lp) * dot(vp, vp) + 0.0001);
+  float cos_half = sqrt(clamp(0.5 + 0.5 * cos_phi, 0.0, 1.0));
+  float n_p = 1.19 / cos_d + 0.36 * cos_d;
+  float shift = 0.035;
+  float r2 = rough * rough;
+  vec3 s = vec3(0.0);
+  float m_r = hair_g(r2 * 1.4142135 * cos_half + 0.02, sin_l + sin_v + 2.0 * shift);
+  s += vec3(m_r * 0.25 * cos_half * hair_f(sqrt(clamp(0.5 + 0.5 * vol, 0.0, 1.0))));
+  float a = 1.0 / n_p;
+  float h = cos_half * (1.0 + a * (0.6 - 0.8 * cos_phi));
+  float f_tt = hair_f(cos_d * sqrt(clamp(1.0 - h * h, 0.0, 1.0)));
+  float m_tt = hair_g(r2 * 0.5 + 0.02, sin_l + sin_v - shift);
+  vec3 t_tt = hair_t(colour, 0.5 * sqrt(max(1.0 - h * h * a * a, 0.0)) / cos_d * 2.0);
+  s += m_tt * exp(-3.65 * cos_phi - 3.98) * (1.0 - f_tt) * (1.0 - f_tt) * t_tt;
+  float f_trt = hair_f(cos_d * 0.5);
+  float m_trt = hair_g(r2 * 2.0 + 0.02, sin_l + sin_v - 4.0 * shift);
+  vec3 t_trt = hair_t(colour, 0.8 / cos_d * 2.0);
+  s += m_trt * exp(17.0 * cos_phi - 16.78) * (1.0 - f_trt) * (1.0 - f_trt) * f_trt * t_trt;
+  float kajiya = 1.0 - abs(sin_l);
+  vec3 fake_n = normalize(v - t * sin_v);
+  float ndl = clamp((dot(fake_n, l) + 1.0) * 0.25, 0.0, 1.0);
+  s += sqrt(colour) * (mix(ndl, kajiya, 0.33) * scatter / 3.14159);
+  return max(s, vec3(0.0));
+}
+
+// The game's hair lighting program (TL_PS_PBR_MATERIAL_HAIR) as transcribed by SixNG's viewer:
+// four float lookup tables from the graphics texture store. M/N/A/P sampled at mip 0 with
+// clamp-to-edge linear filtering; texture space rows are uploaded top-down (WebGL v is flipped).
+vec3 hairGameShade(vec3 colour, vec3 t, vec3 n, vec3 root, vec3 v, vec3 l, float g0, float y, float e) {
+  vec3 c = normalize(cross(n, t));
+  float sin_o = clamp(dot(v, t), -1.0, 1.0);
+  float sin_i = clamp(dot(l, t), -1.0, 1.0);
+  float ln = dot(l, n);
+  float lc = dot(l, c);
+  float vn = dot(v, n);
+  float vc = dot(v, c);
+  float cos_phi = clamp((ln * vn + lc * vc) / sqrt(max((vn * vn + vc * vc) * (ln * ln + lc * lc), 0.000001)), -1.0, 1.0);
+  float h = clamp(vc / sqrt(max(0.000001, 1.0 - sin_o * sin_o)), -1.0, 1.0);
+  vec4 a = textureLod(tHairA, vec2(clamp(sin_o * sin_o, 0.0, 1.0), 0.5), 0.0);
+  float f = a.r;
+  vec3 lcol = log(max(colour, vec3(0.0000001)));
+  vec3 tt0 = exp(-0.0478501 * lcol * lcol * a.a);
+  vec3 tt = (1.0 - f) * (1.0 - f) * tt0;
+  vec3 trt = (f * tt0) * tt;
+  vec3 res = (f * tt0) * trt / max(vec3(0.0001), vec3(1.0) - f * tt0);
+  float pz = 1.0 - g0;
+  float py = 1.0 - y;
+  vec3 pc = vec3(
+    textureLod(tHairP, vec3(colour.r, py, pz), 0.0).r,
+    textureLod(tHairP, vec3(colour.g, py, pz), 0.0).r,
+    textureLod(tHairP, vec3(colour.b, py, pz), 0.0).r);
+  float z0 = 1.0 - g0;
+  float zb = 0.375 + 0.25 * z0;
+  float zc = 0.25 + 0.5 * z0;
+  vec2 muv = vec2(0.5 + 0.5 * sin_i, 0.5 + 0.5 * sin_o);
+  vec4 m0 = textureLod(tHairM, vec3(muv.x, 1.0 - muv.y, z0), 0.0);
+  vec4 mb = textureLod(tHairM, vec3(muv.x, 1.0 - muv.y, zb), 0.0);
+  vec4 mc = textureLod(tHairM, vec3(muv.x, 1.0 - muv.y, zc), 0.0);
+  float tphi = 0.5 + 0.5 * cos_phi;
+  float nx = clamp(abs(sin_o) * abs(sin_o) * abs(sin_o), 0.0, 1.0);
+  float nz = 0.5 + 0.5 * h;
+  vec3 n1 = textureLod(tHairN, vec3(nx, 1.0 - (0.515873 + 0.484127 * tphi), nz), 0.0).rgb;
+  vec3 n2 = textureLod(tHairN, vec3(nx, 1.0 - (0.484127 * tphi), nz), 0.0).rgb;
+  float cos_i = sqrt(clamp(1.0 - sin_i * sin_i, 0.0, 1.0));
+  float nr = mix(n1.r, cos_i / 3.14159265, 0.333);
+  float ntrt = mix(n1.b, cos_i, 0.25);
+  float nr2 = mix(n2.r, nr, 0.333);
+  float ng2 = mix(n2.g, n1.g, 0.333);
+  float nb2 = mix(n2.b, ntrt, 0.25);
+  vec3 q = tt * y;
+  float inv2pi = 0.15915494;
+  vec3 s0 = tt * ng2 * m0.g + trt * nb2 * m0.b + res * m0.a * inv2pi;
+  vec3 sc = vec3(f * nr * mc.r) + tt * n1.g * mc.g + trt * ntrt * mc.b + res * mc.a * inv2pi;
+  vec3 sb = q * q * cos_i * inv2pi + (vec3(f * mb.r) + tt * mb.g + trt * mb.b + res * mb.a) * inv2pi;
+  vec3 coloured = pc * (s0 + q * sc + q * q * sb);
+  float w = (clamp(dot(root, l), 0.0, 1.0) * clamp(1.0 + cos_phi, 0.0, 1.0) * (1.0 - e) + e) * (1.5 - 0.5 * e);
+  return max(w * (coloured * colour / max(colour, vec3(0.000001)) + vec3(f * m0.r * nr2)), vec3(0.0));
+}
+float hairAmbientFactor(vec3 t, vec3 v, float g0, float o) {
+  float sin_o = clamp(dot(v, t), -1.0, 1.0);
+  float cos_o = sqrt(max(1.0 - sin_o * sin_o, 0.0));
+  float f = textureLod(tHairA, vec2(clamp(sin_o * sin_o, 0.0, 1.0), 0.5), 0.0).r;
+  return (0.31831 + 0.68169 * exp(-7.21348 * g0 * (1.0 - 0.5 * ((1.0 - f) + cos_o)))) * (0.195 + 0.91 * o);
+}
+float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+
 void shadePoint(int tri, float u, float v, vec3 rd, float t, vec3 dDdx, vec3 dDdy, float footprint, int depth,
                 out vec3 albedo, out vec3 N, out vec2 uv, out int mat, out vec3 Ng, out vec3 hairT, out vec3 faceN) {
   vec4 t0 = triFetch(tri, 0);
@@ -236,13 +345,18 @@ void shadePoint(int tri, float u, float v, vec3 rd, float t, vec3 dDdx, vec3 dDd
   vec3 factor = vec3(ma.z, ma.w, mb.x);
   int al = int(ma.x + 0.5);
   int nl = int(ma.y + 0.5);
-  // webglb converts SixNG's OBJ UVs to glTF's V convention (V flipped); the hair swatch
-  // gradient is authored top-down for the raw hair UVs, so only hair flips V here.
+  // webglb converts OBJ UVs to glTF's V convention; the hair swatch PNG is built with
+  // root rows first and uploaded top-down exactly as glTF UV expects (v = 0 root), as raster.
   bool hairMat = mb.z > 0.5;
-  vec2 texUV = hairMat ? vec2(uv.x, 1.0 - uv.y) : uv;
-  vec2 texDx = hairMat ? vec2(dUVdx.x, -dUVdx.y) : dUVdx;
-  vec2 texDy = hairMat ? vec2(dUVdy.x, -dUVdy.y) : dUVdy;
-  vec3 base = (al >= 0) ? pow(textureGrad(uImg, vec3(texUV, float(al)), texDx, texDy).rgb, vec3(2.2)) : vec3(1.0);
+  vec2 texUV = uv;
+  vec2 texDx = dUVdx;
+  vec2 texDy = dUVdy;
+  // Hair's 16x64 swatch is a column-per-variant colour ramp; mipmapping would blend
+  // neighbouring variant/slot columns into dark speckles, so sample it at mip 0.
+  vec3 base = (al >= 0)
+    ? (hairMat ? pow(textureLod(uImg, vec3(texUV, float(al)), 0.0).rgb, vec3(2.2))
+               : pow(textureGrad(uImg, vec3(texUV, float(al)), texDx, texDy).rgb, vec3(2.2)))
+    : vec3(1.0);
   albedo = base * factor;
   N = ng;
   if (nl >= 0) {
@@ -318,27 +432,27 @@ void main() {
           if (occluded(shadowOrigin, sunDir, 100.0)) vis = 0.0;
         }
         if (hair > 0.5) {
-          // Hair: Kajiya-Kay / Marschner-style strand shading (Kajiya & Kay 1989): diffuse is a
-          // function of the strand tangent T (not the flat ribbon normal), with two shifted
-          // anisotropic highlights and softened self-shadowing so dense cards do not go black.
           vec3 T = normalize(hairT + vec3(1e-6));
-          float td = dot(T, sunDir);
-          float sinTL = sqrt(max(1.0 - td * td, 0.0));
-          float diff = 0.20 + 0.80 * sinTL;
-          diff *= (0.76 + 0.24 * max(dot(N, sunDir), 0.0));
-          vec3 H = normalize(sunDir - rd);
-          float th = dot(T, H);
-          float sinTH = sqrt(max(1.0 - th * th, 0.0));
-          float spec1 = pow(sinTH, 110.0) * 0.22;
-          vec3 T2 = normalize(T + N * 0.16);
-          float th2 = dot(T2, H);
-          float sin2 = sqrt(max(1.0 - th2 * th2, 0.0));
-          float spec2 = pow(sin2, 36.0) * 0.12;
-          float lightVis = mix(1.0, vis, 0.22);
-          float specVis = mix(1.0, vis, 0.35);
-          rad += tp * (albedo * sunCol * diff * 0.72 * lightVis
-                       + sunCol * (spec1 + spec2) * vec3(1.0, 0.84, 0.66) * specVis);
-          if (depth == 0) rad += tp * albedo * ambCol * 0.95;
+          vec3 Vd = normalize(-rd);
+          vec3 directH;
+          if (uHairReady == 1) {
+            // the game's own fibre model from the four lookup tables, with the parameter set's
+            // roughness/fill/transmission (hair_params.py); jitter the tube normal per accumulation
+            // frame the way the game's TAA resolves the tube jitter.
+            vec3 side = normalize(cross(T, Vd) + vec3(1e-6));
+            float jh = 5.58824 * float(uSeed & 63);
+            float uh = 2.0 * ign(floor(gl_FragCoord.xy) + vec2(jh)) - 1.0;
+            vec3 tube = normalize(side * uh + cross(side, T) * sqrt(max(1.0 - uh * uh, 0.0)));
+            vec3 root = normalize(N + vec3(1e-6));
+            directH = hairGameShade(albedo, T, tube, root, Vd, sunDir, uHairParam.x, uHairParam.y, uHairParam.z) * sunCol * mix(1.0, vis, 0.25);
+            float ambF = hairAmbientFactor(T, Vd, uHairParam.x, 0.8);
+            rad += tp * directH + tp * sqrt(albedo) * ambCol * (0.35 * ambF);
+          } else {
+            // Karis 2016 fit fallback when the lookup tables are not loaded
+            directH = hairLightShade(albedo, T, Vd, sunDir, 0.34, 1.0) * sunCol * mix(1.0, vis, 0.25);
+            rad += tp * directH;
+            if (depth == 0) rad += tp * sqrt(albedo) * ambCol * 0.55;
+          }
         } else {
           vec3 H = normalize(sunDir - rd);
           float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.05;
@@ -601,6 +715,9 @@ export function createRayTracer(canvas, opts = {}) {
     ambient: [0.26, 0.28, 0.32],
     background: [0.0065, 0.0077, 0.0095],
   };
+  const hairParams = { g0: 0.328, e: 1.0, y: 0.86 };
+  let hairTexM = null, hairTexN = null, hairTexA = null, hairTexP = null;
+  let hairReady = false;
 
   function ensureFbo(fbo, tex, w, h) {
     if (fbo && tex && rtW === w && rtH === h && arguments[4] === 'rt') return [fbo, tex];
@@ -676,7 +793,8 @@ export function createRayTracer(canvas, opts = {}) {
   async function initPrograms() {
     const traceUniforms = ['uTri', 'uNodes', 'uImg', 'uTriW', 'uNodeW', 'uRoot', 'uInternalW', 'uInternalH',
       'uSamples', 'uMaxBounces', 'uShadows', 'uCamPos', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMatA', 'uMatB', 'uMatCount', 'uSeed',
-      'uSunDir', 'uSunColor', 'uAmbient', 'uBackground'];
+      'uSunDir', 'uSunColor', 'uAmbient', 'uBackground',
+      'tHairM', 'tHairN', 'tHairA', 'tHairP', 'uHairReady', 'uHairParam'];
     rayProg = program(gl, RAY_FS, 'ray');
     rayU = uniforms(gl, rayProg, traceUniforms);
     gbufProg = program(gl, GBUFFER_FS, 'gbuffer');
@@ -699,6 +817,7 @@ export function createRayTracer(canvas, opts = {}) {
     ldrU = uniforms(gl, ldrProg, ['uIrr', 'uAlbedo', 'uBackground']);
     vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
+    await loadHairLuts();
   }
 
   function uploadFloatTexture(data, width, height) {
@@ -710,6 +829,49 @@ export function createRayTracer(canvas, opts = {}) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return tex;
+  }
+
+  async function loadHairLuts() {
+    try {
+      const man = await fetch('/vendor/hair/hair_tables.json').then(r => { if (!r.ok) throw new Error('hair tables json'); return r.json(); });
+      const buf = await fetch('/vendor/hair/hair_tables.bin').then(r => { if (!r.ok) throw new Error('hair tables bin'); return r.arrayBuffer(); });
+      const by = {};
+      for (const t of man.tables) by[t.name] = t;
+      const mk3 = t => {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_3D, tex);
+        const view = new Uint16Array(buf, t.offset, t.bytes / 2);
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, t.width, t.height, t.depth, 0, gl.RGBA, gl.HALF_FLOAT, view);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+        return tex;
+      };
+      hairTexM = mk3(by.M); hairTexN = mk3(by.N); hairTexP = mk3(by.P);
+      const ta = by.A, texA = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texA);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, ta.width, ta.height, 0, gl.RGBA, gl.HALF_FLOAT,
+                    new Uint16Array(buf, ta.offset, ta.bytes / 2));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      hairTexA = texA;
+      hairReady = true;
+    } catch (e) {
+      hairReady = false;
+    }
+  }
+
+  function setHairParams(p) {
+    if (!p) return;
+    const num = (v, d) => (Number.isFinite(+v) ? Math.max(0, Math.min(1, +v)) : d);
+    hairParams.g0 = num(p.g0, hairParams.g0);
+    hairParams.e = num(p.e, hairParams.e);
+    hairParams.y = num(p.y, hairParams.y);
+    accKey = '';
   }
 
   function buildBvh(pos, nrm, uv, mat, triCount) {
@@ -969,6 +1131,12 @@ export function createRayTracer(canvas, opts = {}) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, triTex); gl.uniform1i(u.uTri, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nodeTex); gl.uniform1i(u.uNodes, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, imgTex); gl.uniform1i(u.uImg, 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_3D, hairTexM); gl.uniform1i(u.tHairM, 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_3D, hairTexN); gl.uniform1i(u.tHairN, 4);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, hairTexA); gl.uniform1i(u.tHairA, 5);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_3D, hairTexP); gl.uniform1i(u.tHairP, 6);
+    gl.uniform1i(u.uHairReady, hairReady ? 1 : 0);
+    gl.uniform3fv(u.uHairParam, [hairParams.g0, hairParams.e, hairParams.y]);
     gl.uniform1i(u.uTriW, triW);
     gl.uniform1i(u.uNodeW, nodeW);
     gl.uniform1i(u.uRoot, rootIndex);
@@ -1014,7 +1182,8 @@ export function createRayTracer(canvas, opts = {}) {
     }
     const c = camera;
     const key = [sceneVersion, c.eye.join(','), c.fwd.join(','), c.right.join(','), c.up.join(','), c.fov, outW, outH,
-                 settings.bounces, settings.spp, settings.shadows ? 1 : 0, settings.scale].join('|');
+                 settings.bounces, settings.spp, settings.shadows ? 1 : 0, settings.scale,
+                 hairParams.g0, hairParams.e, hairParams.y].join('|');
     gl.disable(gl.DEPTH_TEST);
     if (key !== accKey) {
       accKey = key; accCount = 0; accSeed = 0;
@@ -1120,7 +1289,7 @@ export function createRayTracer(canvas, opts = {}) {
     return canvas.toDataURL('image/png');
   }
 
-  return { setScene, setSettings, render, exportPNG, isReady: () => ready,
+  return { setScene, setSettings, setHairParams, render, exportPNG, isReady: () => ready,
            samples: () => accCount, maxSamples: MAX_SAMPLES, needsMore: () => ready && accCount < MAX_SAMPLES,
            canAccumulate, gl };
 }

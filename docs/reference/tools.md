@@ -12,7 +12,7 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-236 scripts.
+238 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
@@ -47,6 +47,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`bruteforce_bink_framing.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bruteforce_bink_framing.py) | Parallel framing sweep for AWC payload -> Bink Audio decoder. |  |
 | [`bruteforce_ueba.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bruteforce_ueba.py) | Sweep AWC data payload offsets through a synthetic UEBA/Bink Audio wrapper. |  |
 | [`build_anim_clips.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/build_anim_clips.py) | Build the workbench animation catalogues from SixNG's `clips` listing. |  |
+| [`build_hair_luts.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/build_hair_luts.py) | Extract the game's four hair-lighting lookup tables as half-float WebGL data. | --float` |
 | [`build_look_outfits.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/build_look_outfits.py) | Build the quick-look outfit table from SixNG `ped-look` (game outfit definitions; SixNG credited in CREDITS.md). |  |
 | [`bulk_extract.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bulk_extract.py) | Parallel extraction of zlib spans, bounded by known decoded sizes. |  |
 | [`bvh4_alloc_harvest.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bvh4_alloc_harvest.py) | Harvest exact payload sizes from `*_bvh4` descriptors, slice by slice. |  |
@@ -116,6 +117,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`glb_skin.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/glb_skin.py) | Skin a glTF's meshes at one animation time and write OBJ files. |  |
 | [`glb_turns.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/glb_turns.py) | Local bone rotations from a reference glTF animation, against a `rage pose` rotation table. |  |
 | [`hair.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/hair.py) | Change Lucia's (or Jason's) hairstyle / hair colour in the newest SARC0015 autosave. | --colour --list --style |
+| [`hair_params.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/hair_params.py) | Resolve the game's hair parameter-set ramps (hair_tables.json) into the |  |
 | [`handoff_index.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/handoff_index.py) | Regenerate `handoff/README.md`: what each artifact is and what makes it. |  |
 | [`handoff_manifest.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/handoff_manifest.py) | Maintain `handoff/provenance.tsv` and `handoff/README.md`. | --check |
 | [`harvest_names.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/harvest_names.py) | Harvest a name corpus from decoded archive streams. |  |
@@ -242,7 +244,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`wine_gdb.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/wine_gdb.py) | Attach gdb to the running console image and stop at image addresses. | --at --game-dir --single |
 | [`workbench.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench.py) | RAGE Workbench server: a local web UI over save_dial.py / palette_patch.py / save_view.py. |  |
 | [`workbench_3d_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_3d_test.py) | Browser test of the interactive 3D preview: load GLB, orbit, wheel zoom, Shift/right pan, reset. |  |
-| [`workbench_anim_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_anim_test.py) | Browser test of workbench animation: searchable catalogue, per-clip loading, caching, debounce. |  |
+| [`workbench_anim_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_anim_test.py) | Browser test of the workbench animation state machine, catalogue/search and cache. |  |
 | [`workbench_apply_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_apply_test.py) | Browser click test: Wear in game on the workbench, wait for save + live re-render. |  |
 | [`workbench_body_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_body_test.py) | Browser test: move the Body weight dial to +1 on the workbench, wait for save write + live re-render. |  |
 | [`workbench_look_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_look_test.py) | Browser test of the workbench Quick Look accordion (Lucia / Mandy / Jason). |  |

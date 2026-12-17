@@ -145,6 +145,8 @@ TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 21
            'yellow': [240, 204, 64], 'orange': [242, 138, 48], 'navy': [32, 48, 98], 'pink': [236, 120, 160],
            'purple': [136, 82, 196], 'gold': [208, 168, 68], 'silver': [190, 194, 200], 'cream': [224, 214, 190]}
 
+from hair_params import DEFAULT_HAIR_PARAM_SET, hair_shader_payload  # noqa: E402
+
 lock = threading.Lock()
 render_state = {'busy': False, 'pending': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0, 'glb_ts': 0.0}
 verify_state = {'busy': False, 'result': '', 'error': '', 'id': 0}
@@ -334,6 +336,7 @@ def state_payload():
         'glb_ready': os.path.exists(LOOK_GLB) and render_state.get('glb_ts', 0) >= 0,
         'rendering': render_state['busy'],
         'settings': render_settings,
+        'hair_shader': hair_shader_payload(),
         'preview_mode': preview_mode,
         'animations': ANIM_CATALOGS_BY_CHAR[c['character']],
         'anim_version': ANIM_VERSION_BY_CHAR[c['character']],

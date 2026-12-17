@@ -74,46 +74,54 @@ def main():
             save_view.TOOLS = old
         check("save_view body_shape_arg maps sliders", arg == 'gcbutt=1,gcweightback=0.5', arg)
 
-    # synthetic hair GLB: one triangle with normal + UV -> OBJ keeps v/vt/vn and face indices
+    # synthetic curve hair GLB (strand points + _WIDTH/_VARIANT + extras) -> ribbon OBJ
     with tempfile.TemporaryDirectory() as tmp:
+        pos = struct.pack('<6f', 0, 0, 0, 0, 0.1, 0)
+        wdt = struct.pack('<2f', 0.0005, 0.0004)
+        var = struct.pack('<2f', 1.0, 1.0)
+        bb = pos + wdt + var
+        bb += b'\0' * ((4 - len(bb) % 4) % 4)
         doc = {
             'asset': {'version': '2.0'},
-            'buffers': [{'byteLength': 104}],
+            'buffers': [{'byteLength': len(bb)}],
             'bufferViews': [
-                {'buffer': 0, 'byteOffset': 0, 'byteLength': 36},
-                {'buffer': 0, 'byteOffset': 36, 'byteLength': 24},
-                {'buffer': 0, 'byteOffset': 60, 'byteLength': 36},
-                {'buffer': 0, 'byteOffset': 96, 'byteLength': 6},
+                {'buffer': 0, 'byteOffset': 0, 'byteLength': len(pos)},
+                {'buffer': 0, 'byteOffset': len(pos), 'byteLength': len(wdt)},
+                {'buffer': 0, 'byteOffset': len(pos) + len(wdt), 'byteLength': len(var)},
             ],
             'accessors': [
-                {'bufferView': 0, 'componentType': 5126, 'count': 3, 'type': 'VEC3'},
-                {'bufferView': 1, 'componentType': 5126, 'count': 3, 'type': 'VEC2'},
-                {'bufferView': 2, 'componentType': 5126, 'count': 3, 'type': 'VEC3'},
-                {'bufferView': 3, 'componentType': 5123, 'count': 3, 'type': 'SCALAR'},
+                {'bufferView': 0, 'componentType': 5126, 'count': 2, 'type': 'VEC3'},
+                {'bufferView': 1, 'componentType': 5126, 'count': 2, 'type': 'SCALAR'},
+                {'bufferView': 2, 'componentType': 5126, 'count': 2, 'type': 'SCALAR'},
             ],
-            'meshes': [{'name': 'hair_x', 'primitives': [{'attributes': {'POSITION': 0, 'TEXCOORD_0': 1, 'NORMAL': 2},
-                                                         'indices': 3}]}],
+            'meshes': [{'name': 'hair_x', 'extras': {'points_per_strand': 2, 'slot': 'hair', 'share': 1.0, 'strands': 1},
+                        'primitives': [{'attributes': {'POSITION': 0, '_WIDTH': 1, '_VARIANT': 2}}]}],
         }
         jb = json.dumps(doc).encode()
         jb += b' ' * ((4 - len(jb) % 4) % 4)
-        bb = (struct.pack('<9f', 0, 0, 0, 1, 0, 0, 0, 1, 0)
-              + struct.pack('<6f', 0, 0, 1, 0, 0, 1)
-              + struct.pack('<9f', 0, 0, 1, 0, 0, 1, 0, 0, 1)
-              + struct.pack('<3H', 0, 1, 2))
-        bb += b'\0' * ((4 - len(bb) % 4) % 4)
         glb = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(jb) + 8 + len(bb))
         glb += struct.pack('<II', len(jb), 0x4E4F534A) + jb
         glb += struct.pack('<II', len(bb), 0x004E4942) + bb
         gpath = Path(tmp) / 'hair.glb'
         gpath.write_bytes(glb)
+        # meta sidecar reader also sees the slot / params
+        meta = save_view.hair_glb_meta(str(gpath))
         opath = Path(tmp) / 'hair.obj'
         ok = save_view.hair_glb_to_obj(str(gpath), str(opath))
         lines = opath.read_text().splitlines() if opath.exists() else []
-        check("save_view hair GLB -> OBJ keeps v/vt/vn/uv",
-              ok and sum(l.startswith('v ') for l in lines) == 3
-              and sum(l.startswith('vt ') for l in lines) == 3
-              and sum(l.startswith('vn ') for l in lines) == 3
-              and any(l.startswith('f 1/1/1 2/2/2 3/3/3') for l in lines), '\n'.join(lines[:6]))
+        vs = [list(map(float, l.split()[1:4])) for l in lines if l.startswith('v ')]
+        vts = [list(map(float, l.split()[1:3])) for l in lines if l.startswith('vt ')]
+        vns = [list(map(float, l.split()[1:4])) for l in lines if l.startswith('vn ')]
+        check("save_view curve hair GLB -> tapered ribbon OBJ (game _WIDTH scaled, variant column UV)",
+              ok and len(vs) == 4 and len(vts) == 4 and len(vns) == 4
+              and sum(l.startswith('f ') for l in lines) == 2
+              and abs(vts[0][0] - 0.09375) < 1e-6 and abs(vts[0][1] - 1.0) < 1e-6
+              and abs(vts[2][1] - 0.0) < 1e-6
+              and abs(sum((vs[1][i] - vs[0][i]) ** 2 for i in range(3)) ** 0.5
+                      - 2 * max(0.0005 * 0.5, 0.00055) * save_view.HAIR_RIBBON_SCALE) < 1e-6
+              and abs(sum((vs[3][i] - vs[2][i]) ** 2 for i in range(3)) ** 0.5
+                      - 2 * max(0.0005 * 0.5, 0.00055) * (1.0 - 0.72) * save_view.HAIR_RIBBON_SCALE) < 1e-6
+              and 'hair' in meta and meta['hair'].get('strands') == 1, '\n'.join(lines[:8]))
 
     # palette_patch: swizzle4 roundtrip
     import palette_patch
@@ -215,9 +223,10 @@ def main():
     check("rtviewer accumulates linear radiance and shades hair strands",
           'LDR_FS' in rt_src and 'MAX_SAMPLES' in rt_src and 'hair > 0.5' in rt_src)
     check("rtviewer marks hair material from glTF name", "/^hair$/i.test(m.name" in rt_src)
-    check("webglb writes glTF V convention; RT flips only hair gradient",
+    check("webglb writes glTF V convention; RT hair swatch uses the same top-down root->tip UV as raster",
           '[c.uv[0], 1.0 - c.uv[1]]' in (ROOT / 'apps/rage-view/src/webglb.rs').read_text()
-          and "vec2(uv.x, 1.0 - uv.y)" in rt_src and "textureGrad(uImg, vec3(texUV" in rt_src)
+          and 'vec2 texUV = uv;' in rt_src and 'textureLod(uImg, vec3(texUV, float(al)), 0.0)' in rt_src
+          and 'mipmapping would blend' in rt_src)
     check("rtviewer scene-light frame uniforms ready for ambiance",
           'uSunDir' in rt_src and 'uSunColor' in rt_src and 'uAmbient' in rt_src and 'uBackground' in rt_src)
     check("rtviewer ambient fill keeps shadowed clothes from turning skin-toned",
@@ -471,18 +480,57 @@ def main():
     sv_src = (ROOT / 'tools/save_view.py').read_text()
     rt_src = (ROOT / 'tools/rtviewer.js').read_text()
     vw_src = (ROOT / 'tools/viewer.js').read_text()
-    check("save_view hair strands: denser fine tapered ribbons, brows/lashes, no hair-under",
-          all(k in sv_src for k in ["'--hair-no-guides'", "'--hair-ribbons', '0.6'", "'--hair-density', '0.5'",
-                                    "'--hair-max', '12000'", "'--hair-points', '8'",
-                                    "'--hair-slots', 'hair,brows,lashes,beard'", "'--no-hair-under'",
-                                    "_fine_v3.obj"]))
-    check("save_view skips hair placeholder triangles and tapers ribbon tips",
-          "('hair', 'brows', 'lashes', 'beard', 'body hair')" in sv_src
-          and "SixNG writes these grooms as strand hair" in sv_src
-          and 'shrink around its' in sv_src.lower())
-    check("RT hair uses Kajiya-Kay tangent diffuse + two anisotropic highlights",
-          'float sinTL' in rt_src and 'float spec1' in rt_src and 'float lightVis' in rt_src
-          and 'Kajiya-Kay' in rt_src and 'lightVis' in rt_src)
+    check("save_view hair strands: full curve groom, 8 points, slot set, widened ribbon cache",
+          all(k in sv_src for k in ["'--hair', '--hair-no-guides'", "'--hair-density', '1.0'", "'--hair-max', '0'",
+                                    "'--hair-points', '8'", "'--hair-slots', 'hair,brows,lashes,beard'",
+                                    "'--no-hair-under'", "_look0_fine_v8.obj", "HAIR_RIBBON_SCALE = 4.0"]))
+    check("save_view hair geometry from curve GLB: ribbon width from _WIDTH/_VARIANT, root surface normals",
+          "points_per_strand" in sv_src and "prim['attributes'].get('_WIDTH')" in sv_src
+          and "prim['attributes'].get('_VARIANT')" in sv_src and "root_n = norm(" in sv_src
+          and "('hair', 'brows', 'lashes', 'beard', 'body hair')" in sv_src)
+    check("save_view reads the game's hair strand tables for colours, dyes, params and palette",
+          all(k in sv_src for k in ['def hair_tables', 'def hair_dyes', 'def look_strand_colours',
+                                    'def hair_colour_sets', 'def colour_ramp_at', 'def hair_palette_raw',
+                                    'def hair_glb_meta', 'def _curve10']))
+    check("RT hair uses the game's four lookup tables (hair_game) with parameter-set constants + fallback",
+          all(k in rt_src for k in ['textureLod(tHairM', 'tHairN', 'tHairA', 'tHairP', 'hairGameShade',
+                                    'hairAmbientFactor', 'uHairParam', 'uHairReady', 'hairLightShade']))
+    check("RT loads and parameterises the hair LUTs via viewer/workbench state",
+          all(k in rt_src for k in ['loadHairLuts', '/vendor/hair/hair_tables.json', 'setHairParams'])
+          and 'setHairParams' in vw_src and 'hair_shader' in wb_html and 'hair_shader' in (ROOT / 'tools/workbench.py').read_text())
+    import hair_params
+    hp = hair_params.shader_params('f9d4f535')
+    check("hair_params resolves Long_HighGloss_000 ramps",
+          hp.get('ramp') == 'Long_HighGloss_000' and abs(hp['g0'] - 0.328167) < 1e-4
+          and abs(hp['e'] - 1.0) < 1e-4 and abs(hp['y'] - 0.86) < 1e-4
+          and hair_params.shader_params('deadbeef').get('ramp') == 'fallback')
+    if (ROOT / 'cache/sixng-work/index/hair_tables.json').is_file():
+        ht = save_view.hair_tables()
+        check("game hair tables loaded: 484 colour ramps, 483 colour sets, 233 parameter ramps, 204 sets",
+              len(ht.get('colour_ramps', {})) == 484 and len(ht.get('colour_sets', {})) == 483
+              and len(ht.get('parameter_ramps', {})) == 233 and len(ht.get('parameter_sets', {})) == 204)
+        check("hair colour sets resolve Mandy/Shirley story defaults and barber dyes",
+              save_view.hair_colour_sets('cs_mandy', [], True).get('hair') == '24517bfb'
+              and save_view.hair_colour_sets('cs_shirley_baker', [], True).get('hair') == '6150f526'
+              and len(save_view.hair_dyes()) == 113
+              and save_view.hair_colour_sets('cs_mandy', ['09002d44'], False).get('hair') == '20b86e09')
+        with tempfile.TemporaryDirectory() as tmp:
+            pal = Path(tmp) / 'pal.raw'
+            save_view.hair_palette_raw({'hair': '24517bfb'}, [[0, 0, 0], [255, 255, 255]], str(pal))
+            b = pal.read_bytes(); w, h = struct.unpack_from('<II', b, 0)
+            px = lambda x, y: list(b[8 + (y * w + x) * 4: 8 + (y * w + x) * 4 + 3])
+            check("hair palette from game colour ramps: 16x64, root dark / tip light, 4 variant columns",
+                  (w, h) == (16, 64) and len(b) == 8 + w * h * 4
+                  and sum(px(0, 0)) < sum(px(0, 63))
+                  and px(0, 10) == px(1, 10) and px(2, 10) != px(0, 10))
+        manp = ROOT / 'tools/vendor/hair/hair_tables.json'
+        binp = ROOT / 'tools/vendor/hair/hair_tables.bin'
+        check("hair LUT assets: M 32^3, N 32x64x32, A 256x2, P 256x32x8 RGBA16F",
+              manp.is_file() and binp.is_file() and binp.stat().st_size == 1314816
+              and [(t['name'], t['width'], t['height'], t['depth']) for t in json.loads(manp.read_text())['tables']]
+                  == [('M', 32, 32, 32), ('N', 32, 64, 32), ('A', 256, 2, 1), ('P', 256, 32, 8)])
+        check("viewer raster hair swatch disables mipmap column blur",
+              'pm.map.generateMipmaps = false' in vw_src and 'pm.map.minFilter = THREE.LinearFilter' in vw_src)
     check("raster hair gets a physical sheen material",
           'function hairMaterial' in vw_src and 'MeshPhysicalMaterial' in vw_src
           and 'sheenRoughness' in vw_src and 'prepareMaterials' in vw_src)

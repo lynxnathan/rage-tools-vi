@@ -15827,3 +15827,81 @@ pauses at 1.5 s, Rest from playing restores stage tag and disables Rest/timeline
 no fetch, and a held in-flight Idle fetch cancelled by Rest: UI returns to rest immediately, releasing
 the stale fetch never auto-plays, next Play recovers using the cached bytes. `tests/test_mod_tools.py`
 adds the state-machine guard → **111 PASS**; `workbench_look_test.py` still PASS.
+
+### Hair from the game's own strand tables (2026-12-17)
+
+Owner: "Now lets work on the hair. This one we will need to go a bit on the reversing again
+because it aint that simple." The local Linux SixNG v0.49 binary cannot read `packs.rpf`'s table
+of contents (needs the game EXE / Windows), so every `sixng outfit --hair` export fell back to
+fixed ribbons and one `item presets` gradient. Ran SixNG v0.50.3 Windows under Wine with an
+isolated prefix; its indexes were copied into `cache/sixng-work/index/`:
+`hair_tables.json` (10 `rage__crsmHair*` RBF0 databases: **484 colour ramps, 483 colour sets, 233
+parameter ramps, 204 parameter sets** plus material-map/lod/length/context presets) and updated
+`shops_v1.json` (**113 `hair_dyes`** barber items → colour set). Linux SixNG now exports
+`colour_source: strand tables`, e.g. Mandy story default `colour_set 24517bfb`, `param_set
+f9d4f535` (`Long_HighGloss_000`), `head_uv_set 3`, real `_WIDTH`/`_VARIANT`/`_CLUMP` per point.
+
+Resolved story/canonical outfit sets from `ped-look` `strand_colours` (Mandy `24517bfb` =
+Blonde_Light_002 plus variant 2 Blonde_Golden_Light_000; Shirley `6150f526`; Lucia `0e79beff`;
+Jason `172bd05b`; barber dye kits override via `hair_dyes`: `09002d44` Jet Black → `20b86e09`,
+`02851771` Copper Brown → `9c1ff814`, `18661102` Light Blonde → `a8c2169b`). `save_view.py` now
+builds the 16×64 palette raw from the four game colour ramps (root dark → tip light, sRGB 2.4
+blend, 4 variant columns per slot) instead of the single GTAFits swatch gradient, and writes
+per-slot `colour_set`/`param_set`/placeholder meta from SixNG's hair GLB mesh extras.
+
+Geometry was rebuilt from the curve GLB (lines, no guides): `hair_glb_to_obj` emits ribbon
+triangles from POSITION + `_WIDTH` + `_VARIANT`, using SixNG's density-aware width formula
+(`base_hw = min(max(_WIDTH*0.5, 0.55mm), len_floor)`, `density_boost = clamp(1/sqrt(share),1,4.5)`,
+`taper = 1 - 0.72t`), UV u = `(slot*4 + variant + 0.5)/16`, v = 1-t (root→tip in OBJ), with the
+head-side root normal stored for hair lighting. Export flags are now `--hair --hair-no-guides
+--hair-density 1.0 --hair-max 0 --hair-points 8 --hair-slots hair,brows,lashes,beard
+--no-hair-under` (full stored strand count; v8 caches; Mandy story default 531,888 verts,
+522,798 tris, 93 MB web GLB). `--no-hair-under` stays because SixNG's baked scalp/brow overlay
+made gaps read as dark speckles on blonde hair. Because the game's strand is ~0.25 mm and
+subpixel at the 67% web render scale (no TAA), the drawn ribbon is scaled by
+`HAIR_RIBBON_SCALE = 4.0` for the viewer (a stand-in, like SixNG's `--ribbons`); real strand
+count and colours are used. Widths measured for Mandy story: 0.65 mm median ×4 → 2.59 mm,
+p90 4.4 mm.
+
+The game's deferred hair lighting program (`TL_PS_PBR_MATERIAL_HAIR`) uses four float lookup
+tables. Extracted them with `sixng ttpf data/ttdb/graphics/ttdb_graphics.ttpf --float`:
+`M a08990fd0ae2b38e` 32×32×32 RGBA, `N 325a463e5738bef9` 32×64×32 RGBA, `A e928838e4c2cb253`
+256×2 RGBA, `P fd954c597b21d41c` 256×32×8 R16F (ranges 0–45.78, 0.0006–0.67, 0.023–2.615,
+0.36–3.285). `tools/build_hair_luts.py` packs them as RGBA16F into
+`tools/vendor/hair/hair_tables.bin` + manifest (1,314,816 bytes), served under `/vendor/hair/`.
+Ported `hair_game` + `hairAmbientFactor` from SixNG's viewer WGSL to `tools/rtviewer.js` as
+`hairGameShade`/`hairAmbientFactor`, with `textureLod(...,0)` and row-flip for WebGL uploads,
+per-accumulation-frame tube-normal jitter (`ign` + seed), and the Karis/SixNG `hairLightShade`
+fallback when tables fail to load. `tools/hair_params.py` resolves the parameter set's
+Roughness/Translucency/BinormalRoughness ramps at mid-strand to shader constants (`g0, e, y`;
+`Long_HighGloss_000` = 0.328167, 1.0, 0.86); `/api/state.hair_shader` feeds
+`viewer.setHairParams()` → `rtviewer.setHairParams()`.
+
+Two rendering bugs found while checking screenshots:
+- Hair palette mipmaps: the 16-column swatch is stretched to a 1024² texture array and mipmapped;
+  mip levels blended hair columns with dark brow/lash/beard columns → dark speckles. Fixed by
+  sampling the hair swatch at mip 0 in RT and disabling mipmaps/using `LinearFilter` + clamp in
+  `viewer.js` `hairMaterial()`.
+- RT hair V was flipped relative to the raster path in `shadePoint`; the palette PNG is authored
+  root rows first and uploaded top-down exactly like glTF UV expects, so removed the hair-only
+  V flip (now `texUV = uv`; raster and RT gradients match).
+
+Checks: `tests/test_mod_tools.py` **119 PASS** (new curve-GLB width/variant test, hair tables
+counts 484/483/233/204, Mandy/Shirley/Lucia/Jason colour sets + 113 dyes, palette raw 16×64
+root/tip/variants, LUT asset sizes, hair_params Long_HighGloss values, RT shader/loader wiring,
+raster swatch mip settings). `tools/workbench_rt_test.py 8771` **14/14 PASS** after fresh render
+(load 10.56 s, RT ready 16.63 s, 16/16 convergence, no console errors). Story-default renders
+also built and written without error for Lucia (`player_story000_00`: 408,683 tris, 86 MB GLB),
+Jason (`player_story000_01`: 3,817,194 tris, 230 MB GLB — full stored count is heavy, worth a
+density cap later), and Shirley (`cs_shirley_baker`: 505,974 tris, 89 MB GLB); the save was not
+written by any of these. `workbench_look_test.py 8771` PASS after a fresh server state (4
+characters, Mandy bikini, Lucia filter, orbit hint, no console errors; the first run failed only
+because the shared server was still on Mandy from the screenshot pass). `workbench_anim_test.py
+8771` **34/34 PASS** (searches 5, renders 9, cache hits 4, loads 5; Shirley female catalogue 110,
+no console errors). `tools/check.sh --fast` PASS except the known no-DISPLAY notepad frame
+harness (tool syntax 238, rust 12, pixel 14, extraction 36, analysis 29, mod tools 119, tool
+index 238, end-to-end 3); `tools/tool_index.py` wrote 238 tools; `mkdocs build --clean` PASS.
+Screenshot `handoff/ui/workbench-hair-luts.png` (workbench at 320%, panned to head) and
+`docs/assets/ui/workbench-hair-luts.png`. Limitation noted for a follow-up: parameter ramp
+values are taken at mid-strand per look (`hair_params.py`), not sampled per vertex; Jason full
+strand count makes a 230 MB web GLB.

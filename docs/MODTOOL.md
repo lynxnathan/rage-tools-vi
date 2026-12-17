@@ -259,18 +259,44 @@ the raster renderer. It renders at an internal **render scale** and upscales to 
 **FSR 1 EASU + RCAS** (`tools/vendor/fsr/`, adapted to GLSL ES 3.00 from lebenwielarry/easu-rcas-shader,
 MIT / AMD FidelityFX FSR 1.0, MIT; credited in `CREDITS.md`) or a plain bilinear filter.
 
-Hair is drawn from fine Skinned ribbon strands (0.6 mm, density 0.5 up to 12,000 per piece,
-8 points, tapered to a point at the tip in `hair_glb_to_obj`) with SixNG's normals and ribbon UVs
-(root 0 → tip 1), coloured by a vertical gradient sampled from the game's own hair-colour item
-swatch (`tools/hair_colours.json`, 53 Lucia colours, 16 stops; e.g. Copper Brown `02851771` averages
-`[53,39,27]`, root `[28,24,18]` → tip `[88,60,37]`; GTAFits item icons sampled, credited in
-`CREDITS.md`). Brows/lashes/beard strands are exported from the same groom table (`--hair-slots
-hair,brows,lashes,beard`, guides omitted); SixNG's baked painted `hair-under` head layer is skipped
-(`--no-hair-under`) because its scalp/brow overlay produced red patches on the head, and the
-hair/brows/lashes/beard placeholder triangles in `--parts` are dropped so no stray triangle floats
-above the head. RT shading uses Kajiya-Kay/Marschner-style strand-tangent diffuse + two shifted
-anisotropic highlights (Kajiya & Kay 1989; Marschner et al. 2003) with softened self-shadowing; the
-raster/animation material gets a `MeshPhysicalMaterial` sheen. Hair OBJ caches are `*_fine_v3.obj`. The workbench and native viewer open on a **front 3/4 view** (theta π/2 − 0.6 in the web
+Hair now comes from the game's own strand data (reverse-engineered via SixNG under Wine for the
+packs table of contents; Linux SixNG cannot read packs.rpf's TOC, so without the cached tables every
+export fell back to fixed ribbons and one flat gradient). `cache/sixng-work/index/hair_tables.json`
+(10 `rage__crsmHair*` RBF0 databases: **484 colour ramps / 483 colour sets / 233 parameter ramps /
+204 parameter sets**) and `shops_v1.json.hair_dyes` (113 barber hair-colour items → colour-set hash)
+resolve each slot's real colour set and parameter set; the story/canonical defaults come from
+`ped-look` `strand_colours` (Mandy `24517bfb`, Lucia story dark, Jason, Shirley `6150f526`). A
+barber dye kit overrides hair/beard by `hair_dyes` (e.g. `09002d44` Jet Black → `20b86e09`). The
+16×64 palette raw is built from the four game colour ramps of the colour set (root dark → tip light,
+4 variants; fallback to the legacy `hair_colours.json` swatches). `save_view.hair_glb_to_obj` builds
+the ribbon geometry from SixNG's curve hair GLB (`--hair --hair-no-guides --hair-density 1.0
+--hair-max 0 --hair-points 8 --hair-slots hair,brows,lashes,beard --no-hair-under`): strand points,
+per-point `_WIDTH` through the density-aware SixNG formula (`min(max(w/2,0.55mm), len_floor) *
+density_boost * taper`), `_VARIANT` → palette column `(slot*4 + variant + 0.5)/16`, root-UV normal
+for head-side lighting. Because the source ribbon is ~0.25 mm and subpixel at the 67% web render
+scale (no game TAA), the drawn ribbon is widened by `HAIR_RIBBON_SCALE = 4.0` for the viewer (a
+stand-in like SixNG's `--ribbons`; strand count and colours are real). SixNG's baked `hair-under`
+scalp/brow layer stays skipped (`--no-hair-under`) because its dark scalp overlay produced speckles
+between the blonde strands; hair/brows/lashes/beard placeholder triangles in `--parts` are dropped
+from the solid outfit.
+
+The ray tracer now shades hair with the game's own hair-lighting program ported from SixNG's viewer
+transcription: four fresh float lookup tables decoded from `data/ttdb/graphics/ttdb_graphics.ttpf`
+(`tools/build_hair_luts.py` → `tools/vendor/hair/hair_tables.bin`, ~1.3 MB RGBA16F, M 32³, N
+32×64×32, A 256×2, P 256×32×8; artifact-of-the-game-derived, generated locally) sampled at mip 0
+with clamp/linear filtering, plus `hairAmbientFactor`, the Karis/SixNG `hair_light` fallback when
+the tables are missing, and per-accumulation-frame tube-normal jitter (`ign`). `tools/hair_params.py`
+resolves the parameter set's `Roughness`/`Translucency`/`BinormalRoughness` curves at mid-strand
+into `g0/e/y` (`Long_HighGloss_000`: g0 0.328, e 1.0, y 0.86); `/api/state.hair_shader` carries them
+to `viewer.setHairParams()` → `rtviewer.setHairParams()`. The raster/animation material gets a
+`MeshPhysicalMaterial` sheen, with its hair swatch map left **un-mipmapped** (`LinearFilter`,
+clamp) so the 16 variant columns do not blend into dark speckles; the RT hair swatch also samples
+mip 0 for the same reason. Caches are `*_look0_fine_v8.obj` / `*_fine_v8.obj` (+ `.json` slot
+meta), independent of colour. Credits: SixNG's groom growth, RBF0 strand tables and viewer hair
+shader transcription (holdmysocks / SixNG), Karis 2016 hair fit, Kajiya & Kay 1989, Marschner et al.
+2003. ![Workbench hair from the game's strand tables and LUT shading](assets/ui/workbench-hair-luts.png)
+
+The workbench and native viewer open on a **front 3/4 view** (theta π/2 − 0.6 in the web
 viewer, yaw −0.6 in `rage-view`), and the scene's 7th column labels the hair material so the web
 loader can mark it for that shading.
 
@@ -452,6 +478,8 @@ palette/rows back into the scene TSV it was opened from (`--scene`), `F1` toggle
 ## Files
 
 - `tools/save_dial.py` — edit/add a row, name/list lookup, encrypt, Save Game Header (`1`).
+- `tools/hair_params.py` — resolve `hair_tables.json` parameter-set ramps into the viewer's hair shader constants.
+- `tools/build_hair_luts.py` — extract the game's four hair-lighting float LUTs (M/N/A/P) to `tools/vendor/hair/` RGBA16F for the web RT.
 - `tools/body_dial.py` — body-shape dials (`--weight`, `--set`, `--reset`, `--show`, `--list`) through save-garage look records.
 - `tools/workbench_body_test.py` — browser Body weight dial test (Playwright, backups/restores the save).
 - `tools/dial_run.py` — one-command dial + game + dump verdict.

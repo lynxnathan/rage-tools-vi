@@ -1527,19 +1527,20 @@ async function refresh(guardSeq){
   $('footer-model').textContent = `rage-view · ${state.worn_kits || (state.worn||[]).length} kits · ${state.slots.length} slots`;
   drawSlots(); drawItems(); drawInspector(); drawSettings(); drawAnimOptions();
   drawQuickLook(state.quick_look); drawStageMeta();
-  if (viewer) updateAnimUI(viewer.animationState());
+  if (viewer) { updateAnimUI(viewer.animationState()); if (state.hair_shader) viewer.setHairParams(state.hair_shader); }
   updatePreview();
   return true;
 }
 async function initViewer(){
   try {
-    const mod = await import('/viewer.js?v=20261217b');
+    const mod = await import('/viewer.js?v=20261217c');
     viewer = mod.createViewer($('viewport'), { rtCanvas: $('viewport-rt'), onZoom: pct => { $('zoom-val').textContent = pct + '%'; }, onStage: handleViewerStage, onAnimation: updateAnimUI });
     window.__viewer = viewer;
     const s0 = state.settings || {};
     viewer.setMode(s0.renderer || 'ray');
     viewer.setRaySettings({ bounces: s0.bounces ?? 1, spp: s0.spp ?? 1, shadows: s0.shadows !== false,
                             render_scale: s0.render_scale ?? 0.67, upscaler: s0.upscaler || 'fsr' });
+    if (state.hair_shader) viewer.setHairParams(state.hair_shader);
     viewerReady = true;
     if (state && state.glb_ready && previewTs) requestGlb(previewTs);
     else if (state && !state.glb_ready && !autoRenderTried) {

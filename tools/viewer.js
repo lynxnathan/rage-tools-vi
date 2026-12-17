@@ -3,7 +3,7 @@
 // Shift+ drag or right-drag pans, wheel / Ctrl+drag zooms, double-click frames the character.
 import * as THREE from 'three';
 import { GLTFLoader } from '/vendor/three/loaders/GLTFLoader.js';
-import { createRayTracer } from '/rtviewer.js?v=20261216j';
+import { createRayTracer } from '/rtviewer.js?v=20261217a';
 
 export function createViewer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -287,7 +287,17 @@ export function createViewer(canvas, opts = {}) {
       sheen: 1.0, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.55, 0.42, 0.30),
     });
     pm.name = m.name;   // keep `hair` so findStaticHair() can clone it onto the animated head
-    if (pm.map) pm.map.colorSpace = THREE.SRGBColorSpace;
+    if (pm.map) {
+      pm.map.colorSpace = THREE.SRGBColorSpace;
+      // Hair's swatch is a 16-column variant ramp; keep it un-mipmapped (mips blend
+      // hair with the dark brows/lashes columns into speckles).
+      pm.map.generateMipmaps = false;
+      pm.map.minFilter = THREE.LinearFilter;
+      pm.map.magFilter = THREE.LinearFilter;
+      pm.map.wrapS = THREE.ClampToEdgeWrapping;
+      pm.map.wrapT = THREE.ClampToEdgeWrapping;
+      pm.map.needsUpdate = true;
+    }
     return pm;
   }
   function prepareMaterials(root) {
@@ -602,6 +612,11 @@ export function createViewer(canvas, opts = {}) {
     mark();
   }
 
+  function setHairParams(p) {
+    if (p && rt && rt.setHairParams) rt.setHairParams(p);
+    mark();
+  }
+
   function setRaySettings(s) {
     if (!s) return;
     if (s.bounces !== undefined) rtOpts.bounces = Math.max(0, Math.min(16, Math.round(Number(s.bounces))));
@@ -664,7 +679,7 @@ export function createViewer(canvas, opts = {}) {
   setCursor(null);
   requestAnimationFrame(frame);
 
-  return { load, resetView, zoomBy, exportPNG, state, resize, setMode, setRaySettings,
+  return { load, resetView, zoomBy, exportPNG, state, resize, setMode, setRaySettings, setHairParams,
            loadAnimation, setAnimationIndex, playAnimation, pauseAnimation, leaveAnimation,
            setAnimationTime, animationState };
 }

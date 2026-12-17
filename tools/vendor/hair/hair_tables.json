@@ -1,0 +1,55 @@
+{
+ "format": "RGBA16F little-endian half floats, slices then rows top-down, channels interleaved",
+ "source": "data/ttdb/graphics/ttdb_graphics.ttpf via SixNG 0.49 ttpf --float",
+ "bytes": 1314816,
+ "tables": [
+  {
+   "name": "M",
+   "hash": "a08990fd0ae2b38e",
+   "width": 32,
+   "height": 32,
+   "depth": 32,
+   "channels": 4,
+   "offset": 0,
+   "bytes": 262144,
+   "min": 0.0,
+   "max": 45.78125
+  },
+  {
+   "name": "N",
+   "hash": "325a463e5738bef9",
+   "width": 32,
+   "height": 64,
+   "depth": 32,
+   "channels": 4,
+   "offset": 262144,
+   "bytes": 524288,
+   "min": 0.0006256103515625,
+   "max": 0.67138671875
+  },
+  {
+   "name": "A",
+   "hash": "e928838e4c2cb253",
+   "width": 256,
+   "height": 2,
+   "depth": 1,
+   "channels": 4,
+   "offset": 786432,
+   "bytes": 4096,
+   "min": 0.0228271484375,
+   "max": 2.615234375
+  },
+  {
+   "name": "P",
+   "hash": "fd954c597b21d41c",
+   "width": 256,
+   "height": 32,
+   "depth": 8,
+   "channels": 1,
+   "offset": 790528,
+   "bytes": 524288,
+   "min": 0.360107421875,
+   "max": 3.28515625
+  }
+ ]
+}

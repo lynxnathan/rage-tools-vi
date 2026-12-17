@@ -174,15 +174,200 @@ def hair_stops_from_kits(kits):
         pass
     return hair_stops_for_id('', '')
 
+
+# --- Game hair strand tables (hair_tables.json, hair_dyes) ------------------------------------
+HAIR_SLOTS = ('hair', 'brows', 'lashes', 'beard')
+# The game's game-strand ribbons are ~0.25 mm wide, subpixel in the 0.67-scale web ray
+# tracer (without the game's TAA/multiple-scatter resolve); widen the drawn ribbon for the
+# viewer so the same strands read as hair rather than sparse speckle. Geometry/strand count
+# and colours are still the game's tables (10x width is a viewer stand-in, like SixNG's --ribbons).
+HAIR_RIBBON_SCALE = 4.0
+SLOT_CATEGORY = {'hair': '864b03ae', 'brows': '7c50ad43', 'lashes': '83a664e7', 'beard': '44d2709f'}
+SLOT_INDEX = {name: i for i, name in enumerate(HAIR_SLOTS)}
+_HAIR_TABLES = None
+_HAIR_DYES = None
+_LOOK_SETS = {}
+
+def hair_tables():
+    """The game's strand colour/parameter tables (cache/sixng-work/index/hair_tables.json,
+    written by SixNG from the packs RBF0 databases; None when the cache is absent)."""
+    global _HAIR_TABLES
+    if _HAIR_TABLES is None:
+        try:
+            _HAIR_TABLES = json.load(open(os.path.join(WORK, 'index', 'hair_tables.json')))
+        except Exception:
+            _HAIR_TABLES = {}
+    return _HAIR_TABLES
+
+def hair_dyes():
+    """Barber hair-colour item id -> (category, colour set hash) from shops_v1.json `hair_dyes`."""
+    global _HAIR_DYES
+    if _HAIR_DYES is None:
+        _HAIR_DYES = {}
+        try:
+            j = json.load(open(os.path.join(WORK, 'index', 'shops_v1.json')))
+            for d in j.get('hair_dyes', []):
+                if d.get('id') and d.get('colour_set'):
+                    _HAIR_DYES[d['id']] = (d.get('category', ''), d['colour_set'])
+        except Exception:
+            pass
+    return _HAIR_DYES
+
+def look_strand_colours(model):
+    """The default outfit's strand colour sets by slot category (`strand_colours` from ped-look)."""
+    if model in _LOOK_SETS:
+        return _LOOK_SETS[model]
+    cache = os.path.join(ROOT, 'cache', 'save-view-hair', f'look-colours-{model}.json')
+    out = {}
+    try:
+        out = json.load(open(cache))
+    except Exception:
+        pass
+    if not out:
+        try:
+            r = subprocess.run([SIXNG, 'ped-look', model, '--game', GAME, '--work', WORK, '--quiet'],
+                               capture_output=True, text=True)
+            txt = r.stdout or ''
+            j = json.loads(txt[txt.find('{'):])
+            look = j.get('look', j)
+            outfit = (look.get('outfits') or [{}])[0]
+            out = {a: b for a, b in outfit.get('strand_colours', [])}
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            json.dump(out, open(cache, 'w'))
+        except Exception:
+            out = {}
+    _LOOK_SETS[model] = out
+    return out
+
+def hair_colour_sets(model, kits, story_default):
+    """Resolve the five slot colour-set hashes for this look (barber dye kits override hair/beard)."""
+    defaults = look_strand_colours(model)
+    sets = {slot: defaults.get(cat, '') for slot, cat in SLOT_CATEGORY.items()}
+    if not story_default:
+        dyes = hair_dyes()
+        for k in kits:
+            if k in dyes:
+                cat, cs = dyes[k]
+                if cat == '864b03ae':
+                    sets['hair'] = cs
+                elif cat == '44d2709f':
+                    sets['beard'] = cs
+    return sets
+
+def _curve10(c, x):
+    """Evaluate a 10-point (x, y) cubic-Bezier curve at x, as the game's ramp curve does."""
+    x = max(0.0, min(1.0, x))
+    def bez(a, b, d, e, t):
+        u = 1.0 - t
+        return u*u*u*a + 3*u*u*t*b + 3*u*t*t*d + t*t*t*e
+    for s in range(3):
+        p0, p1, p2, p3 = c[3*s], c[3*s+1], c[3*s+2], c[3*s+3]
+        if x > p3[0] and s < 2 and c[3*s+6][0] > p3[0]:
+            continue
+        lo, hi = 0.0, 1.0
+        for _ in range(24):
+            m = 0.5 * (lo + hi)
+            if bez(p0[0], p1[0], p2[0], p3[0], m) < x: lo = m
+            else: hi = m
+        return bez(p0[1], p1[1], p2[1], p3[1], 0.5 * (lo + hi))
+    return c[9][1]
+
+def colour_ramp_at(ramp, t):
+    """sRGB 0..1 of a hair_tables colour ramp at t (0 root, 1 tip)."""
+    v = max(0.0, min(1.0, _curve10(ramp['curve'], t)))
+    stops = ramp['colours']
+    w = [max(0.0, min(1.0, 3.0*v)), max(0.0, min(1.0, 3.0*v - 1.0)), max(0.0, min(1.0, 3.0*v - 2.0))]
+    rgb = []
+    for c in range(3):
+        def g(i):
+            return max(0.0, float(stops[i][c])) ** 2.4
+        x = g(0) + (g(1) - g(0)) * w[0]
+        x = x + (g(2) - x) * w[1]
+        x = x + (g(3) - x) * w[2]
+        rgb.append(max(0.0, x) ** (1.0 / 2.4))
+    return rgb
+
+def hair_palette_raw(slot_sets, fallback_stops, out, height=64):
+    """16 x 64 RGBA sRGB palette: column = slot*4 + variant (hair/brows/lashes/beard, 0..3),
+    row = root (top) -> tip (bottom). Uses the game's colour sets when hair_tables has them."""
+    tables = hair_tables()
+    csets = tables.get('colour_sets') or {}
+    ramps_tab = tables.get('colour_ramps') or {}
+    byhash = {}
+    for name, cs in csets.items():
+        byhash[cs.get('hash')] = cs
+    stops = fallback_stops or [[96, 62, 40], [96, 62, 40]]
+    rows = []
+    for y in range(height):
+        t = y / max(1, height - 1)
+        # fallback gradient from the legacy 16-stop swatch
+        ft = t * (len(stops) - 1)
+        fi = min(int(ft), len(stops) - 2) if len(stops) > 1 else 0
+        ff = ft - fi if len(stops) > 1 else 0.0
+        a, b = stops[fi], stops[min(fi + 1, len(stops) - 1)]
+        fb = [(a[c] + (b[c] - a[c]) * ff) / 255.0 for c in range(3)]
+        for slot in HAIR_SLOTS:
+            cs = byhash.get(slot_sets.get(slot) or '')
+            ramps = []
+            if cs:
+                for rname in cs.get('colours', []):
+                    r = ramps_tab.get(rname)
+                    ramps.append(r)
+            if len(ramps) == 4 and all(ramps):
+                for v in range(4):
+                    rgb = colour_ramp_at(ramps[v], t)
+                    rows.extend((max(0, min(255, round(x * 255))) for x in rgb))
+                    rows.append(255)
+            else:
+                for _ in range(4):
+                    rows.extend((max(0, min(255, round(x * 255))) for x in fb))
+                    rows.append(255)
+    with open(out, 'wb') as f:
+        f.write(struct.pack('<II', 16, height))
+        f.write(bytes(rows))
+    return out
+
+def hair_glb_meta(glb_path):
+    """Per-slot colour/param sets from a SixNG curve hair GLB's mesh extras."""
+    out = {}
+    try:
+        b = open(glb_path, 'rb').read()
+        at = 12; doc = None
+        while at + 8 <= len(b):
+            n, t = struct.unpack_from('<II', b, at); data = b[at + 8:at + 8 + n]; at += 8 + n + ((-n) % 4)
+            if t == 0x4E4F534A:
+                doc = json.loads(data); break
+        if not doc:
+            return out
+        for mesh in doc.get('meshes', []):
+            ex = mesh.get('extras') or {}
+            if ex.get('guides'):
+                continue
+            slot = ex.get('slot') or 'hair'
+            item = out.setdefault(slot, {'colour_set': ex.get('colour_set'), 'param_set': ex.get('param_set'),
+                                         'placeholder': ex.get('placeholder'), 'strands': 0, 'written': 0})
+            item['strands'] = item.get('strands', 0) + int(ex.get('strands') or 0)
+            item['written'] = item.get('written', 0) + int(ex.get('written') or 0)
+            item['colour_set'] = item.get('colour_set') or ex.get('colour_set')
+            item['param_set'] = item.get('param_set') or ex.get('param_set')
+    except Exception:
+        pass
+    return out
+
 def hair_glb_to_obj(glb_path, out_obj):
-    """Convert a SixNG strand-hair GLB to OBJ keeping positions, normals and the ribbon UVs
-    (u across the ribbon, v root 0 -> tip 1) so the swatch gradient and hair shading work.
-    Ribbons taper toward their tips (a pointed strand rather than a flat block), which removes
-    blunt card ends and makes sparse ribbons read as hair."""
+    """Turn SixNG's curve hair GLB (strands as LINES with POSITION, `_WIDTH`, `_VARIANT`,
+    root UV and per-mesh extras `points_per_strand`/`slot`/`share`) into ribbon triangles for
+    the scene OBJ. Width comes from `_WIDTH` through the same density-aware formula SixNG's
+    ribbon exporter uses; UV u selects the strand variant column in the 16-column palette
+    (slot*4 + _VARIANT), v runs root->tip in OBJ bottom-left convention (1 - t). Returns True
+    when triangles were written. The curve GLB carries true per-strand variants even when the
+    colour set has duplicate ramps, so this cached OBJ stays valid across hair colours."""
     b = open(glb_path, 'rb').read()
+    if len(b) < 20 or b[:4] != b'glTF':
+        return False
     at = 12; doc = None; binary = None
     while at + 8 <= len(b):
-        n, t = struct.unpack_from('<II', b, at); data = b[at + 8:at + 8 + n]; at += 8 + n
+        n, t = struct.unpack_from('<II', b, at); data = b[at + 8:at + 8 + n]; at += 8 + n + ((-n) % 4)
         if t == 0x4E4F534A: doc = json.loads(data)
         elif t == 0x004E4942: binary = data
     if not doc or binary is None:
@@ -190,84 +375,123 @@ def hair_glb_to_obj(glb_path, out_obj):
     def accessor(i):
         if i is None:
             return []
-        a = doc['accessors'][i]; bv = doc['bufferViews'][a['bufferView']]
-        o = bv.get('byteOffset', 0) + a.get('byteOffset', 0); n = a['count']
-        comps = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        a = doc['accessors'][i]
+        if 'bufferView' not in a:
+            return []
+        bv = doc['bufferViews'][a['bufferView']]
+        o = bv.get('byteOffset', 0) + (a.get('byteOffset') or 0)
+        n = a['count']; comps = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
         fmt = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}[a['componentType']]
-        stride = bv.get('byteStride', struct.calcsize(fmt) * comps)
-        return [struct.unpack_from('<' + fmt * comps, binary, o + k * stride) for k in range(n)]
+        sz = struct.calcsize(fmt) * comps
+        stride = bv.get('byteStride', sz)
+        scale = (1.0 / 255.0 if fmt == 'B' else 1.0 / 65535.0) if a.get('normalized') else 1.0
+        out = []
+        for k in range(n):
+            vals = struct.unpack_from('<' + fmt * comps, binary, o + k * stride)
+            out.append(tuple(x * scale for x in vals) if scale != 1.0 else vals)
+        return out
     verts = []; uvs = []; norms = []; faces = []
+    def norm(v):
+        l = (v[0]*v[0] + v[1]*v[1] + v[2]*v[2]) ** 0.5
+        return (v[0]/l, v[1]/l, v[2]/l) if l > 1e-12 else (0.0, 0.0, 1.0)
+    def cross(a, c):
+        return (a[1]*c[2] - a[2]*c[1], a[2]*c[0] - a[0]*c[2], a[0]*c[1] - a[1]*c[0])
+    def dot(a, c):
+        return a[0]*c[0] + a[1]*c[1] + a[2]*c[2]
     for mesh in doc.get('meshes', []):
+        ex = mesh.get('extras') or {}
+        if ex.get('guides'):
+            continue
+        slot = ex.get('slot') or 'hair'
+        slot_idx = SLOT_INDEX.get(slot, 0)
+        k = int(ex.get('points_per_strand') or 0)
+        if k < 2:
+            continue
+        share = max(0.02, float(ex.get('share') or 1.0))
+        density_boost = max(1.0, min(4.5, (1.0 / share) ** 0.5))
         for prim in mesh.get('primitives', []):
             pa = prim['attributes'].get('POSITION')
-            if pa is None: continue
-            base = len(verts)
-            pos = [list(x) for x in accessor(pa)]
-            nor = accessor(prim['attributes'].get('NORMAL'))
-            uv = accessor(prim['attributes'].get('TEXCOORD_0'))
-            ia = prim.get('indices')
-            if ia is not None:
-                idx = [x[0] for x in accessor(ia)]
-            else:
-                idx = list(range(len(pos)))
-            # Taper each connected ribbon (u=0/1 across, v=0 root -> 1 tip): shrink around its
-            # centreline toward the tip so ends are pointed rather than square card edges.
-            par = list(range(len(pos)))
-            def find(x):
-                while par[x] != x:
-                    par[x] = par[par[x]]; x = par[x]
-                return x
-            def union(a, c):
-                ra, rc = find(a), find(c)
-                if ra != rc: par[rc] = ra
-            for j in range(0, len(idx) - 2, 3):
-                union(idx[j], idx[j + 1]); union(idx[j], idx[j + 2])
-            comps = {}
-            for i in range(len(pos)):
-                comps.setdefault(find(i), []).append(i)
-            for vs in comps.values():
-                levels = {}
-                for i in vs:
-                    v = uv[i][1] if i < len(uv) else 0.0
-                    key = round(v, 4)
-                    side = 0 if (i >= len(uv) or uv[i][0] < 0.5) else 1
-                    levels.setdefault(key, {})[side] = i
-                if not levels:
-                    continue
-                vmax = max(levels) or 1.0
-                for key, pair in levels.items():
-                    if 0 not in pair or 1 not in pair:
-                        continue
-                    i0, i1 = pair[0], pair[1]
-                    t = max(0.0, min(1.0, key / vmax))
-                    # keep root/mid volume, narrow to a soft point at the tip
-                    scale = 0.16 + 0.84 * max(0.0, 1.0 - t * t * (3.0 - 2.0 * t)) ** 0.8
-                    mx = (pos[i0][0] + pos[i1][0]) * 0.5
-                    my = (pos[i0][1] + pos[i1][1]) * 0.5
-                    mz = (pos[i0][2] + pos[i1][2]) * 0.5
-                    for i in (i0, i1):
-                        pos[i][0] = mx + (pos[i][0] - mx) * scale
-                        pos[i][1] = my + (pos[i][1] - my) * scale
-                        pos[i][2] = mz + (pos[i][2] - mz) * scale
-            verts.extend(tuple(x) for x in pos)
-            for k in range(len(pos)):
-                uvs.append(uv[k] if k < len(uv) else (0.0, 0.0))
-                norms.append(nor[k] if k < len(nor) else (0.0, 1.0, 0.0))
-            if ia is not None:
-                for j in range(0, len(idx) - 2, 3):
-                    faces.append((base + idx[j] + 1, base + idx[j+1] + 1, base + idx[j+2] + 1))
-            else:
-                for j in range(0, len(pos) - 2, 3):
-                    faces.append((base + j + 1, base + j + 2, base + j + 3))
+            if pa is None:
+                continue
+            pts_all = accessor(pa)
+            npts = len(pts_all)
+            n = npts // k
+            if n <= 0:
+                continue
+            widths = accessor(prim['attributes'].get('_WIDTH')) if prim['attributes'].get('_WIDTH') is not None else []
+            variants = accessor(prim['attributes'].get('_VARIANT')) if prim['attributes'].get('_VARIANT') is not None else []
+            # root centroid for consistent ribbon orientation and the surface normal at each root
+            cx = sum(pts_all[s*k][0] for s in range(n)) / n
+            cy = sum(pts_all[s*k][1] for s in range(n)) / n
+            cz = sum(pts_all[s*k][2] for s in range(n)) / n
+            for s in range(n):
+                root = pts_all[s*k]
+                root_n = norm((root[0]-cx, root[1]-cy, root[2]-cz))
+                variant = int(round(variants[s*k][0])) & 3 if variants else 0
+                ucol = (slot_idx * 4 + variant + 0.5) / 16.0
+                strand_len = 0.0
+                for j in range(1, k):
+                    a = pts_all[s*k + j - 1]; c = pts_all[s*k + j]
+                    strand_len += ((a[0]-c[0])**2 + (a[1]-c[1])**2 + (a[2]-c[2])**2) ** 0.5
+                len_floor = max(strand_len * 0.06, 0.00018)
+                len_cap = min(max(strand_len * 0.10, 0.00035), 0.0045)
+                base = len(verts)
+                prev_side = None
+                for j in range(k):
+                    pi = s*k + j
+                    p = pts_all[pi]
+                    t = j / (k - 1)
+                    if j == 0:
+                        nxt = pts_all[pi + 1]
+                        d = (nxt[0]-p[0], nxt[1]-p[1], nxt[2]-p[2])
+                    elif j + 1 == k:
+                        prev = pts_all[pi - 1]
+                        d = (p[0]-prev[0], p[1]-prev[1], p[2]-prev[2])
+                    else:
+                        prev = pts_all[pi - 1]; nxt = pts_all[pi + 1]
+                        d = (nxt[0]-prev[0], nxt[1]-prev[1], nxt[2]-prev[2])
+                    dl = (d[0]*d[0] + d[1]*d[1] + d[2]*d[2]) ** 0.5
+                    dr = (d[0]/dl, d[1]/dl, d[2]/dl) if dl > 1e-6 else (0.0, 0.0, 1.0)
+                    if prev_side is not None:
+                        proj = dot(prev_side, dr)
+                        side = (prev_side[0]-dr[0]*proj, prev_side[1]-dr[1]*proj, prev_side[2]-dr[2]*proj)
+                    else:
+                        rad = (root[0]-cx, root[1]-cy, root[2]-cz)
+                        side = cross(dr, rad)
+                        if dot(side, side) <= 1e-10:
+                            alt = (1.0, 0.0, 0.0) if abs(dr[0]) < 0.85 else (0.0, 1.0, 0.0)
+                            side = cross(dr, alt)
+                    if dot(side, side) <= 1e-12:
+                        alt = (1.0, 0.0, 0.0) if abs(dr[0]) < 0.85 else (0.0, 1.0, 0.0)
+                        side = cross(dr, alt)
+                    side = norm(side)
+                    prev_side = side
+                    nrm = norm(cross(side, dr))
+                    taper = 1.0 - 0.72 * t
+                    pt_w = widths[pi][0] if pi < len(widths) else 0.0006
+                    base_hw = max(pt_w * 0.5, 0.00055)
+                    base_hw = min(base_hw, len_floor)
+                    hw = min(base_hw * density_boost * taper, len_cap) * HAIR_RIBBON_SCALE
+                    lp = (p[0] - side[0]*hw, p[1] - side[1]*hw, p[2] - side[2]*hw)
+                    rp = (p[0] + side[0]*hw, p[1] + side[1]*hw, p[2] + side[2]*hw)
+                    verts.append(lp); verts.append(rp)
+                    # root surface normal (the game's parameter/root normal): smooth head-side lighting
+                    norms.append(root_n); norms.append(root_n)
+                    # OBJ V is bottom-left: GLB t (root 0) becomes OBJ v = 1 - t
+                    uvs.append((ucol, 1.0 - t)); uvs.append((ucol, 1.0 - t))
+                for j in range(k - 1):
+                    a = base + 2*j; b2 = a + 1; c2 = a + 2; d2 = a + 3
+                    faces.append((a+1, b2+1, c2+1))
+                    faces.append((b2+1, d2+1, c2+1))
     if not verts or not faces:
         return False
     with open(out_obj, 'w') as f:
         for v in verts:
-            f.write(f'v {v[0]} {v[1]} {v[2]}\n')
+            f.write(f'v {v[0]:.6f} {v[1]:.6f} {v[2]:.6f}\n')
         for uv in uvs:
-            f.write(f'vt {uv[0]} {uv[1]}\n')
+            f.write(f'vt {uv[0]:.6f} {uv[1]:.6f}\n')
         for n in norms:
-            f.write(f'vn {n[0]} {n[1]} {n[2]}\n')
+            f.write(f'vn {n[0]:.6f} {n[1]:.6f} {n[2]:.6f}\n')
         for a, b_, c in faces:
             f.write(f'f {a}/{a}/{a} {b_}/{b_}/{b_} {c}/{c}/{c}\n')
     return True
@@ -713,13 +937,14 @@ def main():
         safe_style = re.sub(r'[^A-Za-z0-9_.-]+', '_', hair_style)
         if a.story_default and a.model != 'player_story000_00':
             safe_style += '_' + re.sub(r'[^A-Za-z0-9_.-]+', '_', a.model)
-        hair_obj = os.path.join(cache_dir, safe_style + ('_look0_fine_v3.obj' if a.story_default else '_fine_v3.obj'))
-        if not os.path.exists(hair_obj):
+        hair_obj = os.path.join(cache_dir, safe_style + ('_look0_fine_v8.obj' if a.story_default else '_fine_v8.obj'))
+        hair_meta = hair_obj[:-4] + '.json'
+        if not os.path.exists(hair_obj) or not os.path.exists(hair_meta):
             hair_glb_base = os.path.join(work, 'hair-only.glb')
             hair_cmd = [SIXNG, 'outfit', a.model, '--game', GAME, '--work', WORK,
-                        '--hair', '--hair-no-guides', '--hair-ribbons', '0.6', '--hair-mesh', 'ribbons',
-                        '--hair-density', '0.5', '--hair-max', '12000', '--hair-points', '8',
-                        '--hair-slots', 'hair,brows,lashes,beard', '--no-hair-under', '-o', hair_glb_base, '--quiet']
+                        '--hair', '--hair-no-guides', '--hair-density', '1.0', '--hair-max', '0',
+                        '--hair-points', '8', '--hair-slots', 'hair,brows,lashes,beard',
+                        '--no-hair-under', '-o', hair_glb_base, '--quiet']
             if a.story_default:
                 hair_cmd[5:5] = ['--look', '0']
             else:
@@ -730,12 +955,27 @@ def main():
                 tmp_obj = hair_obj + '.tmp'
                 if hair_glb_to_obj(hair_glb, tmp_obj):
                     os.replace(tmp_obj, hair_obj)
+                    meta = hair_glb_meta(hair_glb)
+                    try:
+                        json.dump(meta, open(hair_meta, 'w'), separators=(',', ':'))
+                    except Exception:
+                        pass
         if os.path.exists(hair_obj):
-            stops = hair_stops_for_id('b9691420', 'Story dark') if a.story_default else hair_stops_from_kits(kits)
-            albedo = gradient_raw(stops, os.path.join(work, 'part-hair.raw'))
-            # 7th scene column labels the material for the web viewers (hair shading + gradient).
+            try:
+                colors = hair_colour_sets(a.model, kits, a.story_default)
+                if not colors.get('hair'):
+                    stops = hair_stops_for_id('b9691420', 'Story dark') if a.story_default else hair_stops_from_kits(kits)
+                else:
+                    stops = hair_stops_for_id('b9691420', 'Story dark') if a.story_default else hair_stops_from_kits(kits)
+                albedo = hair_palette_raw(colors, stops, os.path.join(work, 'part-hair.raw'))
+                print('hair colours:', ' '.join(f'{slot}={colors.get(slot) or "fallback"}' for slot in HAIR_SLOTS))
+            except Exception as e:
+                stops = hair_stops_for_id('b9691420', 'Story dark') if a.story_default else hair_stops_from_kits(kits)
+                albedo = gradient_raw(stops, os.path.join(work, 'part-hair.raw'))
+                print('hair palette fallback:', e)
+            # 7th scene column labels the material for the web viewers (hair shading + palette).
             lines.append('\t'.join([hair_obj, albedo, '', '', '', '0', 'hair']))
-            print(f'hair: {hair_style} (cached fine strand OBJ) -> {len(lines[-1].split(chr(9)))} scene row (swatch {stops[0]} -> {stops[-1]})')
+            print(f'hair: {hair_style} (cached v8 strand ribbons) -> {len(lines[-1].split(chr(9)))} scene row')
     scene = os.path.join(work, 'scene.tsv')
     open(scene, 'w').write('\n'.join(lines) + '\n')
     args = [VIEWER, '--scene', scene, '--y-up', '--palette-dir', a.palettes, '--size', a.size, '--out', a.out,
