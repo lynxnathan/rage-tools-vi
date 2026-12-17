@@ -311,6 +311,64 @@ def main():
           and save_view.BODY_SLIDER_CONTROLS.get('Other: control 7de8f05d') == 'gcbellyround'
           and save_view.BODY_SLIDER_CONTROLS.get('Other: control b0eae798') == 'gcplasticbreasts')
 
+    # quick-look slider: canonical outfits from SixNG ped-look for Lucia/Mandy/Jason
+    looks = json.load(open(ROOT / 'tools/look_outfits.json'))
+    check("look_outfits: Lucia, Mandy, Jason canonical outfits",
+          list(looks) == ['lucia', 'mandy', 'jason']
+          and len(looks['lucia']['outfits']) == 272 and len(looks['mandy']['outfits']) == 9
+          and len(looks['jason']['outfits']) == 232
+          and all(c['model'] in ('player_story000_00', 'cs_mandy', 'player_story000_01') for c in looks.values()),
+          str([(k, len(v['outfits'])) for k, v in looks.items()]))
+    check("Mandy quick-look defaults to her bikini outfit (outfit 1)",
+          looks['mandy']['default_outfit'] == 1
+          and 'bikini' in looks['mandy']['outfits'][1]['label'].lower()
+          and looks['mandy']['outfits'][1]['id'] == '181b1544'
+          and any(k == '662d9bf7' for k in looks['mandy']['outfits'][1]['kits'])
+          and any(k == '191c995c' for k in looks['mandy']['outfits'][1]['kits']))
+    check("look_outfits part files exist and outfits carry hex kits",
+          all((ROOT / c['parts']).is_file() for c in looks.values())
+          and all(all(len(k) == 8 and all(ch in '0123456789abcdef' for ch in k)
+                      for k in o['kits']) for c in looks.values() for o in c['outfits'][:20]))
+    import quick_look
+    ci, co = quick_look.find_outfit(looks['mandy'], 'bikini')
+    check("quick_look resolves outfit by label/id and default",
+          ci == 1 and co['id'] == '181b1544'
+          and quick_look.find_outfit(looks['mandy'])[0] == 1
+          and quick_look.find_outfit(looks['mandy'], '181b1544')[0] == 1)
+    check("quick_look uses base look + outfit-only custom preset",
+          'charlooks.apply' in (ROOT / 'tools/quick_look.py').read_text()
+          and "'parts': ['face', 'hair', 'body']" in (ROOT / 'tools/quick_look.py').read_text()
+          and "'parts': ['outfit']" in (ROOT / 'tools/quick_look.py').read_text())
+    old_look = dict(workbench.look_state)
+    workbench.look_state.update({'character': 'mandy', 'outfit': 1})
+    ctx = workbench.context()
+    check("workbench context switches character/model/parts for quick look",
+          ctx['character'] == 'mandy' and ctx['name'] == 'Mandy' and ctx['who'] == 'lucia'
+          and ctx['model'] == 'cs_mandy' and ctx['parts'].endswith('ped-parts-cs_mandy.json')
+          and ctx['anim'] is False)
+    ql_payload = workbench.quick_look_payload()
+    check("workbench quick-look payload carries active outfit and characters",
+          ql_payload['character'] == 'mandy' and ql_payload['outfit'] == 1
+          and 'bikini' in ql_payload['label'].lower() and len(ql_payload['outfits']) == 9
+          and [(c['id'], c['count'], c['default_outfit']) for c in ql_payload['characters']]
+          == [('lucia', 272, 0), ('mandy', 9, 1), ('jason', 232, 0)])
+    workbench.look_state.update(old_look)
+    check("workbench quick-look endpoint, render flag and UI slider present",
+          '/api/quick-look' in wb_src and "'quick_look'" in wb_src and "context()['parts']" in wb_src
+          and "body.get('render', True)" in wb_src
+          and all(k in wb_html for k in ['id="quick-look"', 'id="ql-chars"', 'id="ql-slider"',
+                                         'id="ql-label"', 'id="ql-count"', 'applyQuickLook', 'drawQuickLook'])
+          and 'id="stage-name"' in wb_html and 'id="stage-sub"' in wb_html)
+    check("quick-look uses native range slider styled for both engines",
+          '.ql-slider::-webkit-slider-thumb' in wb_html and '.ql-slider::-moz-range-thumb' in wb_html
+          and "class=\"ql-slider\" id=\"ql-slider\"" in wb_html)
+    check("save_view hair fallback maps ped-parts hair drawables and prefers barber map",
+          "if part.get('slot') == 'hair':" in sv_src
+          and "hair_style_by_kit[it['id']] = it['drawable']" in sv_src)
+    check("workbench supports cs_mandy and Jason parts files",
+          (ROOT / 'handoff/tint/ped-parts-cs_mandy.json').is_file()
+          and (ROOT / 'handoff/tint/ped-parts-player_story000_01.json').is_file())
+
     if FAILED:
         print(f"FAIL: {len(FAILED)} check(s)")
         sys.exit(1)

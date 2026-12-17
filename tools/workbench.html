@@ -59,14 +59,47 @@ button,input{font:inherit;color:inherit}
 /* left rail */
 .rail{border-right:1px solid var(--line);background:linear-gradient(180deg,rgba(17,19,23,.92),rgba(13,15,18,.92));
   display:flex;flex-direction:column;min-height:0}
-.search-wrap{padding:14px 14px 10px}
+.quick-look{padding:12px 14px 11px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,93,122,.075),rgba(255,255,255,.015) 70%,rgba(0,0,0,.08))}
+.ql-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+.ql-title{font-size:10px;letter-spacing:.16em;color:var(--muted);font-weight:700}
+.ql-chars{display:flex;gap:4px}
+.ql-char{height:24px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:#12151a;color:var(--muted);
+  font-size:10.5px;font-weight:600;cursor:pointer;transition:.14s}
+.ql-char:hover{border-color:#4b566b;color:#fff}
+.ql-char.active{background:linear-gradient(180deg,rgba(255,93,122,.27),rgba(255,93,122,.12));
+  border-color:rgba(255,93,122,.68);color:#fff}
+.ql-slider-row{display:flex;align-items:center;gap:8px}
+.ql-arrow{all:unset;width:22px;height:22px;border-radius:6px;border:1px solid var(--line);color:var(--muted);
+  display:grid;place-items:center;cursor:pointer;font-size:13px;line-height:1;background:rgba(0,0,0,.22);flex:none}
+.ql-arrow:hover{color:#fff;border-color:#4b566b}
+.ql-arrow:disabled{opacity:.35;cursor:default}
+.ql-slider{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:22px;margin:0;background:transparent;
+  accent-color:var(--pink);cursor:pointer}
+.ql-slider::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:linear-gradient(90deg,#3b4352,#2a303b);
+  border:1px solid #454f61;box-shadow:inset 0 1px 2px rgba(0,0,0,.55)}
+.ql-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:15px;height:15px;margin-top:-5.5px;
+  border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ffd8df 38%,var(--pink) 74%);
+  border:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 3px rgba(255,93,122,.22),0 2px 6px rgba(0,0,0,.6)}
+.ql-slider::-moz-range-track{height:6px;border-radius:99px;background:linear-gradient(90deg,#3b4352,#2a303b);
+  border:1px solid #454f61}
+.ql-slider::-moz-range-thumb{width:15px;height:15px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff,#ffd8df 38%,var(--pink) 74%);
+  border:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 3px rgba(255,93,122,.22),0 2px 6px rgba(0,0,0,.6)}
+.ql-slider:disabled{opacity:.45;cursor:default}
+.ql-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:7px}
+.ql-meta b{color:#f0ece5;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ql-count{flex:none;font:10px ui-monospace,monospace;color:#9aa2b0}
+.ql-sub{margin-top:2px;font-size:9.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.search-wrap{padding:10px 14px 10px}
 .search{position:relative}
 .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:14px;height:14px;opacity:.45}
 .search input{width:100%;height:34px;border-radius:9px;border:1px solid var(--line);background:#0d0f13;
   padding:0 10px 0 33px;outline:none;font-size:12px}
 .search input:focus{border-color:#4b5568;box-shadow:0 0 0 3px rgba(255,93,122,.08)}
 .section-label{padding:8px 16px 6px;font-size:10px;letter-spacing:.16em;color:var(--dim);font-weight:700}
-.slot-list{padding:0 10px 8px;display:flex;flex-direction:column;gap:2px;max-height:44%;overflow:auto}
+.slot-list{padding:0 10px 8px;display:flex;flex-direction:column;gap:2px;max-height:36%;overflow:auto}
 .slot{display:flex;align-items:center;gap:9px;height:32px;padding:0 9px;border-radius:8px;border:1px solid transparent;
   background:transparent;cursor:pointer;text-align:left;color:var(--muted);font-size:12px}
 .slot:hover{background:rgba(255,255,255,.035);color:var(--text)}
@@ -334,6 +367,19 @@ button,input{font:inherit;color:inherit}
 
   <div class="main">
     <aside class="rail">
+      <div class="quick-look" id="quick-look">
+        <div class="ql-head">
+          <span class="ql-title">QUICK LOOK</span>
+          <div class="ql-chars" id="ql-chars"></div>
+        </div>
+        <div class="ql-slider-row">
+          <button class="ql-arrow" id="ql-prev" title="Previous outfit" aria-label="Previous outfit">‹</button>
+          <input type="range" class="ql-slider" id="ql-slider" min="0" max="0" step="1" value="0" aria-label="Outfit">
+          <button class="ql-arrow" id="ql-next" title="Next outfit" aria-label="Next outfit">›</button>
+        </div>
+        <div class="ql-meta"><b id="ql-label">—</b><span class="ql-count" id="ql-count">0/0</span></div>
+        <div class="ql-sub" id="ql-sub">Game outfits · one click applies to the save</div>
+      </div>
       <div class="search-wrap">
         <div class="search">
           <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -394,8 +440,8 @@ button,input{font:inherit;color:inherit}
         </div>
       </div>
       <div class="stage-meta">
-        <span class="name">Lucia</span>
-        <span class="sub">Leonida · Story outfit</span>
+        <span class="name" id="stage-name">Lucia</span>
+        <span class="sub" id="stage-sub">Leonida · Story outfit</span>
       </div>
       <div class="stage-hint">drag orbit · shift / right-drag pan · wheel zoom · double-click reset</div>
     </main>
@@ -477,6 +523,7 @@ let slotName = 'top', itemId = null, filter = '', previewTs = 0;
 let viewer = null, viewerReady = false, glbLoading = false, glbTs = 0, desiredGlbTs = null, autoRenderTried = false;
 let loadHideTimer = null, loadSamples = { samples: 0, max: 16 };
 let animLoaded = false, animLoading = false, animLastActive = false;
+let qlBusy = false, qlMemory = {}, qlCurrent = null, qlPending = null;
 const loadStatus = { preview: 'pending', model: 'pending', ray: 'pending' };
 window.__loadTrace = [];
 const $ = id => document.getElementById(id);
@@ -636,16 +683,20 @@ function updateAnimUI(st){
   const label = labels[st.index] || ((st.clip || '').split('/').pop() || 'clip');
   $('anim-time').max = String(d || 1);
   if (active) $('anim-time').value = String(t);
+  const animAvail = !!(state && state.anim_available);
   $('anim-clock').textContent = active ? `${t.toFixed(2)} / ${d.toFixed(2)} s` : '0.00 s';
-  $('anim-play').disabled = animLoading;
+  $('anim-play').disabled = animLoading || !animAvail;
+  $('anim-clip').disabled = !animAvail;
   $('anim-play').textContent = active && st.playing ? '❚❚ Pause' : '▶ Play';
-  $('anim-time').disabled = !(animLoaded && active);
-  $('anim-rest').disabled = !(animLoaded && active);
-  if (active) {
+  $('anim-time').disabled = !(animLoaded && active && animAvail);
+  $('anim-rest').disabled = !(animLoaded && active && animAvail);
+  if (!animAvail) {
+    $('anim-status').textContent = 'Lucia story look only';
+  } else if (active) {
     $('anim-status').textContent = `${label} · ${st.playing ? 'playing' : 'paused'}`;
     $('stage-mode').textContent = `ANIMATION · ${label.toUpperCase()}`;
     $('render-summary').textContent = `animation · ${label}`;
-  } else {
+  } else if (animAvail) {
     $('anim-status').textContent = animLoading ? 'preparing animation…' : 'rest pose';
     if (animLastActive) drawSettings();
   }
@@ -653,7 +704,7 @@ function updateAnimUI(st){
 }
 async function ensureAnimationLoaded(){
   if (animLoaded && viewer) return true;
-  if (!viewer || animLoading) return false;
+  if (!viewer || animLoading || !(state && state.anim_available)) return false;
   animLoading = true;
   updateAnimUI(viewer.animationState());
   try {
@@ -696,6 +747,106 @@ function selectSlot(name){
   itemId = s.current || (s.items[0] && s.items[0].item) || null;
   filter = $('search').value.trim().toLowerCase();
   drawSlots(); drawItems(); drawInspector();
+}
+function drawQuickLook(ql){
+  if (!ql) return;
+  qlCurrent = ql;
+  qlMemory[ql.character] = ql.outfit;
+  $('ql-chars').innerHTML = (ql.characters || []).map(c =>
+    `<button class="ql-char ${c.id === ql.character ? 'active' : ''}" data-char="${c.id}" title="${c.name} · ${c.count} outfits">${c.name}</button>`
+  ).join('');
+  document.querySelectorAll('.ql-char').forEach(b => b.onclick = () => {
+    const c = (ql.characters || []).find(x => x.id === b.dataset.char);
+    const isCurrent = b.dataset.char === (state.quick_look && state.quick_look.character);
+    const remembered = qlMemory[b.dataset.char];
+    const outfit = remembered !== undefined ? remembered : (c ? c.default_outfit : 0);
+    if (isCurrent && !qlBusy) { qlSetLabel(ql.outfits || [], outfit); return; }
+    applyQuickLook(b.dataset.char, outfit);
+  });
+  const slider = $('ql-slider');
+  slider.disabled = false;
+  slider.oninput = () => qlSetLabel(ql.outfits, Number(slider.value) || 0);
+  slider.onchange = () => applyQuickLook(ql.character, Number(slider.value) || 0);
+  $('ql-prev').onclick = () => {
+    const n = Math.max(0, Number(slider.value) - 1);
+    slider.value = String(n); qlSetLabel(ql.outfits, n); applyQuickLook(ql.character, n);
+  };
+  $('ql-next').onclick = () => {
+    const n = Math.min(ql.outfits.length - 1, Number(slider.value) + 1);
+    slider.value = String(n); qlSetLabel(ql.outfits, n); applyQuickLook(ql.character, n);
+  };
+  qlSetLabel(ql.outfits || [], ql.outfit || 0);
+}
+function drawStageMeta(){
+  if (!state) return;
+  $('stage-name').textContent = state.character || 'Lucia';
+  const ql = state.quick_look;
+  if (state.preview_mode === 'story') $('stage-sub').textContent = `Leonida · ${state.character || 'Lucia'} story default`;
+  else if (ql && ql.character === (state.character_id || 'lucia')) $('stage-sub').textContent = `Leonida · ${ql.label} · outfit ${ql.outfit + 1}/${(ql.outfits || []).length}`;
+  else $('stage-sub').textContent = 'Leonida · Save look';
+}
+async function applyQuickLook(character, outfit){
+  if (qlBusy) { qlPending = [character, outfit]; return; }
+  qlBusy = true; qlPending = null;
+  const ql = state.quick_look || {};
+  const label = (ql.outfits && ql.outfits[outfit] && ql.outfits[outfit].label) || ('outfit ' + (outfit + 1));
+  toast(`Applying ${character} · ${label}…`);
+  try {
+    const r = await fetch('/api/quick-look', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({character, outfit})});
+    const j = await r.json();
+    if (!j.ok) { toast('Quick look failed: ' + (j.error || 'unknown'), true); await refresh(); return; }
+    qlMemory[character] = outfit;
+    if (j.quick_look && state) {
+      state.quick_look = j.quick_look;
+      state.character = j.character_name || state.character;
+      state.character_id = j.character || state.character_id;
+      state.model = j.model || state.model;
+      state.who = j.who || state.who;
+      state.anim_available = !!j.anim_available;
+      $('crumb-name').textContent = state.character;
+      $('crumb-model').textContent = state.model;
+      drawQuickLook(state.quick_look); drawStageMeta(); drawSettings();
+      if (viewer) updateAnimUI(viewer.animationState());
+    }
+    prepareLookLoad();
+    await refresh();
+    poll();
+    toast(j.message || `Applied ${character} · ${label}`);
+  } catch (e) {
+    toast('Quick look failed: ' + (e.message || e), true);
+    await refresh();
+  } finally {
+    qlBusy = false;
+    const next = qlPending; qlPending = null;
+    if (next) { applyQuickLook(next[0], next[1]); return; }
+    renderQuickLookControls();
+  }
+}
+function renderQuickLookControls(){
+  const ql = state && state.quick_look;
+  if (!ql) return;
+  $('ql-slider').disabled = false;
+  document.querySelectorAll('.ql-char').forEach(b => b.disabled = false);
+  const slider = $('ql-slider');
+  const idx = Number(slider.value) || 0;
+  $('ql-prev').disabled = idx <= 0;
+  $('ql-next').disabled = idx >= (ql.outfits || []).length - 1;
+}
+function qlSetLabel(outfits, idx){
+  const o = outfits[idx] || {label: '—'};
+  $('ql-label').textContent = o.label || ('outfit ' + (idx + 1));
+  $('ql-count').textContent = `${outfits.length ? idx + 1 : 0}/${outfits.length}`;
+  const c = (state && state.quick_look) || {};
+  $('ql-slider').min = '0';
+  $('ql-slider').max = String(Math.max(0, outfits.length - 1));
+  $('ql-slider').value = String(idx);
+  $('ql-prev').disabled = idx <= 0;
+  $('ql-next').disabled = idx >= outfits.length - 1;
+  if (state && c.characters) {
+    const active = c.characters.find(x => x.id === c.character);
+    if (active) $('ql-sub').textContent = `${state.model || ''} · ${outfits.length} game outfits · click applies`;
+  }
 }
 function drawSlots(){
   $('slots').innerHTML = state.slots.map(s=>`
@@ -850,7 +1001,10 @@ async function refresh(){
   $('crumb-name').textContent = state.character;
   $('crumb-model').textContent = state.model;
   $('footer-model').textContent = `rage-view · ${state.worn_kits || (state.worn||[]).length} kits · ${state.slots.length} slots`;
-  drawSlots(); drawItems(); drawInspector(); drawSettings(); drawAnimOptions(); updatePreview();
+  drawSlots(); drawItems(); drawInspector(); drawSettings(); drawAnimOptions();
+  drawQuickLook(state.quick_look); drawStageMeta();
+  if (viewer) updateAnimUI(viewer.animationState());
+  updatePreview();
 }
 async function initViewer(){
   try {
@@ -885,6 +1039,7 @@ function requestGlb(ts){
     $('frame').classList.add('viewer-ready');
     if (state && !state.rendering) $('frame').classList.remove('loading');
     $('zoom-val').textContent = viewer.state().zoom + '%';
+    updateAnimUI(viewer.animationState());
   }).catch(err=>{
     console.error('look.glb load failed', err);
     setLoadStep('model', 'error', (err && err.message) || 'look.glb load failed', 'error');
@@ -964,7 +1119,7 @@ $('zoom-in').onclick = ()=> viewer ? viewer.zoomBy(1/1.18) : toast('3D viewer lo
 $('btn-export').onclick = ()=>{
   const saveUrl = (url)=>{
     const a = document.createElement('a');
-    a.href = url; a.download = 'lucia-worn-look.png';
+    a.href = url; a.download = (state.character_id || 'lucia') + '-worn-look.png';
     document.body.appendChild(a); a.click(); a.remove();
   };
   if (viewer) saveUrl(viewer.exportPNG());
@@ -996,7 +1151,9 @@ function drawSettings(){
   const st = state.settings || {renderer:'ray',bounces:1,shadows:true,spp:1,fps_cap:0};
   const pm = state.preview_mode || 'story';
   $('set-look').value = pm;
-  $('stage-mode').textContent = pm === 'story' ? 'ORIGINAL STORY DEFAULT' : 'WORN LOOK';
+  const ql = state.quick_look;
+  $('stage-mode').textContent = pm === 'story' ? 'ORIGINAL STORY DEFAULT'
+    : (ql ? `OUTFIT · ${(state.character || '').toUpperCase()} · ${ql.outfit + 1}/${(ql.outfits || []).length}` : 'WORN LOOK');
   $('set-renderer').value = st.renderer;
   $('set-bounces').value = String(st.bounces);
   $('set-shadows').checked = !!st.shadows;
@@ -1053,6 +1210,7 @@ function boot(){
     previewTs = state.preview_ts || 0;
     $('frame').classList.remove('loading');
     drawSlots(); drawItems(); drawInspector(); drawSettings();
+    drawQuickLook(state.quick_look); drawStageMeta();
     drawAnimOptions(); updateAnimUI();
     for (const id of ['set-renderer','set-bounces','set-shadows','set-spp','set-fps','set-scale','set-upscaler']) $(id).onchange = pushSettings;
     $('set-look').onchange = pushPreviewMode;

@@ -11,7 +11,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, 'tools')
-PARTS = os.path.join(ROOT, 'handoff/tint/ped-parts-player_story000_00.json')
+LUCIA_PARTS = os.path.join(ROOT, 'handoff/tint/ped-parts-player_story000_00.json')
+PARTS = LUCIA_PARTS
+LOOK_OUTFITS_PATH = os.path.join(TOOLS, 'look_outfits.json')
+LOOK_OUTFITS = json.load(open(LOOK_OUTFITS_PATH))
+PARTS_BY_CHAR = {cid: os.path.join(ROOT, c['parts']) for cid, c in LOOK_OUTFITS.items()}
+look_state = {'character': 'lucia', 'outfit': LOOK_OUTFITS['lucia']['default_outfit']}
+look_outfit_by_char = {cid: c['default_outfit'] for cid, c in LOOK_OUTFITS.items()}
 PALETTES = os.path.join(ROOT, 'handoff/tint/palettes')
 PREVIEW = '/tmp/workbench-preview.png'
 LOOK_GLB = '/tmp/workbench-look.glb'
@@ -50,7 +56,7 @@ SLOTS = ('top', 'outer', 'bottom', 'feet', 'glasses', 'hat', 'bag', 'bracelet', 
          'body', 'hair', 'hair colour', 'brows', 'lashes')
 BARBER_SLOTS = {'style': 'hair', 'colour': 'hair colour', 'brows': 'brows', 'lashes': 'lashes'}
 BARBER_FLAGS = {'hair': '--style', 'hair colour': '--colour', 'brows': '--brows', 'lashes': '--lashes'}
-BARBER_CACHE = None
+BARBER_CACHE = {}
 
 _HAIR_COLOURS = None
 
@@ -76,13 +82,14 @@ def hair_rgb(name):
 
 def load_barber():
     global BARBER_CACHE
-    if BARBER_CACHE is not None:
-        return BARBER_CACHE
+    who = context()['who']
+    if who in BARBER_CACHE:
+        return BARBER_CACHE[who]
     sys.path.insert(0, os.path.join(ROOT, 'cache/save-tools/save-garage/engine'))
     out = {}
     try:
         import barber
-        offer = barber.OFFER['lucia']
+        offer = barber.OFFER[who]
         for kind, slot in BARBER_SLOTS.items():
             out[slot] = []
             for o in offer.get(kind, []):
@@ -97,7 +104,7 @@ def load_barber():
                                   'colour_tag': '', 'palette': '', 'rows': [], 'rgb': rgb, 'barber': True})
     except Exception as e:
         print('[workbench] barber offer unavailable:', e, flush=True)
-    BARBER_CACHE = out
+    BARBER_CACHE[who] = out
     return out
 TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 210], 'grey': [126, 132, 142],
            'brown': [132, 82, 48], 'red': [205, 56, 62], 'olive': [116, 124, 62], 'khaki': [176, 150, 96],
@@ -105,7 +112,7 @@ TAG_RGB = {'black': [34, 37, 43], 'white': [232, 230, 224], 'blue': [64, 110, 21
            'purple': [136, 82, 196], 'gold': [208, 168, 68], 'silver': [190, 194, 200], 'cream': [224, 214, 190]}
 
 lock = threading.Lock()
-render_state = {'busy': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0, 'glb_ts': 0.0}
+render_state = {'busy': False, 'pending': False, 'last': 0.0, 'error': '', 'preview_ts': 0.0, 'glb_ts': 0.0}
 verify_state = {'busy': False, 'result': '', 'error': '', 'id': 0}
 render_settings = {'renderer': 'ray', 'bounces': 1, 'shadows': True, 'spp': 1, 'fps_cap': 0, 'render_scale': 0.67, 'upscaler': 'fsr'}
 # The default preview is the clean original-story look (SixNG outfit 0), not the save's worn/modded
@@ -117,8 +124,30 @@ def set_preview_mode(mode):
     preview_mode = 'save' if mode == 'save' else 'story'
 
 
+def look_def(cid=None):
+    return LOOK_OUTFITS[cid or look_state['character']]
+
+def context():
+    c = look_def()
+    return {'character': c['id'], 'name': c['name'], 'who': c['who'], 'model': c['model'],
+            'parts': PARTS_BY_CHAR[c['id']], 'anim': c['id'] == 'lucia'}
+
+def quick_look_payload():
+    c = look_def()
+    idx = look_state['outfit']
+    if not 0 <= idx < len(c['outfits']):
+        idx = c['default_outfit']
+    o = c['outfits'][idx]
+    return {
+        'character': c['id'], 'name': c['name'], 'outfit': idx,
+        'outfit_id': o['id'], 'label': o['label'],
+        'outfits': [{'index': x['index'], 'id': x['id'], 'label': x['label']} for x in c['outfits']],
+        'characters': [{'id': cid, 'name': d['name'], 'count': len(d['outfits']),
+                        'default_outfit': d['default_outfit']} for cid, d in LOOK_OUTFITS.items()],
+    }
+
 def load_catalogue():
-    pj = json.load(open(PARTS))
+    pj = json.load(open(context()['parts']))
     pj = pj.get('set', pj)
     from PIL import Image
     palette_cache = {}
@@ -177,7 +206,7 @@ def body_dials_payload():
     blob = os.path.join(vdir, '0')
     import gta6_save_tool as S
     jsav, _, _ = S.decrypt_save(open(blob, 'rb').read(), log=lambda *a, **k: None)
-    shape = BD.read_shape(jsav, 'lucia')
+    shape = BD.read_shape(jsav, context()['who'])
     info = BD.parse_shape(shape, sliders)
     out = []
     for sl in sliders:
@@ -206,8 +235,9 @@ def body_dials_payload():
 def worn_state():
     sys.path.insert(0, TOOLS)
     import save_view
-    ver, kits = save_view.worn_kits('lucia')
-    _, active = save_view.worn_kits('lucia', active_only=True)
+    who = context()['who']
+    ver, kits = save_view.worn_kits(who)
+    _, active = save_view.worn_kits(who, active_only=True)
     return ver, kits, active
 
 
@@ -250,15 +280,18 @@ def state_payload():
         body_dials = body_dials_payload()
     except Exception as e:
         body_dials = {'error': str(e), 'sliders': [], 'weight': None, 'weight_default': True}
+    c = context()
     return {
-        'save_version': ver, 'character': 'Lucia', 'model': 'player_story000_00',
+        'save_version': ver, 'character': c['name'], 'character_id': c['character'],
+        'who': c['who'], 'model': c['model'], 'anim_available': c['anim'],
+        'quick_look': quick_look_payload(),
         'slots': slots, 'worn': worn, 'worn_kits': len(kits),
         'preview': '/preview.png?t=' + str(int(render_state.get('preview_ts', 0) * 1000)),
         'glb_ready': os.path.exists(LOOK_GLB) and render_state.get('glb_ts', 0) >= 0,
         'rendering': render_state['busy'],
         'settings': render_settings,
         'preview_mode': preview_mode,
-        'animations': [{'label': c['label'], 'clip': c['clip']} for c in ANIM_CLIPS],
+        'animations': [{'label': x['label'], 'clip': x['clip']} for x in ANIM_CLIPS] if c['anim'] else [],
         'body_dials': body_dials,
     }
 
@@ -310,35 +343,51 @@ def start_verify():
 def start_render():
     with lock:
         if render_state['busy']:
-            return False
+            render_state['pending'] = True
+            return True
         render_state['busy'] = True
+        render_state['pending'] = False
         render_state['error'] = ''
+    def one(c, settings, mode):
+        args = [sys.executable, os.path.join(TOOLS, 'save_view.py'),
+                '--out', PREVIEW, '--size', '1100x1100', '--web-glb', LOOK_GLB,
+                '--who', c['who'], '--model', c['model'], '--parts', c['parts'],
+                '--renderer', settings['renderer'],
+                '--bounces', str(settings['bounces']),
+                '--shadows', 'on' if settings['shadows'] else 'off',
+                '--spp', str(settings['spp']),
+                '--fps-cap', str(settings['fps_cap'])]
+        if mode == 'story':
+            args += ['--story-default']
+        if os.path.isdir(PREVIEW_PALETTES):
+            args += ['--palettes', PREVIEW_PALETTES]
+        r = subprocess.run(args, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout).strip()[-300:])
+        fit = subprocess.run([sys.executable, os.path.join(TOOLS, 'preview_fit.py'),
+                              '--in', PREVIEW, '--out', PREVIEW], capture_output=True, text=True)
+        if fit.returncode != 0:
+            raise RuntimeError((fit.stderr or fit.stdout).strip()[-300:])
+        with lock:
+            render_state['preview_ts'] = os.path.getmtime(PREVIEW)
+            render_state['glb_ts'] = os.path.getmtime(LOOK_GLB) if os.path.exists(LOOK_GLB) else 0.0
     def work():
         try:
-            args = [sys.executable, os.path.join(TOOLS, 'save_view.py'),
-                    '--out', PREVIEW, '--size', '1100x1100', '--web-glb', LOOK_GLB,
-                    '--renderer', render_settings['renderer'],
-                    '--bounces', str(render_settings['bounces']),
-                    '--shadows', 'on' if render_settings['shadows'] else 'off',
-                    '--spp', str(render_settings['spp']),
-                    '--fps-cap', str(render_settings['fps_cap'])]
-            if preview_mode == 'story':
-                args += ['--story-default']
-            if os.path.isdir(PREVIEW_PALETTES):
-                args += ['--palettes', PREVIEW_PALETTES]
-            r = subprocess.run(args, capture_output=True, text=True)
-            if r.returncode != 0:
-                raise RuntimeError((r.stderr or r.stdout).strip()[-300:])
-            fit = subprocess.run([sys.executable, os.path.join(TOOLS, 'preview_fit.py'),
-                                  '--in', PREVIEW, '--out', PREVIEW], capture_output=True, text=True)
-            if fit.returncode != 0:
-                raise RuntimeError((fit.stderr or fit.stdout).strip()[-300:])
-            with lock:
-                render_state['preview_ts'] = os.path.getmtime(PREVIEW)
-                render_state['glb_ts'] = os.path.getmtime(LOOK_GLB) if os.path.exists(LOOK_GLB) else 0.0
+            while True:
+                with lock:
+                    c = context()
+                    settings = dict(render_settings)
+                    mode = preview_mode
+                one(c, settings, mode)
+                with lock:
+                    if render_state.get('pending'):
+                        render_state['pending'] = False
+                        continue
+                break
         except Exception as e:
             with lock:
                 render_state['error'] = str(e)
+                render_state['pending'] = False
         finally:
             with lock:
                 render_state['busy'] = False
@@ -348,10 +397,13 @@ def start_render():
 
 def build_animation():
     # Wait for an active static look render, then build/cache the animated skinned GLB for this look.
+    c = context()
+    if not c['anim']:
+        raise RuntimeError('Animation playback is available for Lucia; switch to Lucia in Quick Look.')
     t0 = time.time()
     while render_state.get('busy') and time.time() - t0 < 45:
         time.sleep(0.3)
-    key = {'mode': preview_mode, 'preview_ts': render_state.get('preview_ts')}
+    key = {'mode': preview_mode, 'character': c['character'], 'preview_ts': render_state.get('preview_ts')}
     with anim_lock:
         try:
             old = json.load(open(ANIM_KEY))
@@ -360,7 +412,8 @@ def build_animation():
         if old == key and os.path.exists(ANIM_GLB):
             return
         os.makedirs(ANIM_DIR, exist_ok=True)
-        args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--anim-only', '--anim-glb', ANIM_GLB]
+        args = [sys.executable, os.path.join(TOOLS, 'save_view.py'), '--anim-only', '--anim-glb', ANIM_GLB,
+                '--who', c['who'], '--model', c['model'], '--parts', c['parts']]
         if preview_mode == 'story':
             args.append('--story-default')
         r = subprocess.run(args, capture_output=True, text=True)
@@ -472,6 +525,41 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/render':
             start_render()
             return self.send_json({'ok': True})
+        if path == '/api/quick-look':
+            cid = body.get('character') or look_state['character']
+            if cid not in LOOK_OUTFITS:
+                return self.send_json({'ok': False, 'error': 'unknown character'}, 400)
+            cdef = LOOK_OUTFITS[cid]
+            if body.get('outfit') is None:
+                idx = look_outfit_by_char.get(cid, cdef['default_outfit'])
+            else:
+                try:
+                    idx = int(body['outfit'])
+                except (TypeError, ValueError):
+                    return self.send_json({'ok': False, 'error': 'outfit must be an index'}, 400)
+            if not 0 <= idx < len(cdef['outfits']):
+                return self.send_json({'ok': False, 'error': f'outfit out of range 0..{len(cdef["outfits"]) - 1}'}, 400)
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'quick_look.py'),
+                                '--character', cid, '--outfit', str(idx), '--json'],
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                msg = (r.stderr or r.stdout or 'quick look failed').strip().splitlines()[-1]
+                return self.send_json({'ok': False, 'error': msg[:400]}, 400)
+            try:
+                info = json.loads(r.stdout.strip().splitlines()[-1])
+            except Exception:
+                info = {'ok': True, 'character': cid, 'outfit': idx, 'label': cdef['outfits'][idx]['label']}
+            look_state['character'] = cid
+            look_state['outfit'] = idx
+            look_outfit_by_char[cid] = idx
+            set_preview_mode('save')
+            if body.get('render', True):
+                start_render()
+            return self.send_json({'ok': True, 'character': cid, 'character_name': cdef['name'],
+                                   'model': cdef['model'], 'who': cdef['who'],
+                                   'anim_available': cid == 'lucia', 'outfit': idx, 'quick_look': quick_look_payload(),
+                                   'label': info.get('label') or cdef['outfits'][idx]['label'],
+                                   'message': f"{cdef['name']} · outfit {idx + 1}/{len(cdef['outfits'])} — {info.get('label', '')}"})
         if path == '/api/preview-mode':
             mode = body.get('mode')
             if mode not in ('story', 'save'):
@@ -502,7 +590,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'ok': start_verify()})
         if path == '/api/body':
             action = body.get('action')
-            args = [sys.executable, os.path.join(TOOLS, 'body_dial.py'), '--who', 'lucia', '--json']
+            who = context()['who']
+            args = [sys.executable, os.path.join(TOOLS, 'body_dial.py'), '--who', who, '--json']
             if action == 'weight':
                 if 'value' not in body:
                     return self.send_json({'ok': False, 'error': 'value required'}, 400)
@@ -539,8 +628,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({'ok': False, 'error': 'slot and item required'}, 400)
             ver, kits, active = worn_state()
             cat = load_catalogue()
+            who = context()['who']
             if slot in BARBER_FLAGS:
-                cmd = [sys.executable, os.path.join(TOOLS, 'hair.py'), BARBER_FLAGS[slot], item]
+                cmd = [sys.executable, os.path.join(TOOLS, 'hair.py'), BARBER_FLAGS[slot], item, '--who', who]
                 r = subprocess.run(cmd, capture_output=True, text=True)
                 out = (r.stdout + '\n' + r.stderr).strip()
                 ok = r.returncode == 0 and 'wrote' in out
@@ -564,20 +654,20 @@ class Handler(BaseHTTPRequestHandler):
                         log = []
                         for k in old:
                             r = subprocess.run([sys.executable, os.path.join(TOOLS, 'save_dial.py'),
-                                                '--remove-kit', k], capture_output=True, text=True)
+                                                '--remove-kit', k, '--who', who], capture_output=True, text=True)
                             log.append(((r.stdout or '') + (r.stderr or '')).strip())
                         if item not in old:
                             r = subprocess.run([sys.executable, os.path.join(TOOLS, 'save_dial.py'),
-                                                '--add-kit', item], capture_output=True, text=True)
+                                                '--add-kit', item, '--who', who], capture_output=True, text=True)
                             log.append(((r.stdout or '') + (r.stderr or '')).strip())
                         out = '\n'.join(log).strip()
                         ok = 'wrote' in out
                 elif not current:
-                    args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--add-kit', item]
+                    args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--add-kit', item, '--who', who]
                     r = subprocess.run(args, capture_output=True, text=True)
                     out = (r.stdout + '\n' + r.stderr).strip()
                 else:
-                    args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--item', item, '--from', current]
+                    args = [sys.executable, os.path.join(TOOLS, 'save_dial.py'), '--item', item, '--from', current, '--who', who]
                     r = subprocess.run(args + ['--state', 'auto'], capture_output=True, text=True)
                     out = (r.stdout + '\n' + r.stderr).strip()
                     if r.returncode != 0 or 'not in wearstates' in out or 'save_dial failed' in out:
@@ -592,8 +682,8 @@ class Handler(BaseHTTPRequestHandler):
             item = body.get('item')
             if not item:
                 return self.send_json({'ok': False, 'error': 'item required'}, 400)
-            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'own_item.py'), '--item', item],
-                               capture_output=True, text=True)
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'own_item.py'), '--item', item,
+                                '--who', context()['who']], capture_output=True, text=True)
             out = (r.stdout + '\n' + r.stderr).strip()
             ok = r.returncode == 0 and 'wrote' in out
             return self.send_json({'ok': ok, 'message': out.splitlines()[-1] if out else ''})
@@ -611,7 +701,7 @@ class Handler(BaseHTTPRequestHandler):
             if not item:
                 return self.send_json({'ok': False, 'error': 'item required'}, 400)
             r = subprocess.run([sys.executable, os.path.join(TOOLS, 'save_dial.py'),
-                                '--remove-kit', item], capture_output=True, text=True)
+                                '--remove-kit', item, '--who', context()['who']], capture_output=True, text=True)
             out = (r.stdout + '\n' + r.stderr).strip()
             ok = r.returncode == 0 and 'removed kit' in out
             if ok:

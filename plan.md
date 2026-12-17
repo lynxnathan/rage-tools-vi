@@ -747,3 +747,12 @@ the layer is where a mod is verified. Its checks stay in the journal for whoever
       clip/wiring/export guards; docs rebuilt with `handoff/ui/workbench-animation.png`.
 - Note: animation currently plays on the Three.js raster path; RT path tracing stays the rest-pose
   preview and returns on Rest pose. Skinned RT playback is a separate follow-up.
+
+## Now (2026-12-16) — quick look: character + canonical outfit slider
+
+The workbench exposed 33 slots × dozens of items (billions of combinations) and The Mandy NPC look could not wear its bikini outfit. Step: expose a one-click character/outfit slider over the game's canonical outfits, with Mandy defaulting to her bikini; keep existing item dials underneath.
+
+- [x] **Canonical outfit table (`tools/look_outfits.json`, `tools/build_look_outfits.py`):** SixNG `ped-look` for `player_story000_00` (**272** outfits), `cs_mandy` (**9**; default index 1 `undies gstring, bra bikini`, outfit id `181b1544`, kits `662d9bf7` + `191c995c` + `9690a6d0` + accessories) and `player_story000_01` (**232**); only outfit kits (outside face/hair/body) are stored; generated parts maps `handoff/tint/ped-parts-cs_mandy.json` and `ped-parts-player_story000_01.json` added.
+- [x] **Apply path (`tools/quick_look.py`, `POST /api/quick-look`):** base look (`own` for Lucia/Jason, confirmed `mandy` preset for Mandy) through `charlooks.apply` face/hair/body, then an outfit-only custom preset writes the outfit kits to the worn record with pointers/cache where known. Dry/full checks for Lucia outfit 0, Mandy bikini (cache true), Jason outfit 0; server context switches `who`/model/ped-parts (`player_story000_00` / `cs_mandy` / `player_story000_01`), render queue coalesces quick clicks, animation disabled outside Lucia.
+- [x] **Workbench UI (left rail Quick Look):** character tabs, native range slider + prev/next + live label/count, one-click apply, queued clicks; mount parts hair fallback fixed (prefer barber map, ped-parts hair drawables for Mandy) and story-default hair cache keyed by non-default model. Playwright `tools/workbench_look_test.py 8771` all checks PASS (Mandy defaults to bikini, slider changes and returns, Jason model/232/slider, Lucia back to 272/rest, no console errors, save restored); screenshot `handoff/ui/workbench-quicklook.png`; mod-tool checks 88 PASS.
+- Gate/actual: screenshot shows Mandy in grey/pink bra bikini with g-string and pink flip-flops on `cs_mandy`; `workbench_quicklook` test PASS; falsifier (skin/tanktop or default outfit 0 on Mandy) not seen.

@@ -273,15 +273,17 @@ def main():
     idx = {}
     drawable_tint = {}
     item_slot = {}
+    hair_style_by_kit = {}
     for part in pj['parts']:
         for v in part.get('variants', []):
             idx[v['item']] = part['drawable']
             item_slot[v['item']] = part.get('slot', '')
+            if part.get('slot') == 'hair':
+                hair_style_by_kit.setdefault(v['item'], part['drawable'])
             t = v.get('tint') or {}
             if t.get('palette_name') and t.get('rows'):
                 drawable_tint.setdefault(part['drawable'], (t['palette_name'], t['rows']))
     shop_drawable = {}
-    hair_style_by_kit = {}
     hair_style = None
     shop_path = os.path.join(WORK, 'index', 'shops_v1.json')
     if os.path.exists(shop_path):
@@ -429,6 +431,8 @@ def main():
         cache_dir = os.path.join(ROOT, 'cache', 'save-view-hair')
         os.makedirs(cache_dir, exist_ok=True)
         safe_style = re.sub(r'[^A-Za-z0-9_.-]+', '_', hair_style)
+        if a.story_default and a.model != 'player_story000_00':
+            safe_style += '_' + re.sub(r'[^A-Za-z0-9_.-]+', '_', a.model)
         hair_obj = os.path.join(cache_dir, safe_style + ('_look0_fine_v2.obj' if a.story_default else '_fine_v2.obj'))
         if not os.path.exists(hair_obj):
             hair_glb_base = os.path.join(work, 'hair-only.glb')

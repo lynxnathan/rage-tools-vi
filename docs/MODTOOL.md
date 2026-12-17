@@ -21,6 +21,9 @@ python3 tools/body_dial.py --weight 1.0                 # overall Body weight di
 python3 tools/body_dial.py --set "Weight: back=0.5" --dry
 python3 tools/body_dial.py --reset                      # remove every body-shape slider kit
 python3 tools/modtool.py look mandy                      # save-garage character look (see limits below)
+python3 tools/quick_look.py --character mandy             # canonical game outfit (default Mandy = her bikini, outfit 1)
+python3 tools/quick_look.py --character lucia --outfit 10 # any of Lucia's 272 / Mandy's 9 / Jason's 232 game outfits
+python3 tools/build_look_outfits.py                      # rebuild tools/look_outfits.json from SixNG ped-look
 python3 tools/look_view.py --model cs_mandy --parts /tmp/mandy-parts/cs_mandy/parts.json  # preview the worn look in apps/rage-view
 python3 tools/save_view.py --out /tmp/save-look.png [--window]   # the save's worn look + look records, textured, composed
 ```
@@ -71,10 +74,32 @@ palette/rows back into the scene TSV.
 preview stage (`save_view.py`, re-rendered after edits), inspector with tint palette presets and
 custom colour, `Wear in game` / `Remove` / `Own` (`save_dial.py`, including empty-slot `--add-kit` and `--remove-kit`; `own_item.py` for wardrobe), and the worn-kit list, hair/hair-colour/brows/lashes slots from the barber offer (`hair.py`), preview
 auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{item,rgb}`,
-`POST /api/render`, `POST /api/colour-reset` (removes overlay + preview palettes, re-renders), `POST /api/verify` (runs the title via `run_dump.py` and reports `In game: count=… · N kits · active P/A` (missing active kit ids named)); `GET /api/state`, `/api/status`, `/preview.png`. Preview image for the current save is `handoff/ui/workbench.png` (copied into the docs
+`POST /api/render`, `POST /api/colour-reset` (removes overlay + preview palettes, re-renders), `POST /api/verify` (runs the title via `run_dump.py` and reports `In game: count=… · N kits · active P/A` (missing active kit ids named)); `GET /api/state`, `/api/status`, `/preview.png`.
+
+**Quick Look slider (character + outfit).** The top of the left rail replaces combination browsing with a
+one-gesture preset selector: character tabs **Lucia · Mandy · Jason** and a native range slider over that
+character's canonical game outfits from SixNG `ped-look` (`tools/look_outfits.json`, built by
+`tools/build_look_outfits.py`; parts maps for `player_story000_00`, `cs_mandy` and `player_story000_01`
+under `handoff/tint/`). Lucia has **272** outfits, Mandy **9**, Jason **232**; Mandy defaults to outfit 1
+`undies gstring, bra bikini` (`181b1544`, kits `662d9bf7` bra bikini + `191c995c` g-string + `9690a6d0`
+flip-flops/necklace/nails), so clicking **Mandy** in her tab lands on her bikini in one click. Prev/next
+arrows, ticks by dragging and character clicks queue and apply via `POST /api/quick-look
+{character,outfit}` → `tools/quick_look.py`: save-garage `charlooks.apply` writes the character base
+(`own` look for Lucia/Jason, confirmed `mandy` look for Mandy) to the look records, then an outfit-only
+custom preset writes the outfit's kits to the worn record (and pointers/cache where known); `render:false`
+is accepted for tests. The workbench context switches `who` (`lucia`/`jason`), render model (`player_story000_00`
+/ `cs_mandy` / `player_story000_01`) and ped-parts catalogue with the character; animation playback stays
+Lucia-only (panel shows `Lucia story look only` and disables outside Lucia). Preview saves hot-swap through
+the same `/look.glb`/`/preview.png` URLs with the render queue coalescing bursts; `tools/workbench_look_test.py
+[port]` checks all three characters, Mandy's bikini default, slider outfit changes, Jason model/animation
+disable and console cleanliness (backup/restores the save). Preview screenshot: `handoff/ui/workbench-quicklook.png`.
+
+Preview image for the current save is `handoff/ui/workbench.png` (copied into the docs
 site as `docs/assets/ui/workbench.png`).
 
 ![Workbench](assets/ui/workbench.png)
+
+![Quick Look slider — Mandy bikini](assets/ui/workbench-quicklook.png)
 
 ![Tint inspector](assets/ui/workbench-tint.png)
 

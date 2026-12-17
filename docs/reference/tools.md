@@ -12,7 +12,7 @@ Run any tool with `--help` for its arguments. Most read from the repository root
 so `python3 tools/<name>.py` works without arguments.
 
 
-232 scripts.
+235 scripts.
 
 | Tool | Purpose | Notable flags |
 | --- | --- | --- |
@@ -46,6 +46,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`boot_loop.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/boot_loop.py) | Iterate the console image's guard asserts: patch one, run, find the next. | --game-dir --rounds |
 | [`bruteforce_bink_framing.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bruteforce_bink_framing.py) | Parallel framing sweep for AWC payload -> Bink Audio decoder. |  |
 | [`bruteforce_ueba.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bruteforce_ueba.py) | Sweep AWC data payload offsets through a synthetic UEBA/Bink Audio wrapper. |  |
+| [`build_look_outfits.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/build_look_outfits.py) | Build the quick-look outfit table from SixNG `ped-look` (game outfit definitions; SixNG credited in CREDITS.md). |  |
 | [`bulk_extract.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bulk_extract.py) | Parallel extraction of zlib spans, bounded by known decoded sizes. |  |
 | [`bvh4_alloc_harvest.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bvh4_alloc_harvest.py) | Harvest exact payload sizes from `*_bvh4` descriptors, slice by slice. |  |
 | [`bvh4_descriptor_probe.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/bvh4_descriptor_probe.py) | Probe the 208-byte plaintext descriptor that `core_bvh4` stores per entry. |  |
@@ -185,6 +186,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`psin_sweep.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/psin_sweep.py) | Find and extract PSIN records in any archive, not just `script.rpf`. | --archive --index --limit-mb --out |
 | [`psin_table_width.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/psin_table_width.py) | Measure the row width of each PSIN property array. | --properties |
 | [`quadtree.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/quadtree.py) | Build one resource-local XY quadtree per class-0 root and an HTML view. |  |
+| [`quick_look.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/quick_look.py) | Apply a canonical game outfit from the quick-look slider to the newest SARC0015 save. | --character --list |
 | [`rage.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/rage.py) | One entry point for the project's operations. | --help`) --marker |
 | [`raw2png.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/raw2png.py) | Convert a raw RGBA dump (u32 width, u32 height, then pixels) to a PNG. |  |
 | [`rig_name_corpus_probe.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/rig_name_corpus_probe.py) | Resolve rig hashes against a large text corpus in tiers. | --bones --corpus --deep) --out --weights |
@@ -242,6 +244,7 @@ so `python3 tools/<name>.py` works without arguments.
 | [`workbench_anim_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_anim_test.py) | Browser test of workbench animation: Play idle, time advances, clip switch, pause/scrub, Rest pose. |  |
 | [`workbench_apply_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_apply_test.py) | Browser click test: Wear in game on the workbench, wait for save + live re-render. |  |
 | [`workbench_body_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_body_test.py) | Browser test: move the Body weight dial to +1 on the workbench, wait for save write + live re-render. |  |
+| [`workbench_look_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_look_test.py) | Browser test of the workbench Quick Look outfit slider (Lucia / Mandy / Jason). |  |
 | [`workbench_rt_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_rt_test.py) | Browser test of the ray-traced workbench viewport (WebGL2 path tracer + FSR1 upscaler). |  |
 | [`workbench_ui_test.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/workbench_ui_test.py) | Browser-level smoke test of the web workbench (slot click, item select, tint swatch, search). | --with |
 | [`wrapper_probe.py`](https://github.com/lynxnathan/rage-tools-vi/blob/main/tools/wrapper_probe.py) | Probe 32-byte +0x10 wrappers for a signature that predicts rotation leaves. |  |
