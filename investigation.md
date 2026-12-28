@@ -15905,3 +15905,25 @@ Screenshot `handoff/ui/workbench-hair-luts.png` (workbench at 320%, panned to he
 `docs/assets/ui/workbench-hair-luts.png`. Limitation noted for a follow-up: parameter ramp
 values are taken at mid-strand per look (`hair_params.py`), not sampled per vertex; Jason full
 strand count makes a 230 MB web GLB.
+
+### The external crypto census reproduces in counts, and its offsets are 255 bytes short per window (2026-12-28)
+
+`vladbondarenko97`'s census (PR #1, closed) was re-run here on the local executable
+(`/home/lynxnathan/Downloads/game_scarlett_master.exe`, 120,181,760 B) with the output
+path redirected; the script hardcodes `/Volumes/1tb SSD/recomp2/.../exe_crypto_census.json`
+rather than writing beside itself as its README says. Run time 1.2 s.
+
+Every count in the README reproduces exactly. An independent whole-file mmap recount
+(`tools/exe_crypto_check.py`, same pattern definitions) agrees on all of them: the
+32-byte archive constant has 0 hits in all six forms; the forward AES S-box has none;
+the inverse S-box has exactly 1; AES-NI opcodes in `.text` are aesenc 126,
+aeskeygenassist 31, aesenclast 9, aesdec 13, aesdeclast 4 against an all-zero `.pdata`
+control; the fourCC and `.pdb` counts match.
+
+The offsets do not. The window loop advances its reported base by `len(buf) - 255`
+while the file pointer advances `len(buf)`, so every hit after the first 4 MiB window is
+reported `255 x window` bytes early, and the last 255 bytes of each window are never
+searched. The inverse S-box is at `0x5fc2950`, not `0x5fc1267` (window 23, shift
+5,865 = 23 x 255); the `.pdb` path is at `0x678e444`, not `0x678cb5d` (window 25, shift
+6,375 = 25 x 255). The README's headline claim `0x5fc1267` and the 0 hit counts stand
+as counts; the stated offsets should be corrected before anyone slices around them.
