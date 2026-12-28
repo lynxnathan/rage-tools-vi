@@ -15945,7 +15945,7 @@ Changes: `sixng ped-parts cs_hotel_widow` → `handoff/tint/ped-parts-cs_hotel_w
 `tools/build_look_outfits.py` gains the `celine` entry and `tools/look_outfits.json` is rebuilt
 (5 characters: 272 / 9 / 232 / 10 / 6, 85.8 KB); `tools/workbench.py` maps `celine` to the shared
 110-clip female animation catalogue; `tools/quick_look.py` docstring; tests updated
-(`tests/test_mod_tools.py` PASS, 122 checks; `tools/workbench_look_test.py` expects Celine in the
+(`tests/test_mod_tools.py` PASS, 120 checks; `tools/workbench_look_test.py` expects Celine in the
 accordion and clicks her).
 
 Verification: `quick_look.py --character celine --dry` applies base `hotel_widow` (`worn: True`,
