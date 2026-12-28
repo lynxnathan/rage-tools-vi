@@ -780,7 +780,8 @@ def main():
         # Story-default path has no save kits: use the model's default complexion tone.
         if a.model in ('cs_mandy', 'cs_shirley_baker'):
             skin_factor = [c * SKIN_TONE_GAIN for c in COMPLEXION_TONES['14e0819e']]
-        elif a.model == 'player_story000_01':
+        elif a.model in ('player_story000_01', 'cs_hotel_widow'):
+            # Celine's hotel_widow base look carries the 55a08b23 complexion kit.
             skin_factor = [c * SKIN_TONE_GAIN for c in COMPLEXION_TONES['55a08b23']]
         elif a.model == 'player_story000_00':
             skin_factor = [c * SKIN_TONE_GAIN for c in COMPLEXION_TONES['10db4714']]

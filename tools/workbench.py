@@ -27,7 +27,7 @@ ANIM_REV = 4  # bump when the per-clip animation export/cache (or compacted GLB)
 ANIM_CLIPS = json.load(open(os.path.join(TOOLS, 'anim_clips.json')))
 ANIM_CLIPS_JASON = json.load(open(os.path.join(TOOLS, 'anim_clips_jason.json')))
 ANIM_CLIPS_BY_CHAR = {'lucia': ANIM_CLIPS, 'mandy': ANIM_CLIPS, 'jason': ANIM_CLIPS_JASON,
-                      'shirley': ANIM_CLIPS}
+                      'shirley': ANIM_CLIPS, 'celine': ANIM_CLIPS}
 # A catalog entry carries its stable index so the browser can keep the selected clip by spec
 # while its character (and gender clip set) changes.
 def _catalog_with_index(clips):

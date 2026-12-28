@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Browser test of the workbench Quick Look accordion (Lucia / Mandy / Jason).
+"""Browser test of the workbench Quick Look accordion (Lucia / Mandy / Jason / Shirley / Celine).
 
     python3 tools/workbench_look_test.py [port]   # workbench server must be running (default 8770)
 
@@ -125,8 +125,8 @@ def main():
                 return snap()
             s0 = snap()
             check('character accordions with clickable outfit rows; no range slider',
-                  [x['id'] for x in s0['sections']] == ['lucia', 'mandy', 'jason', 'shirley']
-                  and [x['rows'] for x in s0['sections']] == [272, 9, 232, 10]
+                  [x['id'] for x in s0['sections']] == ['lucia', 'mandy', 'jason', 'shirley', 'celine']
+                  and [x['rows'] for x in s0['sections']] == [272, 9, 232, 10, 6]
                   and not s0['hasRange'] and all(x['open'] == x['active'] for x in s0['sections']),
                   str(s0['sections']))
             check('first visit shows the orbit hint and idle hides the loading indicator',
@@ -250,6 +250,20 @@ def main():
                   and stsh['character_id'] == 'shirley' and stsh['anim_available']
                   and stsh['quick_look']['outfit'] == 0 and stsh['quick_look']['outfit_id'] == '84d56da4',
                   str((ssh['crumb'], ssh['model'], ssh['activeLabel'], ssh['animLabel'], ssh['animCount'], stsh['quick_look'])))
+            # Celine: 6 outfits, hotel_widow base look, female clips, default sun dress
+            page.click('.ql-sec-head[data-char="celine"]')
+            sce = wait_for(lambda s: s['crumb'] == 'Celine' and s['model'] == 'cs_hotel_widow'
+                           and s['animCount'] == '110', 8)
+            stce = wait_status(lambda d: d['character_id'] == 'celine' and d['quick_look']['outfit'] == 0, 20)
+            check('Celine switches model, uses her 6 outfits and plays female clips',
+                  sce['crumb'] == 'Celine' and sce['model'] == 'cs_hotel_widow'
+                  and any(x['id'] == 'celine' and x['open'] and x['rows'] == 6 for x in sce['sections'])
+                  and 'dress sun' in sce['activeLabel'].lower()
+                  and sce['animLabel'] == 'Idle' and sce['animCount'] == '110'
+                  and not sce['animDisabled']
+                  and stce['character_id'] == 'celine' and stce['anim_available']
+                  and stce['quick_look']['outfit'] == 0 and stce['quick_look']['outfit_id'] == 'c2aa81fd',
+                  str((sce['crumb'], sce['model'], sce['activeLabel'], sce['animLabel'], sce['animCount'], stce['quick_look'])))
             check('no console errors', not errors, str(errors[:5]))
             # Third open: the orbit hint has retired after the first couple of visits
             page.evaluate("localStorage.setItem('rage-workbench-visits', '2')")

@@ -15927,3 +15927,30 @@ searched. The inverse S-box is at `0x5fc2950`, not `0x5fc1267` (window 23, shift
 5,865 = 23 x 255); the `.pdb` path is at `0x678e444`, not `0x678cb5d` (window 25, shift
 6,375 = 25 x 255). The README's headline claim `0x5fc1267` and the 0 hit counts stand
 as counts; the stated offsets should be corrected before anyone slices around them.
+
+### Celine added to Quick Look: `cs_hotel_widow`, the Y hotel widow (2026-12-28)
+
+The NPC display names in the SixNG index name her directly: `ped_model_names.json` maps
+model hash `0xb45f22c0` (`cs_hotel_widow`) to display name **Celine**. `sixng ped-look
+cs_hotel_widow` returns **6** canonical outfits on the female `fr1` rig; default outfit 0 is
+`c2aa81fd` `dress sun, undies swimming` (the turquoise sun dress, sandals, rings, necklace).
+
+Save-garage already carries her base look: `charlooksdata` preset `hotel_widow`
+(`cs_hotel_widow`, `who: lucia`, `src: game`, face 7 / hair 4 / body 25 / outfit 10 kits), whose
+complexion kit is `55a08b23` (same tone as Jason/Bailey), so the static and animated skin tone path
+uses the `55a08b23` branch; `save_view.py`'s story-default model fallback now includes
+`cs_hotel_widow` there.
+
+Changes: `sixng ped-parts cs_hotel_widow` → `handoff/tint/ped-parts-cs_hotel_widow.json` (35 KB);
+`tools/build_look_outfits.py` gains the `celine` entry and `tools/look_outfits.json` is rebuilt
+(5 characters: 272 / 9 / 232 / 10 / 6, 85.8 KB); `tools/workbench.py` maps `celine` to the shared
+110-clip female animation catalogue; `tools/quick_look.py` docstring; tests updated
+(`tests/test_mod_tools.py` PASS, 122 checks; `tools/workbench_look_test.py` expects Celine in the
+accordion and clicks her).
+
+Verification: `quick_look.py --character celine --dry` applies base `hotel_widow` (`worn: True`,
+`cache: True`) then outfit `c2aa81fd` (`quick_celine_0`, 10 kits, `worn: True`, `cleaned: 0`).
+`workbench.py` `/api/state` lists 5 characters with Celine at 6 outfits / 110 clips; the workbench
+was restarted on 8770. `save_view.py --story-default --model cs_hotel_widow` renders her default
+look: 18 parts, `handoff/ui/celine-look.png` (1,104,439 tris) — matches her canonical outfit. The
+Playwright browser test was not re-run (no Python `playwright` in this environment).

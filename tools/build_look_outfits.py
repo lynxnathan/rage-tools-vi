@@ -5,7 +5,8 @@
 
 Each playable character has the canonical outfits SixNG reads from its model's ped definition:
 Lucia (player_story000_00, 272), Mandy (cs_mandy, 9 — index 1 is her bikini), Jason
-(player_story000_01, 232) and Shirley (cs_shirley_baker, 10).  Only the outfit parts (everything outside the face/hair/body base)
+(player_story000_01, 232), Shirley (cs_shirley_baker, 10) and Celine (cs_hotel_widow, 6 — the
+Y hotel courier).  Only the outfit parts (everything outside the face/hair/body base)
 are kept: the quick-look slider swaps the clothes on top of the character's base look.
 """
 import argparse, json, os, subprocess, sys
@@ -21,6 +22,7 @@ CHARACTERS = [
     ('mandy', 'Mandy', 'cs_mandy', 'lucia', 'mandy', 'handoff/tint/ped-parts-cs_mandy.json', 1),
     ('jason', 'Jason', 'player_story000_01', 'jason', 'own', 'handoff/tint/ped-parts-player_story000_01.json', 0),
     ('shirley', 'Shirley', 'cs_shirley_baker', 'lucia', 'shirley_baker', 'handoff/tint/ped-parts-cs_shirley_baker.json', 0),
+    ('celine', 'Celine', 'cs_hotel_widow', 'lucia', 'hotel_widow', 'handoff/tint/ped-parts-cs_hotel_widow.json', 0),
 ]
 
 def main():

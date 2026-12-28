@@ -355,19 +355,27 @@ def main():
           and save_view.BODY_SLIDER_CONTROLS.get('Other: control 7de8f05d') == 'gcbellyround'
           and save_view.BODY_SLIDER_CONTROLS.get('Other: control b0eae798') == 'gcplasticbreasts')
 
-    # quick-look accordion: canonical outfits from SixNG ped-look for Lucia/Mandy/Jason/Shirley
+    # quick-look accordion: canonical outfits from SixNG ped-look for Lucia/Mandy/Jason/Shirley/Celine
     looks = json.load(open(ROOT / 'tools/look_outfits.json'))
-    check("look_outfits: Lucia, Mandy, Jason, Shirley canonical outfits",
-          list(looks) == ['lucia', 'mandy', 'jason', 'shirley']
+    check("look_outfits: Lucia, Mandy, Jason, Shirley, Celine canonical outfits",
+          list(looks) == ['lucia', 'mandy', 'jason', 'shirley', 'celine']
           and len(looks['lucia']['outfits']) == 272 and len(looks['mandy']['outfits']) == 9
           and len(looks['jason']['outfits']) == 232 and len(looks['shirley']['outfits']) == 10
-          and all(c['model'] in ('player_story000_00', 'cs_mandy', 'player_story000_01', 'cs_shirley_baker') for c in looks.values()),
+          and len(looks['celine']['outfits']) == 6
+          and all(c['model'] in ('player_story000_00', 'cs_mandy', 'player_story000_01', 'cs_shirley_baker', 'cs_hotel_widow') for c in looks.values()),
           str([(k, len(v['outfits'])) for k, v in looks.items()]))
     check("Shirley quick-look uses her generated base look and swimsuit outfit",
           looks['shirley']['base'] == 'shirley_baker' and looks['shirley']['default_outfit'] == 0
           and 'swimsuit' in looks['shirley']['outfits'][0]['label'].lower()
           and (ROOT / looks['shirley']['parts']).is_file()
           and (ROOT / 'handoff/tint/ped-parts-cs_shirley_baker.json').is_file())
+    check("Celine quick-look uses the hotel_widow base look and her sun-dress outfit",
+          looks['celine']['base'] == 'hotel_widow' and looks['celine']['who'] == 'lucia'
+          and looks['celine']['default_outfit'] == 0
+          and 'dress sun' in looks['celine']['outfits'][0]['label'].lower()
+          and looks['celine']['outfits'][0]['id'] == 'c2aa81fd'
+          and (ROOT / looks['celine']['parts']).is_file()
+          and (ROOT / 'handoff/tint/ped-parts-cs_hotel_widow.json').is_file())
     check("Mandy quick-look defaults to her bikini outfit (outfit 1)",
           looks['mandy']['default_outfit'] == 1
           and 'bikini' in looks['mandy']['outfits'][1]['label'].lower()
@@ -400,12 +408,13 @@ def main():
           ql_payload['character'] == 'mandy' and ql_payload['outfit'] == 1
           and 'bikini' in ql_payload['label'].lower() and len(ql_payload['outfits']) == 9
           and [(c['id'], c['count'], c['default_outfit']) for c in ql_payload['characters']]
-          == [('lucia', 272, 0), ('mandy', 9, 1), ('jason', 232, 0), ('shirley', 10, 0)]
+          == [('lucia', 272, 0), ('mandy', 9, 1), ('jason', 232, 0), ('shirley', 10, 0), ('celine', 6, 0)]
           and all(len(c.get('outfits') or []) == c['count'] for c in ql_payload['characters'])
           and [(c['anim_count'], c['anim_version'] == workbench.ANIM_VERSION_BY_CHAR[c['id']])
-               for c in ql_payload['characters']] == [(110, True), (110, True), (176, True), (110, True)]
+               for c in ql_payload['characters']] == [(110, True), (110, True), (176, True), (110, True), (110, True)]
           and workbench.ANIM_VERSION_BY_CHAR['lucia'] == workbench.ANIM_VERSION_BY_CHAR['mandy']
           and workbench.ANIM_VERSION_BY_CHAR['lucia'] == workbench.ANIM_VERSION_BY_CHAR['shirley']
+          and workbench.ANIM_VERSION_BY_CHAR['lucia'] == workbench.ANIM_VERSION_BY_CHAR['celine']
           and workbench.ANIM_VERSION_BY_CHAR['lucia'] != workbench.ANIM_VERSION_BY_CHAR['jason'])
     workbench.look_state.update(old_look)
     check("workbench quick-look endpoint, render flag and accordion UI present",
@@ -440,6 +449,7 @@ def main():
           and all(x['clip'].startswith('mega_male_character@jason@') for x in workbench.ANIM_CLIPS_JASON)
           and workbench.ANIM_CLIPS_BY_CHAR['mandy'] is workbench.ANIM_CLIPS
           and workbench.ANIM_CLIPS_BY_CHAR['shirley'] is workbench.ANIM_CLIPS
+          and workbench.ANIM_CLIPS_BY_CHAR['celine'] is workbench.ANIM_CLIPS
           and workbench.ANIM_CLIPS_BY_CHAR['jason'] is workbench.ANIM_CLIPS_JASON
           and workbench.resolve_anim_clip('jason', 'Dance') == 'mega_male_character@jason@special@dance@solo/idle'
           and workbench.resolve_anim_clip('lucia', '') == workbench.ANIM_CLIPS[0]['clip']
@@ -471,10 +481,11 @@ def main():
     check("save_view hair fallback maps ped-parts hair drawables and prefers barber map",
           "if part.get('slot') == 'hair':" in sv_src
           and "hair_style_by_kit[it['id']] = it['drawable']" in sv_src)
-    check("workbench supports cs_mandy, Jason and Shirley parts files",
+    check("workbench supports cs_mandy, Jason, Shirley and Celine parts files",
           (ROOT / 'handoff/tint/ped-parts-cs_mandy.json').is_file()
           and (ROOT / 'handoff/tint/ped-parts-player_story000_01.json').is_file()
-          and (ROOT / 'handoff/tint/ped-parts-cs_shirley_baker.json').is_file())
+          and (ROOT / 'handoff/tint/ped-parts-cs_shirley_baker.json').is_file()
+          and (ROOT / 'handoff/tint/ped-parts-cs_hotel_widow.json').is_file())
 
     # hair quality pass + persistent loading indicator / first-visit hint
     sv_src = (ROOT / 'tools/save_view.py').read_text()

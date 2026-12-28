@@ -22,8 +22,9 @@ python3 tools/body_dial.py --set "Weight: back=0.5" --dry
 python3 tools/body_dial.py --reset                      # remove every body-shape slider kit
 python3 tools/modtool.py look mandy                      # save-garage character look (see limits below)
 python3 tools/quick_look.py --character mandy             # canonical game outfit (default Mandy = her bikini, outfit 1)
-python3 tools/quick_look.py --character lucia --outfit 10 # any of Lucia's 272 / Mandy's 9 / Jason's 232 / Shirley's 10 outfits
+python3 tools/quick_look.py --character lucia --outfit 10 # any of Lucia's 272 / Mandy's 9 / Jason's 232 / Shirley's 10 / Celine's 6 outfits
 python3 tools/quick_look.py --character shirley          # cs_shirley_baker, default swimsuit plunge (outfit 0)
+python3 tools/quick_look.py --character celine           # cs_hotel_widow, default sun dress (outfit 0)
 python3 tools/build_look_outfits.py                      # rebuild tools/look_outfits.json from SixNG ped-look
 python3 tools/look_view.py --model cs_mandy --parts /tmp/mandy-parts/cs_mandy/parts.json  # preview the current outfit in apps/rage-view
 python3 tools/save_view.py --out /tmp/save-look.png [--window]   # the save's outfit + look records, textured, composed
@@ -78,10 +79,10 @@ auto-fit/zoom/Export PNG. `POST /api/apply` `{slot,item}`, `POST /api/colour` `{
 `POST /api/render`, `POST /api/colour-reset` (removes overlay + preview palettes, re-renders), `POST /api/verify` (runs the title via `run_dump.py` and reports `In game: count=… · N kits · active P/A` (missing active kit ids named)); `GET /api/state`, `/api/status`, `/preview.png`.
 
 **Quick Look accordion (character + outfit list).** The top of the left rail replaces combination
-browsing with clickable accordion sections — **Lucia (272 outfits)**, **Mandy (9)**, **Jason (232)**
-and **Shirley (10)** — backed by SixNG `ped-look` (`tools/look_outfits.json`, built by
+browsing with clickable accordion sections — **Lucia (272 outfits)**, **Mandy (9)**, **Jason (232)**,
+**Shirley (10)** and **Celine (6)** — backed by SixNG `ped-look` (`tools/look_outfits.json`, built by
 `tools/build_look_outfits.py`; parts maps for `player_story000_00`, `cs_mandy`,
-`player_story000_01` and `cs_shirley_baker` under `handoff/tint/`). Clicking a
+`player_story000_01`, `cs_shirley_baker` and `cs_hotel_widow` under `handoff/tint/`). Clicking a
 character header opens its outfit list and selects that character's remembered/default outfit;
 Mandy defaults to outfit 1 **`undies gstring, bra bikini`** (`181b1544`, kits `662d9bf7` bra bikini +
 `191c995c` g-string + `9690a6d0` flip-flops/necklace/nails), so one click on **Mandy** lands on her
@@ -90,7 +91,8 @@ bikini. Each outfit is a clickable row (number + label, active ✓); lists over 
 collapses/reopens it. Selecting a row updates the Quick Look UI and stage immediately (optimistic,
 measured 0.58 s incl. Playwright round-trip) and queues `POST /api/quick-look {character,outfit}` →
 `tools/quick_look.py`: save-garage `charlooks.apply` writes the character base (`own` look for
-Lucia/Jason, confirmed `mandy` look for Mandy, generated `shirley_baker` look for Shirley) to the
+Lucia/Jason, confirmed `mandy` look for Mandy, generated `shirley_baker` look for Shirley, game
+`hotel_widow` look for Celine) to the
 look records, then an outfit-only custom preset
 writes the outfit's kits to the worn record (pointers/cache where known). After the apply,
 `clean_look_records()` purges stale kits from every look record that have no face/hair/body group
@@ -101,15 +103,17 @@ queue sends at most one request in flight and coalesces rapid clicks to the late
 refreshes debounce (280 ms) and are guard-checked against the selection sequence, so clicks never
 block on the ~2.6 s `/api/state` or on rendering; `render:false` is accepted for tests. The workbench
 context switches `who` (`lucia`/`jason`), render model (`player_story000_00` / `cs_mandy` /
-`player_story000_01` / `cs_shirley_baker`) and ped-parts catalogue with the character. Shirley's
-default swimsuit plunge (`84d56da4`) includes the playable ped's hat, jewellery and swimsuit. Animation playback works on every
+`player_story000_01` / `cs_shirley_baker` / `cs_hotel_widow`) and ped-parts catalogue with the
+character. Shirley's default swimsuit plunge (`84d56da4`) includes the playable ped's hat, jewellery
+and swimsuit; Celine's default `dress sun, undies swimming` (`c2aa81fd`) is the turquoise sun dress
+with sandals, rings and necklace from `cs_hotel_widow` (the Y hotel widow). Animation playback works on every
 character (`tools/workbench_anim_test.py`, plus Mandy 27.7 s first build / Jason 20.2 s first build
-verified with time advancing, `Mandy` and `Shirley` use the female clips, `Jason` uses
+verified with time advancing, `Mandy`, `Shirley` and `Celine` use the female clips, `Jason` uses
 `mega_male_character@jason@` clips in `tools/anim_clips_jason.json`), cached per character under
 `/tmp/workbench-anim/`; the generated Shirley GLB is 24.96 MB with 23 meshes, 47 images and 5 clips.
 `tools/workbench_look_test.py [port]` checks the accordion (no range slider), clickable rows,
 Mandy's bikini default, filter on Lucia's 272, instant optimistic selection, coalesced rapid clicks,
-Jason model/male clips, Shirley model/10-outfit list/swimsuit default/female clips, console
+Jason model/male clips, Shirley model/10-outfit list/swimsuit default/female clips, Celine model/6-outfit list/sun-dress default/female clips, console
 cleanliness and restores the save. Screenshot:
 `handoff/ui/workbench-quicklook.png`.
 
